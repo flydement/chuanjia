@@ -1,4 +1,5 @@
 import type { Card, Fx, GameState, Opt } from './types';
+import { ERA_CARDS } from './cards_era';
 import { ERAS, decadeOf, eraOf } from './world';
 import { actor, ageOf, hasAdoptedChild, hasFlag, hasKidAt, home, since, spouseOf, wealth } from './state';
 
@@ -413,7 +414,8 @@ ERAS.forEach((e, i) => {
   );
 });
 
-export const CARDS: Card[] = [...EPOCH, ...HAND, ...GEN];
+for (const c of GEN) c.weight = Math.max(3, Math.round(c.weight * 0.45));
+export const CARDS: Card[] = [...EPOCH, ...HAND, ...ERA_CARDS, ...GEN];
 export const cardById = (id: string): Card | undefined => CARDS.find((c) => c.id === id);
 
 export function cardStats(): { total: number; era: number; epoch: number; echo: number; female: number; male: number; adopt: number; gen: number } {

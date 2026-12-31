@@ -139,5 +139,10 @@ export interface GameState {
   headStartYear: number;
   heirNote: string;
   ending: { id: string; title: string; text: string } | null;
+  /** 年度小目标 */
+  goal?: { kind: string; text: string; target: number; done: boolean } | null;
+  goalsDone?: number;
+  /** 待展示的一屏插画（有插画时停表） */
+  pics?: { kind: string; caption: string; year: number }[];
   stats: { yearsPlayed: number; handovers: number; echoes: number; cards: number };
 }

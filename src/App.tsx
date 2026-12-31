@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GameState, Member, Sex } from './engine/types';
 import { TALENT_NAME } from './engine/types';
 import {
@@ -11,7 +11,13 @@ import { cardStats } from './engine/events';
 import { pickOption } from './engine/bot';
 import Street from './ui/Street';
 import Tree from './ui/Tree';
+import Illustration from './ui/Illustration';
+import HouseView from './ui/HouseView';
+import type { IllustKind } from './ui/art/illust';
 import { SAVE_KEY, eduName, money, originBadge, talentLine } from './ui/format';
+import { setMuted, sfx, startMusic, stopMusic } from './ui/sound';
+import { loadSettings, saveSettings, pushAutosave, readAutosaves } from './ui/settings';
+import type { Settings } from './ui/settings';
 
 type Tab = 'home' | 'tree' | 'book' | 'assets';
 type Modal = null | 'match' | 'adopt' | 'career';
@@ -34,6 +40,12 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [share, setShare] = useState(1);
   const [saved] = useState(() => load());
+  const [cfg, setCfg] = useState<Settings>(() => loadSettings());
+  const [showCfg, setShowCfg] = useState(false);
+  const [tip, setTip] = useState(0);
+  const [view, setView] = useState<'street' | 'house'>('street');
+  const yearRef = useRef(1840);
+  yearRef.current = s?.year ?? 1840;
 
   const run = useCallback((fn: (g: GameState) => string | void) => {
     setS((cur) => {
@@ -56,6 +68,55 @@ export default function App() {
     }
   }, [s]);
 
+  // 设置：音效、音乐、字号、减弱动效
+  useEffect(() => {
+    saveSettings(cfg);
+    setMuted(!cfg.sound);
+    document.documentElement.style.fontSize = `${cfg.font}px`;
+    document.documentElement.classList.toggle('reduce', cfg.reduce);
+    if (cfg.music && cfg.sound) startMusic(() => yearRef.current);
+    else stopMusic();
+    return () => stopMusic();
+  }, [cfg]);
+
+  // 大事年、交班年自动存档
+  const lastAuto = useRef(0);
+  useEffect(() => {
+    if (!s || s.phase !== 'plan') return;
+    const big = s.handover?.year === s.year || s.ledger.some((l) => l.big && l.year === s.year - 1 && /时代|成了亲|出生|交给/.test(l.text));
+    if (big && lastAuto.current !== s.year) {
+      lastAuto.current = s.year;
+      pushAutosave(s);
+    }
+  }, [s]);
+
+  // 年终音效
+  const lastYear = useRef(0);
+  useEffect(() => {
+    if (!s || !s.report || lastYear.current === s.report.year) return;
+    lastYear.current = s.report.year;
+    if (s.report.deaths.length) sfx('death', s.year);
+    else if (s.report.births.length) sfx('birth', s.year);
+    else sfx('year', s.year);
+  }, [s]);
+
+  // 自动过年：普通年 1x 约 6 秒、2x 约 3 秒；普通事件卡自动替你选，大事停表
+  useEffect(() => {
+    if (!s || !cfg.auto || modal) return;
+    const busy = (s.handover && s.handover.year === s.year) || (s.pics?.length ?? 0) > 0;
+    if (busy) return;
+    const cur = curCard(s);
+    const wait = (cfg.speed === 2 ? 1 : 2) * (s.phase === 'cards' ? 1600 : 1400);
+    if (s.phase === 'plan') {
+      const t = setTimeout(() => run((g) => { if (g.phase === 'plan') endPlan(g); }), wait);
+      return () => clearTimeout(t);
+    }
+    if (s.phase === 'cards' && cur && !cur.big && cur.kind !== 'echo') {
+      const t = setTimeout(() => run((g) => { const c = curCard(g); if (c && !c.big) choose(g, pickOption(g, c.options)); }), wait);
+      return () => clearTimeout(t);
+    }
+  }, [s, cfg.auto, cfg.speed, modal, run]);
+
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(''), 3600);
@@ -65,7 +126,7 @@ export default function App() {
   const pal = useMemo(() => paletteOf(s?.year ?? 1840), [s?.year]);
   const style = { '--c0': pal.c[0], '--c1': pal.c[1], '--c2': pal.c[2], '--c3': pal.c[3], '--c4': pal.c[4] } as React.CSSProperties;
 
-  if (!s) return <div className="app" style={style}><Start saved={saved} onStart={(g) => setS(g)} /></div>;
+  if (!s) return <div className="app" style={style}><Start saved={saved} onStart={(g) => { setS(g); if (g.year === START_YEAR && g.stats.yearsPlayed === 0) setTip(1); }} /></div>;
 
   const h = head(s);
   const era = eraOf(s.year);
@@ -95,7 +156,7 @@ export default function App() {
     });
 
   return (
-    <div className="app" style={style}>
+    <div className={`app ${cfg.contrast ? 'hc' : ''}`} style={style}>
       <header className="top">
         <h1>传家</h1>
         <div className="yearbar" aria-label={`年份 ${s.year}`}>
@@ -106,17 +167,22 @@ export default function App() {
           <div className="yb-info"><b>{era.tag}</b>　{era.news}　· 婚俗：{marriageStyle(s)}　· 色板：{pal.name}</div>
         </div>
         <div className="top-actions">
+          <button onClick={() => setShowCfg(true)} aria-label="设置">设置</button>
           <button onClick={() => { if (confirm('放弃这一局，回到开始？')) { localStorage.removeItem(SAVE_KEY); setS(null); } }}>重开</button>
         </div>
       </header>
 
       <main className="main">
         <section className="left">
-          <Street s={s} />
+          <div className="viewtabs" role="tablist" aria-label="画面">
+            <button role="tab" aria-selected={view === 'street'} className={view === 'street' ? 'on' : ''} onClick={() => setView('street')}>主街</button>
+            <button role="tab" aria-selected={view === 'house'} className={view === 'house' ? 'on' : ''} onClick={() => setView('house')}>家里 · {s.assets.house}</button>
+          </div>
+          {view === 'street' ? <Street s={s} /> : <HouseView house={s.assets.house} year={s.year} pal={pal.c} people={home(s).slice(0, 8).map((m) => ({ sex: m.sex, age: ageOf(s, m), seed: Number(m.id.slice(1)) || 1 }))} />}
           <div className="stats">
             <span>家产 <b>{money(wealth(s) * factor(s), s.year)}</b></span>
             <span>现金 <b>{money(s.assets.cash, s.year)}</b></span>
-            {s.assets.debt > 0 && <span className="bad">债 <b>{money(s.assets.debt, s.year)}</b></span>}
+            {s.assets.debt > 0 && <span className="bad">▼ 债 <b>{money(s.assets.debt, s.year)}</b></span>}
             <span>名声 <b>{Math.round(s.rep)}</b></span>
             <span>第 {s.gen} 代</span>
             <span>在世 {alive(s).length} 人</span>
@@ -133,6 +199,9 @@ export default function App() {
             <button disabled={s.phase !== 'plan'} onClick={fastForward}>快进 ⏩</button>
             <button disabled={s.phase !== 'plan' || ageOf(s, h) < 60} onClick={() => run((g) => retire(g))} title="六十岁后可主动交班">交班</button>
             <label className="chk"><input type="checkbox" checked={s.wantKids} onChange={() => run((g) => toggleKids(g))} />要孩子</label>
+            <label className="chk"><input type="checkbox" checked={cfg.auto} onChange={() => setCfg({ ...cfg, auto: !cfg.auto })} />自动过年</label>
+            <button className={cfg.speed === 2 ? 'on' : ''} aria-pressed={cfg.speed === 2} onClick={() => setCfg({ ...cfg, speed: cfg.speed === 2 ? 1 : 2 })}>{cfg.speed === 2 ? '2 倍速' : '1 倍速'}</button>
+            <button onClick={() => { pushAutosave(s, true); setToast('已手动存档'); }}>存档</button>
           </div>
         </section>
 
@@ -151,6 +220,10 @@ export default function App() {
 
       {toast && <div className="toast" role="status">{toast}</div>}
 
+      {showCfg && <SettingsModal cfg={cfg} setCfg={setCfg} close={() => setShowCfg(false)} onLoad={(g) => { setS(g); setShowCfg(false); setToast(`读取了 ${g.year} 年的存档`); }} />}
+
+      {tip > 0 && s.phase === 'plan' && <Tutorial step={tip} next={() => setTip(tip >= TIPS.length ? 0 : tip + 1)} close={() => setTip(0)} />}
+
       {modal === 'match' && <Match s={s} run={run} close={() => setModal(null)} />}
       {modal === 'adopt' && <Adopt s={s} run={run} close={() => setModal(null)} />}
       {modal === 'career' && <Career s={s} run={run} close={() => setModal(null)} />}
@@ -164,7 +237,7 @@ export default function App() {
             <div className="opts">
               {card.options.map((o, i) => {
                 const lack = !!o.need && s.assets.cash < o.need * factor(s);
-                return <button key={i} disabled={lack} onClick={() => run((g) => { choose(g, i); })}>{o.label}</button>;
+                return <button key={i} disabled={lack} onClick={() => { sfx('click', s.year); run((g) => { choose(g, i); }); }}>{o.label}</button>;
               })}
             </div>
           </div>
@@ -173,7 +246,16 @@ export default function App() {
 
       {s.phase === 'succession' && <Succession s={s} share={share} setShare={setShare} run={run} />}
 
-      {s.handover && s.phase === 'plan' && s.handover.year === s.year && (
+      {s.phase !== 'cards' && s.phase !== 'over' && (s.pics?.length ?? 0) > 0 && (
+        <div className="modal" role="dialog" aria-modal="true" aria-label="插画">
+          <div className="card wide picwrap">
+            <Illustration kind={s.pics![0].kind as IllustKind} year={s.pics![0].year} pal={paletteOf(s.pics![0].year).c} caption={s.pics![0].caption} />
+            <div className="opts"><button className="primary" autoFocus onClick={() => run((g) => { g.pics?.shift(); })}>继续</button></div>
+          </div>
+        </div>
+      )}
+
+      {!(s.pics?.length) && s.handover && s.phase === 'plan' && s.handover.year === s.year && (
         <div className="modal" role="dialog" aria-modal="true" aria-label="传家簿一页">
           <div className="card book-page">
             <div className="card-tag">传家簿 · {s.handover.year}年</div>
@@ -251,6 +333,7 @@ function HomeTab({ s, run, open }: { s: GameState; run: (f: (g: GameState) => st
         <h2>{h.name}{s.regentId ? <small>（年幼，{byId(s, s.regentId)?.name}代管）</small> : null}</h2>
         <p>{ageOf(s, h)}岁 · {h.sex === 'm' ? '男当家' : '女当家'} · {j ? `${j.name}·${LEVEL_NAME[jobLevel(a.jobYears)]}` : '暂无行当'} · {eduName(a.edu)}</p>
         <p className="tal">{talentLine(a)} · {a.trait}</p>
+        {s.goal && <p className={`goal ${s.goal.done ? 'done' : ''}`}>{s.goal.done ? '✓' : '◇'} 今年的小目标：{s.goal.text}</p>}
         <p>配偶：{sp ? sp.name : '无'}{s.marriage !== 'none' && sp ? `（${s.marriage}）` : ''}　行动点：{'●'.repeat(s.ap)}{'○'.repeat(Math.max(0, 2 - s.ap))}</p>
       </div>
       <div className="acts">
@@ -282,7 +365,7 @@ function Match({ s, run, close }: { s: GameState; run: (f: (g: GameState) => str
               <span>家境 {x.family}　品性 {x.virtue}　才干 {x.skill}　相貌 {x.looks}</span>
               <span>{x.dowry >= 0 ? '带来' : '需备'} {Math.abs(Math.round(x.dowry * factor(s)))}{s.year < 1912 ? '两' : '元'}</span>
               <span className="flaw">{x.revealed ? (x.flaw ? `打听到：${x.flaw}` : '打听过：没有毛病') : '（没打听）'}</span>
-              <button className="primary" onClick={() => { run((g) => { const t = g.suitors.find((y) => y.id === x.id); if (t) return marry(g, t, type); }); close(); }}>就是这位</button>
+              <button className="primary" onClick={() => { run((g) => { const t = g.suitors.find((y) => y.id === x.id); if (t) return marry(g, t, type); }); sfx('wedding', s.year); close(); }}>就是这位</button>
             </div>
           ))}
         </div>
@@ -355,7 +438,7 @@ function Succession({ s, share, setShare, run }: { s: GameState; share: number; 
               <span>{ageOf(s, m)}岁 · {m.sex === 'm' ? '男' : '女'}{m.inLaw ? ' · 配偶' : ''}{m.away ? ' · 在外地' : ''}</span>
               <span>{talentLine(m)}</span>
               <span>{eduName(m.edu)} · 健康 {m.health}</span>
-              <button className="primary" onClick={() => run((g) => succeed(g, m.id, SHARES[share]))}>请{m.name}当家</button>
+              <button className="primary" onClick={() => { sfx('handover', s.year); run((g) => succeed(g, m.id, SHARES[share])); }}>请{m.name}当家</button>
             </div>
           ))}
         </div>
@@ -403,12 +486,62 @@ function Ending({ s, onRestart }: { s: GameState; onRestart: () => void }) {
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-label="结局">
       <div className="card wide end">
+        <Illustration kind={e.id === 'duandai' ? 'funeral' : 'ending'} year={Math.min(s.year, END_YEAR)} pal={paletteOf(Math.min(s.year, END_YEAR)).c} />
         <div className="card-tag">{START_YEAR}–{Math.min(s.year, END_YEAR)}</div>
         <h2>{e.title}</h2>
         <p>{e.text}</p>
         <p>共经历 {s.gen} 位当家人，家谱 {depthOf(s)} 代，传家簿记了 {s.ledger.length} 条。活到最后，家里有 {alive(s).length} 个人。</p>
         <p className="tal">{ENDING_DEFS.map((d) => (d.id === e.id ? `【${d.title}】` : d.title)).join(' · ')}</p>
         <div className="opts"><button className="primary" onClick={onRestart}>再开一局，换一种活法</button></div>
+      </div>
+    </div>
+  );
+}
+
+const TIPS: { title: string; text: string }[] = [
+  { title: '一年一回合', text: '时间自己走：每年先安排当家人做 1–2 件事（右边的按钮），再点“过这一年”。' },
+  { title: '事件卡', text: '每年会翻 2–3 张事件卡。选的事会记进《传家簿》，有的会在一两代之后回来找你。' },
+  { title: '成家与孩子', text: '18 岁起任何一年都能托人说媒，也能一辈子不结；领养的孩子与亲生同权，也能接班。' },
+  { title: '交班', text: '六十岁后可以主动交班，也可以当到老。交班时，家产、人情账、家风、传家宝都会传下去。' },
+  { title: '省时间', text: '打开“自动过年”，平常年份会替你翻过去，大事年才停下来。可以切 2 倍速。' },
+];
+function Tutorial({ step, next, close }: { step: number; next: () => void; close: () => void }) {
+  const t = TIPS[step - 1];
+  return (
+    <div className="tip" role="dialog" aria-label="新手引导">
+      <b>{step}/{TIPS.length} · {t.title}</b>
+      <p>{t.text}</p>
+      <div className="opts"><button className="primary" onClick={next}>{step >= TIPS.length ? '开始吧' : '下一条'}</button><button onClick={close}>跳过</button></div>
+    </div>
+  );
+}
+
+function SettingsModal({ cfg, setCfg, close, onLoad }: { cfg: Settings; setCfg: (c: Settings) => void; close: () => void; onLoad: (g: GameState) => void }) {
+  const autos = readAutosaves();
+  const set = (p: Partial<Settings>): void => setCfg({ ...cfg, ...p });
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-label="设置">
+      <div className="card wide">
+        <h2>设置</h2>
+        <div className="field"><label>声音</label>
+          <div className="seg">
+            <button className={cfg.sound ? 'on' : ''} aria-pressed={cfg.sound} onClick={() => { set({ sound: !cfg.sound }); if (!cfg.sound) { setMuted(false); sfx('good'); } }}>音效 {cfg.sound ? '开' : '关'}</button>
+            <button className={cfg.music ? 'on' : ''} aria-pressed={cfg.music} disabled={!cfg.sound} onClick={() => set({ music: !cfg.music })}>年代小调 {cfg.music ? '开' : '关'}</button>
+          </div>
+        </div>
+        <div className="field"><label>字号</label>
+          <div className="seg">{[13, 14, 16, 18].map((n) => <button key={n} className={cfg.font === n ? 'on' : ''} onClick={() => set({ font: n })}>{n}px</button>)}</div>
+        </div>
+        <div className="field"><label>动效</label>
+          <div className="seg"><button className={cfg.reduce ? 'on' : ''} aria-pressed={cfg.reduce} onClick={() => set({ reduce: !cfg.reduce })}>减弱动效 {cfg.reduce ? '开' : '关'}</button></div>
+        </div>
+        <div className="field"><label>色弱辅助</label>
+          <div className="seg"><button className={cfg.contrast ? 'on' : ''} aria-pressed={cfg.contrast} onClick={() => set({ contrast: !cfg.contrast })}>高对比 {cfg.contrast ? '开' : '关'}</button></div>
+          <small>重要数字另加符号（▲▼），不只靠颜色区分。</small>
+        </div>
+        <h3>存档（交班年、大事年自动存）</h3>
+        {autos.length === 0 ? <p>还没有。</p> : <ul className="plain">{autos.map((a, i) => <li key={i}>{a.label} <button className="mini" onClick={() => onLoad(a.state)}>读取</button></li>)}</ul>}
+        <div className="opts"><button className="primary" onClick={close}>关闭</button></div>
       </div>
     </div>
   );

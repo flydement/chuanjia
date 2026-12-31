@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { GameState } from '../engine/types';
 import { paletteOf } from '../engine/world';
 import { ageOf, home } from '../engine/state';
+import { drawPerson } from './art/person';
 
 const W = 480;
 const H = 270;
@@ -9,7 +10,7 @@ const H = 270;
 export default function Street({ s }: { s: GameState }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const year = s.year;
-  const people = home(s).slice(0, 10).map((m) => ({ sex: m.sex, h: ageOf(s, m) < 5 ? 10 : ageOf(s, m) < 15 ? 16 : 24, old: ageOf(s, m) >= 60 }));
+  const people = home(s).slice(0, 10).map((m) => ({ sex: m.sex, age: ageOf(s, m), seed: Number(m.id.slice(1)) || 1 }));
   useEffect(() => {
     const cv = ref.current;
     if (!cv) return;
@@ -45,12 +46,8 @@ export default function Street({ s }: { s: GameState }) {
       if (year >= 1900) R(W - ((frame * 3) % (W + 20)), 205, 12, 6, c2);
       // 人
       people.forEach((p, i) => {
-        const x = 40 + i * 38 + Math.sin((frame + i * 3) / 4) * 3;
-        const y = 262 - p.h;
-        R(x, y + 8, 8, p.h - 8, p.sex === 'f' ? c2 : c0);
-        R(x + 1, y, 6, 8, c4);
-        if (p.sex === 'f') R(x, y - 1, 8, 3, c0);
-        if (p.old) R(x + 6, y + 10, 2, p.h - 12, c3);
+        const x = 30 + i * 42 + ((frame + i * 5) % 40 < 20 ? 0 : 2);
+        drawPerson(g, x, 232, { sex: p.sex, age: p.age, year, seed: p.seed, action: (frame + i * 7) % 48 < 24 ? 'walk' : 'idle', frame, pal: [c0, c1, c2, c3, c4] });
       });
       // 雨/雪
       if (year % 7 === 0) for (let i = 0; i < 40; i++) R((i * 37 + frame * 2) % W, (i * 53 + frame * 6) % 190, 1, 4, c3);
@@ -62,6 +59,6 @@ export default function Street({ s }: { s: GameState }) {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const t = reduce ? 0 : window.setInterval(draw, 125);
     return () => clearInterval(t);
-  }, [year, people.length, s.headId]);
+  }, [year, people.map((p) => p.age + p.sex).join(), s.headId]);
   return <canvas ref={ref} width={W} height={H} className="street" aria-label={`${year}年的清溪县街景`} role="img" />;
 }

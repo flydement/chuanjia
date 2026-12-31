@@ -19,7 +19,7 @@ export interface Strategy {
 }
 
 export const STRATEGIES: Strategy[] = [
-  { name: '早婚', marryAge: 18, heir: 'any', adopt: false },
+  { name: '早婚', marryAge: 18, heir: 'any', adopt: false, retireAge: 60 },
   { name: '晚婚', marryAge: 36, heir: 'any', adopt: false },
   { name: '不婚+过继', marryAge: null, heir: 'any', adopt: true, adoptUntil: 2 },
   { name: '老夫少妻/老来得子', marryAge: 48, heir: 'any', adopt: false },
@@ -59,7 +59,9 @@ export function chooseHeir(s: GameState, strat: Strategy): Member {
   else if (strat.heir === 'adopt') want = filt((m) => m.origin !== 'birth');
   if (!want.length) want = pool;
   const direct = want.filter((m) => !m.inLaw);
-  const list = direct.length ? direct : want;
+  const old = byId(s, s.headId);
+  const kids = direct.filter((m) => old && m.parents.includes(old.id));
+  const list = kids.length ? kids : direct.length ? direct : want;
   return list.sort((a, b) => b.talents.calc + b.talents.social + b.health / 20 - (a.talents.calc + a.talents.social + a.health / 20))[0];
 }
 
@@ -84,6 +86,12 @@ export function playYear(s: GameState, strat: Strategy, opts: { stopOnBig?: bool
     }
     // 领养
     const kids = home(s).filter((m) => m.id !== a.id && !m.inLaw);
+    const blood = home(s).filter((m) => m.id !== a.id && !m.inLaw && ageOf(s, m) < ageOf(s, a) - 12);
+    const fallback = strat.name !== '绝嗣(不婚不收养)' && age >= 38 && blood.length === 0 && s.ap > 0;
+    if (fallback) {
+      takeOrphan(s, genOrphan(s, adoptKindFor(s.year), 2, 10));
+      s.ap -= 1;
+    }
     const need = strat.adopt && (kids.length < (strat.adoptUntil ?? 1) || (strat.heir === 'adopt' && !kids.some((k) => k.origin !== 'birth'))) && s.ap > 0;
     if (need && (strat.marryAge === null || spouseOf(s, a) === undefined || s.members.filter((m) => m.alive && m.parents.includes(a.id)).length === 0) && age >= 24) {
       const can = canAct(s, 'adopt');
