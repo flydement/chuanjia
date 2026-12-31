@@ -166,3 +166,34 @@ export function legacySpanOf(s: GameState): { startYear: number; currentYear: nu
     motto: familyMottoOf(s),
   };
 }
+
+/** 家族门楣评级 */
+export function familyStandingOf(s: GameState): { title: string; score: number } {
+  const net = (s.assets.cash + (s.assets.bank ?? 0) - s.assets.debt) / 10
+    + s.assets.land * 3
+    + (s.assets.shops ?? 0) * 8 * (s.assets.shopLevel ?? 1)
+    + (s.assets.houseOwned ? 15 : 0);
+  const score = Math.round(net + s.rep * 0.6 + s.gen * 12 + s.heirlooms.length * 4 + s.houseStyles.length * 6);
+  if (score >= 160) return { title: '百年世家', score };
+  if (score >= 100) return { title: '清溪望族', score };
+  if (score >= 55) return { title: '殷实中户', score };
+  if (score >= 25) return { title: '温饱小户', score };
+  return { title: '清贫人家', score };
+}
+
+export interface AchievementItem { id: string; title: string; desc: string; done: boolean }
+export function familyAchievementsOf(s: GameState): AchievementItem[] {
+  const nbs = s.neighbors ?? [];
+  const avgRel = nbs.length ? nbs.reduce((sum, x) => sum + x.relation, 0) / nbs.length : 0;
+  return [
+    { id: 'house', title: '置业安家', desc: '购置并搬入自购宅院', done: !!s.assets.houseOwned },
+    { id: 'land', title: '有产人家', desc: '农田达到 5 亩', done: s.assets.land >= 5 },
+    { id: 'shop', title: '临街掌柜', desc: '拥有商铺门面', done: (s.assets.shops ?? 0) >= 1 },
+    { id: 'shop_lv', title: '老字号东家', desc: '商铺扩建至「老字号」或以上', done: (s.assets.shopLevel ?? 1) >= 2 },
+    { id: 'bank', title: '钱庄大户', desc: '存款有盈余（≥ 100）', done: (s.assets.bank ?? 0) >= 100 },
+    { id: 'heirloom', title: '传世宝物', desc: '传家宝达到 3 件', done: s.heirlooms.length >= 3 },
+    { id: 'gen4', title: '四世同堂', desc: '传至第 4 代当家', done: s.gen >= 4 },
+    { id: 'neighbor', title: '邻里交好', desc: '街坊平均好感 ≥ 65', done: avgRel >= 65 },
+    { id: 'wish', title: '心愿已遂', desc: '完成至少 1 桩心愿', done: s.wishes.some((w) => w.done) },
+  ];
+}

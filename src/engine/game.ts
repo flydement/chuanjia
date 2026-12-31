@@ -83,7 +83,7 @@ export function ensureNeighbors(s: GameState): Neighbor[] {
 export function newGame(seed: number, sex: Sex, familyName?: string): GameState {
   const s = {
     v: 1, seed, rng: seed | 0, familyName: familyName ?? '', year: START_YEAR, month: 1, phase: 'plan', headId: '', regentId: null, gen: 1, members: [], neighbors: [],
-    assets: { cash: 12, land: 2, house: '祖宅三间', debt: 0, shops: 0, houseOwned: false }, rep: 10, heirlooms: [], pawned: [], houseStyles: [], styleCount: {}, favors: [], secrets: [], wishes: [], ledger: [], flags: [],
+    assets: { cash: 12, land: 2, house: '祖宅三间', debt: 0, shops: 0, shopLevel: 1, houseOwned: false, bank: 0 }, rep: 10, heirlooms: [], pawned: [], houseStyles: [], styleCount: {}, favors: [], secrets: [], wishes: [], ledger: [], flags: [],
     ap: MONTH_AP, wantKids: true, queue: [], cur: null, boost: 0, acted: [], handover: null, seen: [], suitors: [], orphans: [], report: null, jobChain: [], nextId: 1,
     marriage: 'none', everMarried: false, debtCrisis: false, adoptedCount: 0, headStartYear: START_YEAR, heirNote: '', ending: null,
     stats: { yearsPlayed: 0, handovers: 0, echoes: 0, cards: 0 },
@@ -156,9 +156,13 @@ export function livingCost(s: GameState): number {
   const k = s.houseStyles.reduce((a, n) => a + (styleDef(n)?.living ?? 0), 0);
   return (c + 2) * f * (1 + k);
 }
+export const SHOP_LEVEL_NAME = ['', '小门面', '老字号', '大商行'] as const;
+export const SHOP_LEVEL_MULT = [0, 1, 1.45, 2.0] as const;
+
 export function rentIncome(s: GameState): number {
   const f = factor(s);
-  return s.assets.land * 1.0 * f + (s.assets.shops ?? 0) * 3.2 * f;
+  const lv = Math.max(1, Math.min(3, s.assets.shopLevel ?? 1));
+  return s.assets.land * 1.0 * f + (s.assets.shops ?? 0) * 3.2 * SHOP_LEVEL_MULT[lv] * f;
 }
 
 // ——— 效果 ———
@@ -809,6 +813,48 @@ export function sellShop(s: GameState): string {
   pushMonthLog(s, msg);
   return msg;
 }
+export function shopUpgradePrice(s: GameState): number {
+  const lv = s.assets.shopLevel ?? 1;
+  return Math.round((lv === 1 ? 22 : 40) * landMult(s.year) * factor(s));
+}
+export function upgradeShop(s: GameState): string {
+  if ((s.assets.shops ?? 0) < 1) return '先购置一间门面商铺，才能升级';
+  const lv = s.assets.shopLevel ?? 1;
+  if (lv >= 3) return '商铺已是最高等级「大商行」';
+  const cost = shopUpgradePrice(s);
+  if (s.assets.cash < cost) return `现钱不够，扩建升级需 ${moneyText(s, cost)}`;
+  s.assets.cash -= cost;
+  s.assets.shopLevel = lv + 1;
+  s.rep = clamp(s.rep + 3, 0, 100);
+  const name = SHOP_LEVEL_NAME[s.assets.shopLevel];
+  const msg = `商铺扩建为「${name}」（花 ${moneyText(s, cost)}），所有门面铺租大幅提升！`;
+  log(s, msg, true);
+  pushMonthLog(s, msg);
+  return msg;
+}
+
+// ——— 钱庄 / 银行：存款生息 ———
+export const bankNameOf = (year: number): string => (year < 1949 ? '钱庄' : '银行');
+export const BANK_RATE = 0.04;
+export function depositBank(s: GameState, amount: number): string {
+  const amt = Math.min(s.assets.cash, Math.max(0, amount));
+  if (amt < 0.5) return '手头没有足够现钱可存';
+  s.assets.cash -= amt;
+  s.assets.bank = (s.assets.bank ?? 0) + amt;
+  const msg = `存入${bankNameOf(s.year)} ${moneyText(s, amt)}（年息 ${Math.round(BANK_RATE * 100)}%）。`;
+  pushMonthLog(s, msg);
+  return msg;
+}
+export function withdrawBank(s: GameState, amount: number): string {
+  const cur = s.assets.bank ?? 0;
+  const amt = Math.min(cur, Math.max(0, amount));
+  if (amt < 0.5) return `${bankNameOf(s.year)}里没有可取存款`;
+  s.assets.bank = cur - amt;
+  s.assets.cash += amt;
+  const msg = `从${bankNameOf(s.year)}取出 ${moneyText(s, amt)}。`;
+  pushMonthLog(s, msg);
+  return msg;
+}
 
 export interface HouseOption { name: string; priceBase: number; desc: string }
 export function houseCatalog(s: GameState): { name: string; price: number; desc: string }[] {
@@ -1038,6 +1084,12 @@ export function settleYear(s: GameState): void {
   const sp = spouseOf(s, a);
   if (sp && !sp.job) inc += 2 * f;
   inc += rentIncome(s);
+  const bankBal = s.assets.bank ?? 0;
+  if (bankBal > 0) {
+    const bankInt = bankBal * BANK_RATE;
+    s.assets.bank = bankBal + bankInt;
+    lines.push(`${bankNameOf(s.year)}存息 ${moneyText(s, bankInt)}。`);
+  }
   const cost = livingCost(s);
   const interest = s.assets.debt * 0.06;
   s.assets.cash += inc - cost - interest;

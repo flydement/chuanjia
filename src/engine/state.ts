@@ -39,7 +39,7 @@ export const fixedAssetsValue = (s: GameState): number => {
   return (landVal + shopVal + houseBonus) * f;
 };
 export const wealth = (s: GameState): number =>
-  (s.assets.cash + fixedAssetsValue(s) - s.assets.debt) / factor(s);
+  (s.assets.cash + (s.assets.bank ?? 0) + fixedAssetsValue(s) - s.assets.debt) / factor(s);
 /** 地产/房产行情：改革后拆迁、房价暴涨 */
 export function landMult(year: number): number {
   if (year < 1950) return 1;

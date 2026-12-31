@@ -276,3 +276,36 @@ describe('商街、当铺、置业固定资产与畅玩工具', () => {
     expect(s.ap).toBe(ap0 + 3);
   });
 });
+
+import { depositBank, shopUpgradePrice, upgradeShop, withdrawBank } from '../src/engine/game';
+import { familyAchievementsOf, familyStandingOf } from '../src/engine/life';
+
+describe('钱庄存款、商铺扩建与门楣成就', () => {
+  it('钱庄可存取并在跨年结算时产生利息', () => {
+    const s = newGame(41, 'm');
+    s.assets.cash = 200;
+    depositBank(s, 100);
+    expect(s.assets.bank).toBe(100);
+    expect(s.assets.cash).toBe(100);
+    settleYear(s);
+    expect((s.assets.bank ?? 0)).toBeGreaterThan(100);
+    const beforeW = s.assets.cash;
+    withdrawBank(s, 50);
+    expect(s.assets.cash).toBe(beforeW + 50);
+  });
+
+  it('商铺扩建提升铺租，门楣与成就实时反映进度', () => {
+    const s = newGame(42, 'f');
+    s.assets.cash = shopPrice(s) + 1000;
+    buyShop(s);
+    const r1 = rentIncome(s);
+    s.assets.cash += shopUpgradePrice(s);
+    upgradeShop(s);
+    expect(s.assets.shopLevel).toBe(2);
+    expect(rentIncome(s)).toBeGreaterThan(r1);
+    const achs = familyAchievementsOf(s);
+    expect(achs.find((a) => a.id === 'shop')?.done).toBe(true);
+    expect(achs.find((a) => a.id === 'shop_lv')?.done).toBe(true);
+    expect(familyStandingOf(s).title.length).toBeGreaterThan(0);
+  });
+});

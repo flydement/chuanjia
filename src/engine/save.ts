@@ -55,7 +55,9 @@ export function migrateSave(raw: unknown): GameState | null {
       house: typeof obj.assets.house === 'string' && obj.assets.house ? obj.assets.house : '祖宅三间',
       debt: typeof obj.assets.debt === 'number' && Number.isFinite(obj.assets.debt) ? obj.assets.debt : 0,
       shops: typeof obj.assets.shops === 'number' && Number.isFinite(obj.assets.shops) ? obj.assets.shops : 0,
+      shopLevel: typeof obj.assets.shopLevel === 'number' && obj.assets.shopLevel >= 1 ? Math.min(3, Math.floor(obj.assets.shopLevel)) : 1,
       houseOwned: typeof obj.assets.houseOwned === 'boolean' ? obj.assets.houseOwned : false,
+      bank: typeof obj.assets.bank === 'number' && Number.isFinite(obj.assets.bank) ? obj.assets.bank : 0,
     },
     stats: {
       yearsPlayed: typeof baseStats.yearsPlayed === 'number' ? baseStats.yearsPlayed : 0,

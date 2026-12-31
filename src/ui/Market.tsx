@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import type { GameState } from '../engine/types';
 import {
+  BANK_RATE,
+  SHOP_LEVEL_NAME,
+  bankNameOf,
   buyHeirloom,
   buyHouse,
   buyLand,
   buyMarketItem,
   buyShop,
   buyableHeirlooms,
+  depositBank,
   heirloomBuyPrice,
   heirloomValue,
   houseCatalog,
@@ -17,13 +21,16 @@ import {
   sellLand,
   sellShop,
   shopPrice,
+  shopUpgradePrice,
+  upgradeShop,
+  withdrawBank,
 } from '../engine/game';
 import { factor, fixedAssetsValue } from '../engine/state';
 import { money, num } from './format';
 import type { Run } from './types';
 import './panel.css';
 
-type MarketSub = 'shop' | 'pawn' | 'estate';
+type MarketSub = 'estate' | 'shop' | 'pawn' | 'bank';
 
 function effectText(eff: Record<string, unknown>): string {
   const parts: string[] = [];
@@ -38,6 +45,8 @@ export function Market({ s, run }: { s: GameState; run: Run }) {
   const f = factor(s);
   const lp = landPrice(s);
   const sp = shopPrice(s);
+  const upPrice = shopUpgradePrice(s);
+  const shopLv = s.assets.shopLevel ?? 1;
   const houses = houseCatalog(s);
   const stock = buyableHeirlooms(s);
   const pawned = s.pawned ?? [];
@@ -45,19 +54,23 @@ export function Market({ s, run }: { s: GameState; run: Run }) {
   const giftCost = Math.max(1, Math.round(2.5 * f));
   const fixedVal = fixedAssetsValue(s);
   const annualRent = rentIncome(s);
+  const bankLabel = bankNameOf(s.year);
+  const bankBal = s.assets.bank ?? 0;
 
   return (
     <div className="tab p-tab">
       <div className="p-stats">
         <div><small>手头现钱</small><b>{money(s.assets.cash, s.year)}</b></div>
+        <div><small>{bankLabel}存款</small><b>{money(bankBal, s.year)}</b></div>
         <div><small>固定资产</small><b>{money(fixedVal, s.year)}</b></div>
         <div><small>年租/铺租</small><b>{money(annualRent, s.year)}</b></div>
       </div>
 
-      <div className="p-subtabs" role="tablist" aria-label="商街功能区">
-        <button type="button" role="tab" aria-selected={sub === 'estate'} className={sub === 'estate' ? 'on' : ''} onClick={() => setSub('estate')}>置业·宅院</button>
-        <button type="button" role="tab" aria-selected={sub === 'shop'} className={sub === 'shop' ? 'on' : ''} onClick={() => setSub('shop')}>商铺·宝物</button>
-        <button type="button" role="tab" aria-selected={sub === 'pawn'} className={sub === 'pawn' ? 'on' : ''} onClick={() => setSub('pawn')}>当铺·典当</button>
+      <div className="p-subtabs four" role="tablist" aria-label="商街功能区">
+        <button type="button" role="tab" aria-selected={sub === 'estate'} className={sub === 'estate' ? 'on' : ''} onClick={() => setSub('estate')}>置业</button>
+        <button type="button" role="tab" aria-selected={sub === 'shop'} className={sub === 'shop' ? 'on' : ''} onClick={() => setSub('shop')}>商铺</button>
+        <button type="button" role="tab" aria-selected={sub === 'pawn'} className={sub === 'pawn' ? 'on' : ''} onClick={() => setSub('pawn')}>当铺</button>
+        <button type="button" role="tab" aria-selected={sub === 'bank'} className={sub === 'bank' ? 'on' : ''} onClick={() => setSub('bank')}>{bankLabel}</button>
       </div>
 
       {sub === 'estate' && (
@@ -77,12 +90,20 @@ export function Market({ s, run }: { s: GameState; run: Run }) {
               </div>
             </li>
             <li className="p-item">
-              <div className="p-item-h"><b>商铺门面</b><span className="p-chip">现有 {num(s.assets.shops ?? 0)} 间</span></div>
-              <p className="p-item-d">临街铺面，每间年收铺租约 {money(3.2 * f, s.year)}。</p>
+              <div className="p-item-h">
+                <b>商铺门面 · {SHOP_LEVEL_NAME[shopLv]}</b>
+                <span className="p-chip">现有 {num(s.assets.shops ?? 0)} 间</span>
+              </div>
+              <p className="p-item-d">临街铺面，当前等级可享更高铺租收益（小门面 → 老字号 → 大商行）。</p>
               <div className="p-row">
                 <button type="button" className="p-btn" disabled={s.assets.cash < sp} onClick={() => run((g) => buyShop(g))}>
-                  买一间门面（{money(sp, s.year)}）
+                  买一间（{money(sp, s.year)}）
                 </button>
+                {(s.assets.shops ?? 0) >= 1 && shopLv < 3 && (
+                  <button type="button" className="p-btn" disabled={s.assets.cash < upPrice} onClick={() => run((g) => upgradeShop(g))}>
+                    扩建至{SHOP_LEVEL_NAME[shopLv + 1]}（{money(upPrice, s.year)}）
+                  </button>
+                )}
                 <button type="button" className="p-btn ghost" disabled={(s.assets.shops ?? 0) < 1} onClick={() => run((g) => sellShop(g))}>
                   转让一间
                 </button>
@@ -210,6 +231,34 @@ export function Market({ s, run }: { s: GameState; run: Run }) {
               ))}
             </ul>
           )}
+        </>
+      )}
+
+      {sub === 'bank' && (
+        <>
+          <h3 className="p-h3">{bankLabel}存款（年息 {Math.round(BANK_RATE * 100)}%）</h3>
+          <p className="p-empty">把闲钱存进{bankLabel}，每年结算自动生息；急用时随时取出，不耗行动点。</p>
+          <div className="p-item">
+            <div className="p-item-h">
+              <b>当前存款</b>
+              <span className="p-chip">预计年息 {money(bankBal * BANK_RATE, s.year)}</span>
+            </div>
+            <p className="p-item-d" style={{ fontSize: 18, fontWeight: 700 }}>{money(bankBal, s.year)}</p>
+            <div className="p-row">
+              <button type="button" className="p-btn" disabled={s.assets.cash < 1} onClick={() => run((g) => depositBank(g, g.assets.cash * 0.5))}>
+                存一半现钱
+              </button>
+              <button type="button" className="p-btn" disabled={s.assets.cash < 1} onClick={() => run((g) => depositBank(g, g.assets.cash))}>
+                全部存入
+              </button>
+              <button type="button" className="p-btn ghost" disabled={bankBal < 1} onClick={() => run((g) => withdrawBank(g, (g.assets.bank ?? 0) * 0.5))}>
+                取一半存款
+              </button>
+              <button type="button" className="p-btn ghost" disabled={bankBal < 1} onClick={() => run((g) => withdrawBank(g, g.assets.bank ?? 0))}>
+                全部取出
+              </button>
+            </div>
+          </div>
         </>
       )}
     </div>
