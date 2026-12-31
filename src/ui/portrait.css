@@ -32,6 +32,9 @@
   object-position:center top;
 }
 .pf-dead .pf-inner{filter:grayscale(0.92) contrast(0.95);opacity:0.72}
+.pf-stage-youth:not(.pf-dead) .pf-img{filter:brightness(1.04) saturate(1.06)}
+.pf-stage-steward:not(.pf-dead) .pf-img{filter:contrast(1.04) saturate(0.95)}
+.pf-stage-twilight:not(.pf-dead) .pf-img{filter:sepia(0.18) saturate(0.78) contrast(0.97)}
 .pf-badge{
   display:flex;
   justify-content:space-between;

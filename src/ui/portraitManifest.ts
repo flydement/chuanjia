@@ -125,6 +125,12 @@ export function resolvePortraitSlot(sex: Sex, age: number, year: number): Portra
 }
 
 export function portraitUrlOf(slot: PortraitSlot): string | null {
-  if (!AVAILABLE_PORTRAITS.has(slot.filename)) return null;
-  return `./assets/portraits/${slot.filename}`;
+  if (AVAILABLE_PORTRAITS.has(slot.filename)) {
+    return `./assets/portraits/${slot.filename}`;
+  }
+  const fallback = `${slot.era}_${slot.sex}_prime.webp`;
+  if (AVAILABLE_PORTRAITS.has(fallback)) {
+    return `./assets/portraits/${fallback}`;
+  }
+  return null;
 }

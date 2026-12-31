@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Sex } from '../engine/types';
 import { portraitUrlOf, resolvePortraitSlot } from './portraitManifest';
 import './portrait.css';
@@ -30,14 +30,15 @@ export function PortraitFrame({ sex, age, year, name, size = 'md', dead = false,
   const slot = resolvePortraitSlot(sex, age, year);
   const src = portraitUrlOf(slot);
   const [failed, setFailed] = useState(false);
+  useEffect(() => { setFailed(false); }, [src]);
   const theme = ERA_BOKEH[slot.era] ?? ERA_BOKEH.contemporary;
   const hair = slot.stage === 'twilight' ? '#7a7772' : '#261e1a';
   const showImg = !!src && !failed;
 
   return (
     <figure
-      className={`pf-frame pf-${size} ${dead ? 'pf-dead' : ''}`}
-      title={`${name ? `${name} · ` : ''}${slot.eraLabel} · ${slot.stageLabel}（${slot.filename}）`}
+      className={`pf-frame pf-${size} pf-stage-${slot.stage} ${dead ? 'pf-dead' : ''}`}
+      title={`${name ? `${name} · ` : ''}${slot.eraLabel} · ${slot.stageLabel}`}
       data-portrait-slot={slot.id}
     >
       <div className="pf-inner">
