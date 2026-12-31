@@ -1,30 +1,110 @@
+import { useEffect, useRef } from 'react';
 import type { GameState, Member } from '../engine/types';
-import {
-  ACTIONS, act, canAct } from '../engine/game';
+import { TALENT_NAME } from '../engine/types';
+import type { TalentKey } from '../engine/types';
+import { ACTIONS, act, canAct } from '../engine/game';
 import type { ActionId } from '../engine/game';
 import { actor, ageOf, byId, head, home, spouseOf } from '../engine/state';
-import { jobById, jobLevel, LEVEL_NAME } from '../engine/world';
-import { eduName, originBadge, talentLine } from './format';
+import { relationLabel } from '../engine/relations';
+import { jobById, jobLevel, LEVEL_NAME, paletteOf } from '../engine/world';
+import { drawPerson } from './art/person';
+import { eduName, originBadge, pct } from './format';
 import type { Run, Modal } from './types';
+import './panel.css';
 
-export function MemberRow({ s, m }: { s: GameState; m: Member }) {
-  const j = jobById(m.job);
+/** 像素小头像：24×32 的 drawPerson 画进 canvas，整数倍放大 */
+export function Avatar({ s, m, scale = 2 }: { s: GameState; m: Member; scale?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const age = ageOf(s, m);
+  useEffect(() => {
+    const c = ref.current;
+    const g = c?.getContext('2d');
+    if (!c || !g) return;
+    g.clearRect(0, 0, 24, 32);
+    const pal = paletteOf(s.year).c;
+    g.fillStyle = pal[3];
+    g.fillRect(0, 0, 24, 32);
+    g.fillStyle = pal[4];
+    g.fillRect(0, 26, 24, 6);
+    drawPerson(g, 0, 0, { sex: m.sex, age, year: s.year, seed: Number(m.id.replace(/\D/g, '')) || 1, frame: 0, pal });
+  }, [s.year, m.id, m.sex, age]);
+  return <canvas ref={ref} width={24} height={32} className={`p-avatar ${m.alive ? '' : 'dead'}`} style={{ width: 24 * scale, height: 32 * scale }} aria-hidden="true" />;
+}
+
+export function Bar({ label, value, max, text, tone }: { label: string; value: number; max: number; text?: string; tone?: 'ok' | 'warn' | 'bad' }) {
   return (
-    <li className={`mrow ${m.id === s.headId ? 'is-head' : ''}`}>
-      <b>{m.name}</b>{originBadge(m) && <i className="badge">{originBadge(m)}</i>}
-      <span>{ageOf(s, m)}岁 · {m.sex === 'm' ? '男' : '女'}{m.inLaw ? ' · 配偶' : ''}</span>
-      <span>{j ? `${j.name}(${LEVEL_NAME[jobLevel(m.jobYears)]})` : ageOf(s, m) < 6 ? '幼' : '在学'} · {eduName(m.edu)}</span>
-      <span className="hp"><em style={{ width: `${m.health}%` }} /></span>
-      {m.flaw && <small>毛病：{m.flaw}</small>}
+    <div className="p-bar" title={`${label}${text ?? value}`}>
+      <span className="p-bar-l">{label}</span>
+      <span className={`p-bar-t ${tone ?? ''}`} role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={max} aria-label={label}><em style={{ width: `${pct(value, max)}%` }} /></span>
+      <span className="p-bar-v">{text ?? value}</span>
+    </div>
+  );
+}
+const healthTone = (h: number): 'ok' | 'warn' | 'bad' => (h >= 60 ? 'ok' : h >= 30 ? 'warn' : 'bad');
+const roleName = (s: GameState, m: Member): string => {
+  const a = ageOf(s, m);
+  const j = jobById(m.job);
+  return j ? `${j.name}·${LEVEL_NAME[jobLevel(m.jobYears)]}` : a < 6 ? '年幼' : a < 18 ? '在学' : a >= 60 ? '养老' : '待业';
+};
+export const relOf = (s: GameState, m: Member): string => relationLabel(s, m) || (m.inLaw ? '配偶' : '');
+
+/** 家里人小卡 */
+export function MemberCard({ s, m, onPick }: { s: GameState; m: Member; onPick?: (m: Member) => void }) {
+  const age = ageOf(s, m);
+  const b = originBadge(m);
+  const rel = relOf(s, m);
+  return (
+    <li className={`p-mcard ${m.id === s.headId ? 'is-head' : ''}`}>
+      <button type="button" className="p-mcard-btn" onClick={() => onPick?.(m)} disabled={!onPick}>
+        <Avatar s={s} m={m} />
+        <span className="p-mcard-body">
+          <span className="p-mcard-name"><b>{m.name}</b>{rel && <i className="p-rel">{rel}</i>}{b && <i className="p-seal" title={b === '嗣' ? '过继的嗣子' : '领养的孩子'}>{b}</i>}</span>
+          <span className="p-mcard-sub">{age}岁 · {m.sex === 'm' ? '男' : '女'} · {roleName(s, m)} · {eduName(m.edu)}</span>
+          <span className="p-bar p-bar-mini"><span className={`p-bar-t ${healthTone(m.health)}`} role="progressbar" aria-label="健康" aria-valuenow={m.health} aria-valuemin={0} aria-valuemax={100}><em style={{ width: `${pct(m.health, 100)}%` }} /></span><span className="p-bar-v">健康 {Math.round(m.health)}</span></span>
+          {m.flaw && <span className="p-flaw">毛病：{m.flaw}</span>}
+        </span>
+      </button>
     </li>
   );
 }
 
+export function MemberGroups({ s, onPick }: { s: GameState; onPick?: (m: Member) => void }) {
+  const h = head(s);
+  const hs = spouseOf(s, h);
+  const here = home(s);
+  const mine = (m: Member): boolean => m.id === h.id || m.id === hs?.id || (m.parents.includes(h.id) && ageOf(s, m) >= 18);
+  const groups: { name: string; list: Member[] }[] = [
+    { name: '本房', list: here.filter(mine) },
+    { name: '老人', list: here.filter((m) => !mine(m) && ageOf(s, m) >= 60) },
+    { name: '未成年', list: here.filter((m) => !mine(m) && ageOf(s, m) < 60 && ageOf(s, m) < 18) },
+    { name: '同住亲眷', list: here.filter((m) => !mine(m) && ageOf(s, m) < 60 && ageOf(s, m) >= 18) },
+    { name: '外出', list: s.members.filter((m) => m.alive && m.away) },
+  ];
+  return (
+    <>
+      {groups.filter((g) => g.list.length).map((g) => (
+        <section key={g.name} className="p-group">
+          <h4 className="p-h4">{g.name}<small>{g.list.length}人</small></h4>
+          <ul className="p-mlist">{g.list.map((m) => <MemberCard key={m.id} s={s} m={m} onPick={onPick} />)}</ul>
+        </section>
+      ))}
+    </>
+  );
+}
+
+const GROUPS: { name: string; ids: ActionId[] }[] = [
+  { name: '营生', ids: ['work', 'learn', 'social', 'write'] },
+  { name: '家人', ids: ['teach', 'rest'] },
+  { name: '婚育', ids: ['match', 'ask', 'adopt'] },
+  { name: '立业', ids: ['career'] },
+];
+
 export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Modal) => void }) {
   const a = actor(s);
   const h = head(s);
-  const j = jobById(a.job);
   const sp = spouseOf(s, a);
+  const lv = jobLevel(a.jobYears);
+  const maxAp = Math.max(2, s.ap);
   const doAct = (id: ActionId): void => {
     if (id === 'match') {
       run((g) => act(g, 'match'));
@@ -36,22 +116,52 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
     else run((g) => act(g, id));
   };
   return (
-    <div className="tab">
-      <div className="headcard">
-        <h2>{h.name}{s.regentId ? <small>（年幼，{byId(s, s.regentId)?.name}代管）</small> : null}</h2>
-        <p>{ageOf(s, h)}岁 · {h.sex === 'm' ? '男当家' : '女当家'} · {j ? `${j.name}·${LEVEL_NAME[jobLevel(a.jobYears)]}` : '暂无行当'} · {eduName(a.edu)}</p>
-        <p className="tal">{talentLine(a)} · {a.trait}</p>
-        {s.goal && <p className={`goal ${s.goal.done ? 'done' : ''}`}>{s.goal.done ? '✓' : '◇'} 今年的小目标：{s.goal.text}</p>}
-        <p>配偶：{sp ? sp.name : '无'}{s.marriage !== 'none' && sp ? `（${s.marriage}）` : ''}　行动点：{'●'.repeat(s.ap)}{'○'.repeat(Math.max(0, 2 - s.ap))}</p>
+    <div className="tab p-tab">
+      <section className="p-person">
+        <Avatar s={s} m={h} scale={3} />
+        <div className="p-person-main">
+          <h2 className="p-name">{h.name}<small>{h.sex === 'm' ? '男当家' : '女当家'} · 第{s.gen}代</small></h2>
+          {s.regentId && <p className="p-note">年幼，由{byId(s, s.regentId)?.name}代管</p>}
+          <p className="p-sub">{roleName(s, a)} · {eduName(a.edu)} · {a.trait}{sp ? ` · 配偶${sp.name}${s.marriage !== 'none' ? `（${s.marriage}）` : ''}` : ' · 未婚'}</p>
+        </div>
+      </section>
+      <div className="p-bars">
+        <Bar label="年龄" value={ageOf(s, h)} max={90} text={`${ageOf(s, h)}岁`} />
+        <Bar label="健康" value={h.health} max={100} text={`${Math.round(h.health)}`} tone={healthTone(h.health)} />
+        <Bar label="行当" value={lv} max={3} text={LEVEL_NAME[lv]} />
+        {(Object.keys(TALENT_NAME) as TalentKey[]).map((k) => <Bar key={k} label={TALENT_NAME[k]} value={a.talents[k]} max={10} text={`${a.talents[k]}`} />)}
       </div>
-      <div className="acts">
-        {ACTIONS.map((x) => {
-          const why = canAct(s, x.id);
-          return <button key={x.id} disabled={!!why} title={why ?? x.desc} onClick={() => doAct(x.id)}><b>{x.name}</b><small>{why ?? x.desc}</small></button>;
-        })}
+      {s.goal && (
+        <div className={`p-goal ${s.goal.done ? 'done' : ''}`} role="status">
+          <b>{s.goal.done ? '✓ 小目标达成' : '◇ 今年的小目标'}</b>
+          <span>{s.goal.text}</span>
+        </div>
+      )}
+      <div className="p-ap" aria-label={`行动点 ${s.ap}`}>
+        <b>行动点</b>
+        {Array.from({ length: maxAp }, (_, i) => <i key={i} className={i < s.ap ? 'on' : ''} />)}
+        <small>每个行动耗 1 点</small>
       </div>
-      <h3>家里人</h3>
-      <ul className="members">{home(s).map((m) => <MemberRow key={m.id} s={s} m={m} />)}</ul>
+      {GROUPS.map((g) => (
+        <section key={g.name} className="p-group">
+          <h4 className="p-h4">{g.name}</h4>
+          <div className="p-acts">
+            {g.ids.map((id) => {
+              const x = ACTIONS.find((y) => y.id === id)!;
+              const why = canAct(s, id);
+              return (
+                <button key={id} type="button" className="p-act" disabled={!!why} title={why ?? x.desc} onClick={() => doAct(id)}>
+                  <b>{x.name}<i>1点</i></b>
+                  <small>{x.desc}</small>
+                  {why && <em>{why}</em>}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+      <h3 className="p-h3">家里人</h3>
+      <MemberGroups s={s} />
     </div>
   );
 }

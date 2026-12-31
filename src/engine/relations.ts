@@ -1,7 +1,109 @@
 import type { GameState, Member } from './types';
 
-/** 成员相对当家人的称谓，例如「儿子」「侄女」「弟媳」「孙子」「本人」。由家庭逻辑线实现。 */
+/**
+ * 成员相对当家人的称谓，例如「儿子」「嗣子」「儿媳」「侄女」「弟媳」「孙子」「外孙女」「叔叔」。
+ * 男女当家都适用；认不出的远亲返回「族亲」。
+ */
 export function relationLabel(s: GameState, m: Member): string {
-  if (m.id === s.headId) return '当家';
-  return '';
+  const H = s.members.find((x) => x.id === s.headId);
+  if (!H) return '';
+  if (m.id === H.id) return '当家';
+  const by = (id: string | null | undefined): Member | undefined => (id ? s.members.find((x) => x.id === id) : undefined);
+  const par = (x: Member): Member[] => x.parents.map(by).filter(Boolean) as Member[];
+  const kids = (x: Member): Member[] => s.members.filter((k) => k.parents.includes(x.id));
+  const spouseOf = (x: Member): Member | undefined => by(x.spouseId) ?? s.members.find((y) => y.spouseId === x.id);
+  const male = (x: Member): boolean => x.sex === 'm';
+  const adoptive = (x: Member): boolean => x.origin !== 'birth';
+  const sibs = (x: Member): Member[] => {
+    const ps = x.parents;
+    return s.members.filter((y) => y.id !== x.id && y.parents.some((p) => ps.includes(p)));
+  };
+  const older = (a: Member, b: Member): boolean => a.birth < b.birth;
+  const dead = (x: Member): boolean => !x.alive;
+
+  // 配偶
+  const sp = spouseOf(H);
+  if (sp && sp.id === m.id) return dead(m) ? (male(m) ? '亡夫' : '亡妻') : male(m) ? '丈夫' : '妻子';
+  if (m.spouseId === H.id || H.spouseId === m.id) return dead(m) ? (male(m) ? '亡夫' : '亡妻') : male(m) ? '前夫' : '前妻';
+
+  // 父母、继父母
+  if (H.parents.includes(m.id)) return adoptive(H) ? (male(m) ? '养父' : '养母') : male(m) ? '父亲' : '母亲';
+  const parents = par(H);
+  if (parents.some((p) => spouseOf(p)?.id === m.id)) return male(m) ? '继父' : '继母';
+
+  // 子女、继子女
+  if (m.parents.includes(H.id)) {
+    if (m.origin === 'adopt_kin') return male(m) ? '嗣子' : '嗣女';
+    if (adoptive(m)) return male(m) ? '养子' : '养女';
+    return male(m) ? '儿子' : '女儿';
+  }
+  if (sp && m.parents.includes(sp.id) && !m.parents.includes(H.id)) return male(m) ? '继子' : '继女';
+  const children = kids(H);
+  // 儿媳、女婿
+  for (const c of children) {
+    const cs = spouseOf(c);
+    if (cs && cs.id === m.id) return male(c) ? '儿媳' : '女婿';
+  }
+  // 孙辈、曾孙
+  for (const c of children) {
+    if (m.parents.includes(c.id)) return male(c) ? (male(m) ? '孙子' : '孙女') : male(m) ? '外孙' : '外孙女';
+  }
+  for (const c of children) for (const g of kids(c)) if (m.parents.includes(g.id)) return male(m) ? '曾孙' : '曾孙女';
+  for (const c of children) for (const g of kids(c)) {
+    const gs = spouseOf(g);
+    if (gs && gs.id === m.id) return male(g) ? '孙媳' : '孙女婿';
+  }
+
+  // 兄弟姐妹、嫂弟媳姐夫妹夫
+  const sib = sibs(H);
+  if (sib.some((x) => x.id === m.id)) {
+    const o = older(m, H);
+    return male(m) ? (o ? '哥哥' : '弟弟') : o ? '姐姐' : '妹妹';
+  }
+  for (const b of sib) {
+    const bs = spouseOf(b);
+    if (bs && bs.id === m.id) {
+      const o = older(b, H);
+      return male(b) ? (o ? '嫂子' : '弟媳') : o ? '姐夫' : '妹夫';
+    }
+  }
+  // 侄、甥及其配偶
+  for (const b of sib) {
+    if (m.parents.includes(b.id)) return male(b) ? (male(m) ? '侄子' : '侄女') : male(m) ? '外甥' : '外甥女';
+  }
+
+  // 祖辈、叔伯姑舅姨
+  for (const p of parents) {
+    for (const g of par(p)) {
+      if (g.id === m.id) return male(p) ? (male(g) ? '祖父' : '祖母') : male(g) ? '外祖父' : '外祖母';
+    }
+    for (const g of par(p)) {
+      const gs = spouseOf(g);
+      if (gs && gs.id === m.id) return male(p) ? (male(gs) ? '祖父' : '祖母') : male(gs) ? '外祖父' : '外祖母';
+    }
+    for (const u of sibs(p)) {
+      if (u.id === m.id) {
+        if (male(p)) return male(u) ? (older(u, p) ? '伯父' : '叔叔') : '姑姑';
+        return male(u) ? '舅舅' : '姨妈';
+      }
+      const us = spouseOf(u);
+      if (us && us.id === m.id) {
+        if (male(p)) return male(u) ? (older(u, p) ? '伯母' : '婶婶') : '姑父';
+        return male(u) ? '舅妈' : '姨父';
+      }
+      if (m.parents.includes(u.id)) {
+        const kind = male(p) && male(u) ? '堂' : '表';
+        const o = older(m, H);
+        return kind + (male(m) ? (o ? '哥' : '弟') : o ? '姐' : '妹');
+      }
+    }
+  }
+
+  // 配偶的父母、岳家公婆
+  if (sp) {
+    for (const g of par(sp)) {
+      if (g.id === m.id) return male(H) ? (male(g) ? '岳父' : '岳母') : male(g) ? '公公' : '婆婆';
+    }
+  }
+  return '族亲';
 }

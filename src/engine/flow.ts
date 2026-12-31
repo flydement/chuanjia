@@ -1,0 +1,174 @@
+import type { GameState, Member } from './types';
+import { choose, curCard, endPlan } from './game';
+import { pickOption } from './bot';
+import { ageOf, byId, factor, wealth } from './state';
+import { END_YEAR, JOBS, NEWS, eraOf } from './world';
+
+/** 快进一次最多走几年 */
+export const FF_MAX_YEARS = 5;
+
+export type PersonTag = '添丁' | '故去' | '成亲' | '外出' | '入门' | null;
+export interface SummaryPerson { id: string; name: string; age: number; tag: PersonTag }
+export interface YearSummary {
+  year: number;
+  /** 当年的开年一句话 */
+  opening: string;
+  income: number;
+  cost: number;
+  /** 年内现金、名声、家产的增减（现金含当年的行动开销） */
+  dCash: number;
+  dRep: number;
+  dWealth: number;
+  debt: number;
+  dDebt: number;
+  people: SummaryPerson[];
+  lines: string[];
+  goal: { text: string; done: boolean } | null;
+  nextGoal: string | null;
+  /** 这一年有没有该让玩家停下来看的事 */
+  stops: StopKind[];
+}
+export type StopKind = 'epoch' | 'echo' | 'adopt' | 'birth' | 'death' | 'marriage' | 'succession' | 'over';
+export interface DigestRow { year: number; text: string; stop: StopKind | null }
+export interface Digest { from: number; to: number; rows: DigestRow[]; reason: string }
+/** 快进结果。pending 是停在卡上的那一年的开年快照，供之后继续算这一年的小结 */
+export type FastForward = Digest & { pending: GameState | null };
+
+/** 开年：世道、物价、新行当出现与退场，一句话 */
+export function openingOf(year: number): string {
+  const e = eraOf(year);
+  const parts: string[] = [];
+  if (year === e.y) parts.push(`进了${e.y}年代，${e.tag}。`);
+  else parts.push(`${e.tag}。`);
+  if (NEWS[year]) parts.push(`这一年：${NEWS[year]}。`);
+  else parts.push(`${e.news}。`.replace(/。。$/, '。'));
+  const fresh = JOBS.filter((j) => j.from === year).map((j) => j.name);
+  const gone = JOBS.filter((j) => j.to === year - 1).map((j) => j.name);
+  if (fresh.length) parts.push(`街上新添了${fresh.slice(0, 3).join('、')}。`);
+  if (gone.length) parts.push(`${gone.slice(0, 3).join('、')}的营生关了门。`);
+  else parts.push(`物价：${e.price}。`);
+  return parts.join('');
+}
+
+function tagOf(prev: GameState, m: Member): PersonTag {
+  const p = byId(prev, m.id);
+  if (!p) return m.parents.length ? '添丁' : '入门';
+  if (p.alive && !m.alive) return '故去';
+  if (p.spouseId === null && m.spouseId !== null) return '成亲';
+  if (!p.away && m.away) return '外出';
+  return null;
+}
+
+/** prev 是这一年开始时的状态，next 是结算后的状态 */
+export function buildSummary(prev: GameState, next: GameState): YearSummary {
+  const y = prev.year;
+  const f = factor(next);
+  const people: SummaryPerson[] = [];
+  for (const m of next.members) {
+    const tag = tagOf(prev, m);
+    const inHome = m.alive && !m.away;
+    if (!tag && !inHome) continue;
+    people.push({ id: m.id, name: m.name, age: ageOf(next, m), tag });
+  }
+  const stops: StopKind[] = [];
+  if (people.some((p) => p.tag === '添丁')) stops.push('birth');
+  if (people.some((p) => p.tag === '故去')) stops.push('death');
+  if (people.some((p) => p.tag === '成亲')) stops.push('marriage');
+  if (next.phase === 'succession') stops.push('succession');
+  if (next.phase === 'over') stops.push('over');
+  const goalDone = (next.goalsDone ?? 0) > (prev.goalsDone ?? 0);
+  return {
+    year: y,
+    opening: openingOf(y),
+    income: next.report?.income ?? 0,
+    cost: next.report?.cost ?? 0,
+    dCash: next.assets.cash - prev.assets.cash,
+    dRep: Math.round(next.rep - prev.rep),
+    dWealth: wealth(next) * f - wealth(prev) * factor(prev),
+    debt: next.assets.debt,
+    dDebt: next.assets.debt - prev.assets.debt,
+    people,
+    lines: next.report?.lines ?? [],
+    goal: prev.goal ? { text: prev.goal.text, done: goalDone } : null,
+    nextGoal: next.goal?.text ?? null,
+    stops,
+  };
+}
+
+/** 一年里该停下的卡：时代大事、回响、领养（必须由玩家自己拿主意） */
+export function mustDecide(s: GameState): StopKind | null {
+  const c = curCard(s);
+  if (!c) return null;
+  if (c.kind === 'epoch' || c.big) return 'epoch';
+  if (c.kind === 'echo') return 'echo';
+  if (c.kind === 'adopt' || c.options.some((o) => o.fx.adopt)) return 'adopt';
+  return null;
+}
+
+/**
+ * 推进一年：开始计划 → 逐张自动选普通卡 → 年终结算。
+ * 遇到必须玩家拿主意的卡就停在卡上（年份不动）。年份最多 +1。
+ */
+export function stepYear(s: GameState): StopKind | null {
+  if (s.phase === 'plan') endPlan(s);
+  while ((s.phase as string) === 'cards') {
+    const stop = mustDecide(s);
+    if (stop) return stop;
+    const c = curCard(s);
+    if (!c) break;
+    choose(s, pickOption(s, c.options, true));
+  }
+  return null;
+}
+
+const STOP_TEXT: Record<StopKind, string> = {
+  epoch: '遇到时代大事', echo: '旧事有了回响', adopt: '有人托孤，要你拿主意', birth: '家里添了人口', death: '家里有人故去',
+  marriage: '家里办了喜事', succession: '该交班了', over: '这一世走到了头',
+};
+const digestLine = (sm: YearSummary): string => {
+  const bits: string[] = [];
+  for (const t of ['添丁', '故去', '成亲', '外出', '入门'] as const) {
+    const ns = sm.people.filter((p) => p.tag === t).map((p) => p.name);
+    if (ns.length) bits.push(`${t}：${ns.join('、')}`);
+  }
+  const d = Math.round(sm.dCash);
+  bits.unshift(`现金${d >= 0 ? '▲' : '▼'}${Math.abs(d)}`);
+  if (sm.dRep) bits.push(`名声${sm.dRep > 0 ? "▲" : "▼"}${Math.abs(sm.dRep)}`);
+  if (sm.goal?.done) bits.push('小目标达成');
+  return bits.join('；');
+};
+
+/**
+ * 快进到下一件大事，最多 FF_MAX_YEARS 年。
+ * 停的条件：时代大事/回响/托孤卡（停在卡上，不替玩家选）、出生、死亡、成亲、交班、终局。
+ */
+export function fastForwardBig(s: GameState, max = FF_MAX_YEARS): FastForward {
+  const from = s.year;
+  const rows: DigestRow[] = [];
+  let reason = `走满 ${max} 年`;
+  let pending: GameState | null = null;
+  while (rows.length < max && s.phase === 'plan' && s.year <= END_YEAR) {
+    const prev = structuredClone(s);
+    const stop = stepYear(s);
+    if (stop) {
+      reason = STOP_TEXT[stop];
+      rows.push({ year: s.year, text: `${STOP_TEXT[stop]}，先停一停。`, stop });
+      pending = prev;
+      break;
+    }
+    const sm = buildSummary(prev, s);
+    const first = sm.stops[0] ?? null;
+    rows.push({ year: sm.year, text: digestLine(sm), stop: first });
+    if (first) {
+      reason = STOP_TEXT[first];
+      break;
+    }
+  }
+  return { from, to: s.year, rows, reason, pending };
+}
+
+/** 自动过年的停留时间（毫秒）：1x 一年 ≥15 秒，2x 一年 ≥7 秒 */
+export const AUTO_MS = {
+  1: { plan: 6000, card: 4500, summary: 5000 },
+  2: { plan: 3000, card: 2500, summary: 2500 },
+} as const;

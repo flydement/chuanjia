@@ -10,6 +10,9 @@ import {
 
 const T_KEYS: TalentKey[] = ['read', 'calc', 'craft', 'social', 'body'];
 const LVL_MULT = [0, 0.7, 1, 1.4];
+/** 家里未成年孩子到这个数，就不再出领养的事 */
+export const ADOPT_CAP = 4;
+const hasAdoptOpt = (c: Card): boolean => c.options.some((o) => !!o.fx.adopt);
 
 export function newGame(seed: number, sex: Sex, familyName?: string): GameState {
   const s = {
@@ -104,7 +107,13 @@ export function applyFx(s: GameState, fx: Fx, who?: Member): void {
   const a = who ?? actor(s);
   const f = factor(s);
   if (fx.unflag) removeFlagPre(s, fx.unflag);
-  if (fx.cash) s.assets.cash += fx.cash * f;
+  if (fx.cash) {
+    s.assets.cash += fx.cash * f;
+    if (s.assets.cash < 0) {
+      s.assets.debt += -s.assets.cash;
+      s.assets.cash = 0;
+    }
+  }
   if (fx.health) a.health = clampHealth(a.health + fx.health);
   if (fx.rep) s.rep = clamp(s.rep + fx.rep, 0, 100);
   if (fx.fam) for (const m of home(s)) m.health = clampHealth(m.health + fx.fam);
@@ -175,8 +184,11 @@ function surnameFor(s: GameState, k: 'head' | 'spouse' | 'both' | 'adoptive', ot
 
 function bornChild(s: GameState, a: Member, b: Member): Member {
   const sex: Sex = rnd(s) < 0.5 ? 'm' : 'f';
-  const t = a.inLaw && b.inLaw ? 'both' : s.marriage === '两头婚' && a.id === s.headId || b.id === s.headId ? (s.marriage === '两头婚' ? pick(s, ['head', 'spouse'] as const) : 'head') : 'head';
-  const sur = surnameFor(s, t, a.inLaw ? a : b.inLaw ? b : undefined);
+  // 入门的一方：两头婚的当家夫妻，孩子或随当家人姓或随入门一方姓；其余一律随本家姓
+  const inLaw = a.inLaw && !b.inLaw ? a : b.inLaw && !a.inLaw ? b : undefined;
+  const headCouple = a.id === s.headId || b.id === s.headId;
+  const t: Member['surnameFrom'] = a.inLaw && b.inLaw ? 'both' : inLaw && headCouple && s.marriage === '两头婚' ? pick(s, ['head', 'spouse'] as const) : 'head';
+  const sur = surnameFor(s, t, inLaw);
   const k = makeMember(s, {
     sex, name: genName(s, sex, sur), birth: s.year, parents: [a.id, b.id], talents: clampTalents(talentsFrom(s, a, b)), surnameFrom: t,
     health: ri(s, 70, 95),
@@ -189,7 +201,7 @@ function pairs(s: GameState): [Member, Member][] {
   const out: [Member, Member][] = [];
   for (const m of alive(s)) {
     const sp = spouseOf(s, m);
-    if (sp && sp.away === m.away && m.id < sp.id) out.push([m, sp]);
+    if (sp && sp.spouseId === m.id && sp.away === m.away && m.id < sp.id) out.push([m, sp]);
   }
   return out;
 }
@@ -248,12 +260,14 @@ export function marry(s: GameState, su: Suitor, type: GameState['marriage'] = '�
   s.assets.cash += su.dowry * f;
   s.rep = clamp(s.rep + Math.round(su.family / 3), 0, 100);
   s.favors.push({ who: `${su.name.slice(0, 1)}家（姻亲）`, kind: su.family >= 6 ? '人欠我们' : '欠人情', value: 1, year: s.year });
-  if (su.hasKid) {
-    const kid = makeMember(s, { sex: rnd(s) < 0.5 ? 'm' : 'f', name: '', birth: s.year - ri(s, 3, 12), parents: [sp.id], surnameFrom: 'spouse' });
+  // 带来的孩子：比对方小 16 岁以上；孩子是对方的，不是当家人亲生的
+  if (su.hasKid && su.age >= 20) {
+    const kid = makeMember(s, { sex: rnd(s) < 0.5 ? 'm' : 'f', name: '', birth: s.year - ri(s, 2, Math.min(12, su.age - 16)), parents: [sp.id], surnameFrom: 'spouse' });
     kid.name = genName(s, kid.sex, s.familyName, kid.birth);
     s.members.push(kid);
   }
   log(s, `${a.name}与${su.name}成了亲（${type}）。`, true);
+  if (su.hasKid && su.age >= 20) log(s, `${su.name}前头生的孩子，一起进了门。`);
   pic(s, 'wedding', `${s.year}年，${a.name}与${su.name}成了亲。${marriageStyle(s)}。`);
   return `你与${su.name}成了亲。`;
 }
@@ -272,13 +286,17 @@ export function genOrphan(s: GameState, kind: Orphan['kind'], minAge = 0, maxAge
 export const adoptKindFor = (year: number): 'kin' | 'foster' | 'legal' => (year >= 1992 ? 'legal' : year >= 1900 ? 'foster' : 'kin');
 export function takeOrphan(s: GameState, o: Orphan): Member {
   const origin: Origin = o.kind === 'kin' ? 'adopt_kin' : o.kind === 'foster' ? 'adopt_foster' : 'adopt_legal';
-  const k = makeMember(s, { sex: o.sex, name: o.name, birth: s.year - o.age, talents: o.talents, origin, bornTo: o.bornTo, surnameFrom: 'adoptive', parents: [] });
+  const a = actor(s);
+  const sp = spouseOf(s, a);
+  // 和两位养父母都至少差 15 岁
+  const age = Math.max(0, Math.min(o.age, ageOf(s, a) - 15, sp ? ageOf(s, sp) - 15 : 99));
+  const k = makeMember(s, { sex: o.sex, name: o.name, birth: s.year - age, talents: o.talents, origin, bornTo: o.bornTo, surnameFrom: 'adoptive', parents: [] });
   s.members.push(k);
   s.adoptedCount += 1;
   bumpStyle(s, 'family', 2);
-  const a = actor(s);
-  k.parents = [a.id, ...(a.spouseId ? [a.spouseId] : [])];
-  log(s, `${o.name}（${o.age}岁）${origin === 'adopt_kin' ? '过继' : origin === 'adopt_foster' ? '抱养' : '领养'}进了门，写进家谱，叫${a.name}一声“${a.sex === 'm' ? '爹' : '娘'}”。`, true);
+  k.parents = [a.id, ...(sp ? [sp.id] : [])];
+  const rel = origin === 'adopt_kin' ? (o.sex === 'm' ? '嗣子' : '嗣女') : o.sex === 'm' ? '养子' : '养女';
+  log(s, `${o.name}（${age}岁，${o.bornTo}家的孩子）${origin === 'adopt_kin' ? '过继' : origin === 'adopt_foster' ? '抱养' : '领养'}进了门，成了${a.name}${sp ? `与${sp.name}` : ''}的${rel}，叫${a.name}一声“${a.sex === 'm' ? '爹' : '娘'}”。`, true);
   pic(s, 'adopt', `${o.name}进了家门，写进家谱。`);
   return k;
 }
@@ -307,6 +325,7 @@ export function canAct(s: GameState, id: ActionId): string | null {
     case 'teach': if (!minors(s).length) return '家里没有未成年的孩子'; break;
     case 'match': if (spouseOf(s, a)) return '你已经成家了'; break;
     case 'ask': if (!s.suitors.some((x) => !x.revealed && x.flaw !== undefined)) return '先托人说媒'; break;
+    case 'adopt': if (minors(s).length >= ADOPT_CAP) return '家里的孩子已经够多了'; break;
     case 'career': if (hasFlag(s, `career_gen_${s.gen}`)) return '这一代已经立过业'; break;
     case 'write': if (!s.wishes.some((w) => !w.done && w.check === 'write')) return '没有要写的心愿'; break;
     default:
@@ -318,7 +337,6 @@ export function act(s: GameState, id: ActionId): string {
   const why = canAct(s, id);
   if (why) return why;
   const a = actor(s);
-  const f = factor(s);
   let msg = '';
   switch (id) {
     case 'work': s.boost += 0.35; bumpStyle(s, 'work'); msg = '你起早贪黑，把营生多做了一些。'; break;
@@ -341,7 +359,7 @@ export function act(s: GameState, id: ActionId): string {
       msg = `你教${k.name}学了一阵。`;
       break;
     }
-    case 'social': s.assets.cash -= 1.5 * f; s.rep = clamp(s.rep + 2, 0, 100); bumpStyle(s, 'social'); bumpStyle(s, 'honest', 0); msg = '你走了几户人家，聊了不少。'; break;
+    case 'social': applyFx(s, { cash: -1.5 }); s.rep = clamp(s.rep + 2, 0, 100); bumpStyle(s, 'social'); bumpStyle(s, 'honest', 0); msg = '你走了几户人家，聊了不少。'; break;
     case 'rest': for (const m of home(s)) m.health = clampHealth(m.health + 6); msg = '一家人好好歇了一年，气色好多了。'; break;
     case 'match': s.suitors = genSuitors(s); msg = `媒人带来了 3 位对象（${marriageStyle(s)}）。`; break;
     case 'ask': {
@@ -428,7 +446,8 @@ export const heirloomValue = (s: GameState, h: Heirloom): number => {
 
 // ——— 回合：抽卡 ———
 export function availableCards(s: GameState): Card[] {
-  return CARDS.filter((c) => c.kind !== 'epoch' && c.when(s) && !s.seen.slice(-14).includes(c.id) && c.options.some((o) => !o.need || s.assets.cash >= o.need * factor(s)));
+  const full = minors(s).length >= ADOPT_CAP;
+  return CARDS.filter((c) => c.kind !== 'epoch' && c.when(s) && !s.seen.slice(-14).includes(c.id) && !(hasAdoptOpt(c) && (full || hasFlag(s, `adoptcard_${c.id}`))) && c.options.some((o) => !o.need || s.assets.cash >= o.need * factor(s)));
 }
 export function endPlan(s: GameState): void {
   if (s.phase !== 'plan') return;
@@ -460,6 +479,7 @@ export function choose(s: GameState, idx: number): string {
   const o: Opt = c.options[idx];
   if (!o) return '';
   if (o.need && s.assets.cash < o.need * factor(s)) return '钱不够';
+  if (hasAdoptOpt(c)) setFlag(s, `adoptcard_${c.id}`);
   applyFx(s, o.fx);
   s.seen.push(c.id);
   s.stats.cards += 1;
@@ -561,8 +581,8 @@ export function settleYear(s: GameState): void {
     const isHeadCouple = !x.away && (x.id === s.headId || y.id === s.headId || x.id === actor(s).id || y.id === actor(s).id);
     if (isHeadCouple && !s.wantKids) continue;
     const kidsAlive = kidsOf(s, woman).filter((k) => k.alive).length;
-    if (kidsAlive >= (x.away ? 2 : isHeadCouple ? 6 : 3)) continue;
-    let p = birthChance(s, woman) * (isHeadCouple ? 1 : x.away ? 0.12 : 0.85);
+    if (kidsAlive >= (x.away ? 2 : isHeadCouple ? 6 : 2)) continue;
+    let p = birthChance(s, woman) * (isHeadCouple ? 1.15 : x.away ? 0.12 : 0.85);
     if (kidsAlive >= 4) p *= 0.4;
     if (chance(s, p)) {
       const k = bornChild(s, woman, man);
@@ -587,13 +607,23 @@ export function settleYear(s: GameState): void {
         const p = makeMember(s, { sex, name: spouseSurname(s) + genName(s, sex, '', s.year - age).replace(/^./, ''), birth: s.year - age + ri(s, -3, 3), spouseId: m.id, inLaw: true, surnameFrom: 'spouse', away: m.away });
         giveJob(s, p);
         m.spouseId = p.id;
+        if (!m.away) m.wed = p.wed = s.year;
         s.members.push(p);
         log(s, `${m.name}成了亲，${p.name}${sex === 'f' ? '嫁' : '入赘'}进了门。`);
       }
     }
   }
+  // 兄弟姐妹成家两三年后分出去另过，家里只留当家人一房
   for (const m of home(s)) {
-    if (m.id === s.headId || m.id === s.regentId || m.inLaw || ageOf(s, m) < 24 || spouseOf(s, m)?.id === s.headId) continue;
+    const sp = spouseOf(s, m);
+    if (m.inLaw || !sp || !m.wed || m.id === s.headId || m.id === s.regentId || sp.id === s.headId || sp.id === s.regentId) continue;
+    if (s.year - m.wed < 2 + (Number(m.id.slice(1)) % 2)) continue;
+    const kids = s.members.filter((k) => k.alive && !k.away && k.parents.includes(m.id) && k.id !== s.headId && !(k.spouseId && !k.inLaw));
+    for (const x of [m, sp, ...kids]) x.away = true;
+    log(s, `${m.name}与${sp.name}成家有两三年了，带着${kids.length ? '孩子' : '行李'}搬出去另过，家里只剩当家人这一房。`);
+  }
+  for (const m of home(s)) {
+    if (m.id === s.headId || m.id === s.regentId || m.inLaw || m.wed || ageOf(s, m) < 24 || spouseOf(s, m)?.id === s.headId) continue;
     const others = home(s).filter((x) => !x.inLaw && x.id !== s.headId && ageOf(s, x) >= 18).length;
     if ((home(s).length > 5 && chance(s, 0.5)) || (ageOf(s, m) >= 40 && others > 1 && chance(s, 0.2))) {
       const members = [m, ...(spouseOf(s, m) ? [spouseOf(s, m)!] : []), ...s.members.filter((k) => k.alive && !k.away && k.parents.includes(m.id) && ageOf(s, k) < 18)];
@@ -676,7 +706,7 @@ export function goalMet(s: GameState, g: NonNullable<GameState['goal']>): boolea
 export function candidates(s: GameState): Member[] {
   const h = byId(s, s.headId);
   const homeAlive = home(s).filter((m) => m.id !== s.headId);
-  const adults = homeAlive.filter((m) => ageOf(s, m) >= 18 && !(m.inLaw && !m.spouseId));
+  const adults = homeAlive.filter((m) => ageOf(s, m) >= 18 && !(m.inLaw && (!m.spouseId || byId(s, m.spouseId)?.alive)));
   const minorsOk = homeAlive.filter((m) => ageOf(s, m) < 18 && !m.inLaw);
   const hasGuardian = (m: Member): boolean => (!!h?.alive && ageOf(s, h) >= 18) || homeAlive.some((x) => x.id !== m.id && ageOf(s, x) >= 18);
   const out = [...adults, ...minorsOk.filter(hasGuardian)];

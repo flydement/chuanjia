@@ -27,6 +27,8 @@ export interface Member {
   inLaw?: boolean;
   flaw?: string;
   infertile?: boolean;
+  /** 在家里成亲的年份（兄弟姐妹成家后两三年分出去另过） */
+  wed?: number;
 }
 
 export interface Heirloom { id: string; name: string; from: string; gen: number; year: number; desc: string; effect: Fx }

@@ -31,7 +31,7 @@ const LAYOUTS: Record<string, Lay> = {
 };
 
 const GY = 252;
-interface S { g: Ctx; p: Pal; year: number; f: number }
+interface S { g: Ctx; p: Pal; year: number; f: number; festive: boolean }
 
 function lighting(s: S, rx: number, fy: number, rw: number, yF: number, x: number): void {
   const { g, p, year: y, f } = s;
@@ -111,8 +111,7 @@ function furnish(s: S, k: Kind, rx: number, fy: number, rw: number, fh: number, 
   }
   switch (k) {
     case 'hall': {
-      lantern(g, p, rx + 8, fy, f);
-      lantern(g, p, rx + rw - 8, fy, f);
+      if (s.festive) { lantern(g, p, rx + 8, fy, f); lantern(g, p, rx + rw - 8, fy, f); }
       const tx = rx + (rw >> 1) - 12;
       rect(g, tx, yF - 11, 26, 3, c1);
       rect(g, tx + 2, yF - 8, 2, 8, c0);
@@ -223,7 +222,7 @@ function furnish(s: S, k: Kind, rx: number, fy: number, rw: number, fh: number, 
       rect(g, rx + 150, yF - 26, 1, 8, c0);
       rect(g, rx + 142, yF - 26, 16, 1, c0);
       rect(g, rx + 142, yF - 25 + (f & 1), 3, 3, c3); rect(g, rx + 156, yF - 25 - (f & 1), 3, 3, c3);
-      lantern(g, p, rx + rw - 10, fy, f);
+      if (s.festive) lantern(g, p, rx + rw - 10, fy, f);
       rect(g, rx + rw - 40, fy + 4, 24, 3, RED);
       break;
     }
@@ -400,11 +399,11 @@ const actOf = (k: Kind, age: number, seed: number, year: number, i: number): Act
 export function drawHouse(
   g: Ctx,
   house: string,
-  o: { year: number; pal: Pal; frame: number; people: { sex: 'm' | 'f'; age: number; seed: number }[] },
+  o: { year: number; pal: Pal; frame: number; people: { sex: 'm' | 'f'; age: number; seed: number }[]; festive?: boolean },
 ): void {
   const name = LAYOUTS[house] ? house : '异乡租屋';
   const lay = LAYOUTS[name];
-  const s: S = { g, p: o.pal, year: o.year, f: Math.floor(o.frame) };
+  const s: S = { g, p: o.pal, year: o.year, f: Math.floor(o.frame), festive: o.festive ?? false };
   const [c0, c1, c2, c3, c4] = o.pal;
   const nF = lay.floors.length;
   const totalH = nF * lay.fh;

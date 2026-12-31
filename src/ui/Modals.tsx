@@ -1,178 +1,387 @@
-import { useState } from 'react';
-import type { GameState } from '../engine/types';
+import { useEffect, useRef, useState, type JSX } from 'react';
+import type { Card, Fx, GameState, Member, Opt } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import {
   SHARES, act, canAct, careerOptions, candidates, choose, curCard, doCareer, marry, succeed, takeOrphan, depthOf, marriageStyle } from '../engine/game';
-import { actor, ageOf, alive, factor, head } from '../engine/state';
+import { actor, ageOf, alive, factor, head, home, spouseOf } from '../engine/state';
+import { relationLabel } from '../engine/relations';
 import { ENDING_DEFS, END_YEAR, START_YEAR, jobById, paletteOf } from '../engine/world';
 import Illustration from './Illustration';
-import type { IllustKind } from './art/illust';
-import { eduName, originBadge, talentLine } from './format';
+import { drawIllust, type IllustKind } from './art/illust';
+import { drawPerson } from './art/person';
+import { ground, hills, rect, type Pal } from './art/pixel';
+import { eduName, money, originBadge } from './format';
 import { sfx } from './sound';
+import { Dialog, Meter, Portrait, type Stamp } from './modalkit';
 import type { Run } from './types';
 
-export function Match({ s, run, close }: { s: GameState; run: Run; close: () => void }) {
+const TK = Object.keys(TALENT_NAME) as (keyof typeof TALENT_NAME)[];
+const seedOf = (id: string): number => Number(id.replace(/\D/g, '')) || 1;
+const money0 = (n: number, year: number): string => money(Math.abs(n), year);
+
+/* ————————————————— 事件卡 ————————————————— */
+
+/** 从选项的 fx 推出大致影响，只写方向和轻重，不写精确数。 */
+export function hintsOf(fx: Fx): { t: string; up?: boolean }[] {
+  const out: { t: string; up?: boolean }[] = [];
+  const mag = (n: number, small: number, big: number): string => (Math.abs(n) >= big ? (n > 0 ? '▲▲' : '▼▼') : Math.abs(n) >= small ? (n > 0 ? '▲' : '▼') : n > 0 ? '△' : '▽');
+  if (fx.cash) out.push({ t: `钱 ${mag(fx.cash, 4, 15)}`, up: fx.cash > 0 });
+  if (fx.rep) out.push({ t: `名声 ${mag(fx.rep, 2, 5)}`, up: fx.rep > 0 });
+  if (fx.health) out.push({ t: `健康 ${mag(fx.health, 3, 8)}`, up: fx.health > 0 });
+  if (fx.fam) out.push({ t: `全家健康 ${mag(fx.fam, 3, 8)}`, up: fx.fam > 0 });
+  if (fx.land) out.push({ t: fx.land > 0 ? '田产 ▲' : '田产 ▼', up: fx.land > 0 });
+  if (fx.kid) out.push({ t: fx.kid > 0 ? '孩子长进 ▲' : '孩子耽误 ▼', up: fx.kid > 0 });
+  if (fx.talent) out.push({ t: `${TALENT_NAME[fx.talent]}长进 ▲`, up: true });
+  if (fx.favor) out.push({ t: fx.favor.kind === '人欠我们' ? '别人欠你人情' : '你欠人情', up: fx.favor.kind === '人欠我们' });
+  if (fx.job) out.push({ t: '换行当' });
+  if (fx.adopt) out.push({ t: '会收养一个孩子' });
+  if (fx.migrate) out.push({ t: '举家迁走' });
+  if (fx.moveAway) out.push({ t: '有人要外出' });
+  if (fx.sell) out.push({ t: fx.sell === 'land' ? '卖地' : '当传家宝', up: undefined });
+  if (fx.danger) out.push({ t: '有性命之险', up: false });
+  if (fx.wish) out.push({ t: '多一桩心愿' });
+  if (fx.incomePct) out.push({ t: '收入 ▲', up: true });
+  return out;
+}
+
+const STAMP_OF = (c: Card): Stamp =>
+  c.big || c.kind === 'epoch' ? '时代大事' : c.kind === 'echo' ? '回响' : c.kind === 'female' ? '女性' : c.kind === 'male' ? '男性' : c.kind === 'adopt' ? '领养' : '年代';
+
+const ECHO_WHAT: [string, string][] = [
+  ['lent_', '借出过一笔钱'], ['hoard_', '囤过一批粮'], ['helped_refugee', '收留过逃难的外乡人'], ['yanghuo', '赊过洋货铺的货'],
+  ['migrated', '举家迁了出去'], ['house_kept', '没卖祖宅'], ['photo_family', '拍过一张全家福'], ['school_donate', '捐过学堂'],
+  ['bought_rail', '买下一块地'], ['promise_', '许下一门亲事'], ['xiahai', '下海闯过一回'], ['gaokao', '把孩子送进了考场'],
+];
+
+/** 回响卡的来历：X 年前，谁做了什么。flag 里只存了年份，所以“谁”用当时的家姓和世代推出。 */
+export function echoLine(s: GameState, card: Card): string | null {
+  if (card.kind !== 'echo' || !card.callback) return null;
+  const f = s.flags.find((x) => x.id.startsWith(card.callback!));
+  if (!f) return null;
+  const n = s.year - f.year;
+  const what = ECHO_WHAT.find(([p]) => card.callback!.startsWith(p) || f.id.startsWith(p))?.[1] ?? '种下过一桩因';
+  const gap = n >= 25 ? `，那是上一辈、上上辈的事了` : n >= 10 ? '，家里的老人还记得' : '';
+  return `${n} 年前（${f.year} 年），${s.familyName}家的当家人${what}${gap}。`;
+}
+
+const SCENE_KEYS: [RegExp, IllustKind][] = [
+  [/战|兵|炮|枪|逃难|壮丁|抗/, 'war'], [/荒|饥|粮|灾|饿/, 'famine'], [/高考|录取|考场/, 'gaokao'], [/学堂|学校|私塾|读书|先生|课/, 'school'],
+  [/电报/, 'telegraph'], [/火车|铁路|铁道/, 'railway'], [/照片|合影|相馆/, 'photo'], [/拆迁|拆/, 'demolish'], [/下海|生意|股/, 'xiahai'],
+  [/网店|淘宝|快递/, 'netshop'], [/直播|短视频/, 'livestream'], [/进城|南洋|迁|外出打工|闯关东/, 'migrate'], [/婚|亲事|媒|嫁|娶/, 'wedding'],
+  [/葬|丧|去世|走了/, 'funeral'], [/团圆|年夜|春节|过年/, 'newyear'], [/收养|抱养|孤儿|弃婴|托孤/, 'adopt'],
+];
+const sceneKind = (c: Card): IllustKind | null => {
+  const t = `${c.title}${c.text}`;
+  return SCENE_KEYS.find(([re]) => re.test(t))?.[1] ?? null;
+};
+
+/** 事件卡的小插画：能对上主题就用现成插画，否则画当家人一家站在院里。 */
+function CardScene({ s, card }: { s: GameState; card: Card }): JSX.Element {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const kind = sceneKind(card) ?? (card.kind === 'adopt' ? 'adopt' : null);
+  const pal = paletteOf(s.year).c as Pal;
+  const palKey = pal.join(',');
+  useEffect(() => {
+    const g = ref.current?.getContext('2d');
+    if (!g) return;
+    g.imageSmoothingEnabled = false;
+    if (kind) {
+      drawIllust(g, kind, { year: s.year, pal, frame: 0 });
+      return;
+    }
+    rect(g, 0, 0, 480, 270, pal[3]);
+    hills(g, 150, pal[2]);
+    ground(g, pal, 200);
+    const folks = home(s).slice().sort((a, b) => Number(b.id === s.headId) - Number(a.id === s.headId) || ageOf(s, b) - ageOf(s, a)).slice(0, 4);
+    g.save();
+    g.scale(4, 4);
+    folks.forEach((m, i) => drawPerson(g, 30 + i * 26, 50 - 32 + 1, { sex: m.sex, age: ageOf(s, m), year: s.year, seed: seedOf(m.id), action: 'idle', frame: 0, pal }));
+    g.restore();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card.id, s.year, palKey]);
+  return <div className="m-scene"><canvas ref={ref} width={480} height={270} role="img" aria-label={`${s.year}年场景`} /></div>;
+}
+
+function OptionButton({ s, o, picked, locked, onPick }: { s: GameState; o: Opt; picked: boolean; locked: boolean; onPick: () => void }): JSX.Element {
+  const need = o.need ? o.need * factor(s) : 0;
+  const lack = need > 0 && need > s.assets.cash;
+  const hints = hintsOf(o.fx);
+  return (
+    <button type="button" className={`m-opt ${picked ? 'pending' : ''}`} disabled={lack} aria-disabled={lack || locked} onClick={onPick}>
+      <span className="m-opt-l">{o.label}</span>
+      {(hints.length > 0 || need > 0) && (
+        <span className="m-opt-h">
+          {hints.map((h) => <span key={h.t}><b>{h.t}</b></span>)}
+          {need > 0 && !lack && <span>要备 {money0(need, s.year)}</span>}
+          {lack && <span className="m-why">钱不够：要备 {money0(need, s.year)}，还差 {money0(need - s.assets.cash, s.year)}</span>}
+        </span>
+      )}
+    </button>
+  );
+}
+
+export function CardModal({ s, run }: { s: GameState; run: Run }): JSX.Element | null {
+  const card = curCard(s);
+  const key = card ? `${card.id}-${s.stats.cards}` : '';
+  const lockUntil = useRef(0);
+  const lastKey = useRef('');
+  const [picked, setPicked] = useState(-1);
+  // 新卡出现的头 300ms 不接受点击，免得上一张卡的连点落到这张上
+  if (key !== lastKey.current) {
+    lastKey.current = key;
+    lockUntil.current = Date.now() + 300;
+  }
+  useEffect(() => { setPicked(-1); }, [key]);
+  if (!card) return null;
+  const echo = echoLine(s, card);
+  const pick = (i: number): void => {
+    const now = Date.now();
+    if (now < lockUntil.current) return;
+    lockUntil.current = now + 300;
+    setPicked(i);
+    sfx('click', s.year);
+    run((g) => { choose(g, i); });
+  };
+  return (
+    <Dialog key={key} label={card.title} title={card.title} year={s.year} stamp={STAMP_OF(card)} size="md" className={card.big ? 'm-big' : ''}
+      footer={<div className="m-opts" role="group" aria-label="选项">{card.options.map((o, i) => <OptionButton key={i} s={s} o={o} picked={picked === i} locked={picked >= 0} onPick={() => pick(i)} />)}</div>}>
+      {echo && <p className="m-echo">{echo}</p>}
+      <div className="m-event">
+        <CardScene s={s} card={card} />
+        <p className="m-text">{card.text}</p>
+      </div>
+    </Dialog>
+  );
+}
+
+/* ————————————————— 相亲 ————————————————— */
+
+const MARRY_NOTE: Record<string, string> = {
+  招婿: '对方入赘，住进本家，孩子随母姓，家业仍在你手里。',
+  两头婚: '两家都认这门亲。孩子有的随父姓、有的随母姓，各家说好，谁也不吃亏。',
+};
+
+export function Match({ s, run, close }: { s: GameState; run: Run; close: () => void }): JSX.Element {
   const a = actor(s);
   const [type, setType] = useState<GameState['marriage']>(a.sex === 'f' ? '招婿' : '娶妻');
+  const y = s.year;
+  const pal = paletteOf(y).c as Pal;
+  const askWhy = canAct(s, 'ask');
+  const note = type === '娶妻' ? `对方嫁进本家，孩子随你姓（${s.familyName}），家谱里添一位儿媳。` : MARRY_NOTE[type] ?? '';
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label="相亲">
-      <div className="card wide">
-        <div className="card-tag">{s.year}年 · {marriageStyle(s)}</div>
-        <h2>媒人带来了三位对象</h2>
-        {a.sex === 'f' && <div className="seg"><button className={type === '招婿' ? 'on' : ''} onClick={() => setType('招婿')}>招婿入赘（孩子随母姓）</button><button className={type === '两头婚' ? 'on' : ''} onClick={() => setType('两头婚')}>两头婚（随父随母协商）</button></div>}
-        <div className="suitors">
-          {s.suitors.map((x) => (
-            <div key={x.id} className="suitor">
-              <b>{x.name}</b>
-              <span>{x.age}岁{x.widowed ? ' · 丧偶' : ''}{x.hasKid ? ' · 带娃' : ''}</span>
-              <span>家境 {x.family}　品性 {x.virtue}　才干 {x.skill}　相貌 {x.looks}</span>
-              <span>{x.dowry >= 0 ? '带来' : '需备'} {Math.abs(Math.round(x.dowry * factor(s)))}{s.year < 1912 ? '两' : '元'}</span>
-              <span className="flaw">{x.revealed ? (x.flaw ? `打听到：${x.flaw}` : '打听过：没有毛病') : '（没打听）'}</span>
-              <button className="primary" onClick={() => { run((g) => { const t = g.suitors.find((y) => y.id === x.id); if (t) return marry(g, t, type); }); sfx('wedding', s.year); close(); }}>就是这位</button>
-            </div>
-          ))}
-        </div>
-        <div className="opts">
-          <button disabled={!!canAct(s, 'ask')} onClick={() => run((g) => act(g, 'ask'))}>花 1 点行动打听一位</button>
-          <button onClick={close}>再等等</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function Adopt({ s, run, close }: { s: GameState; run: Run; close: () => void }) {
-  const kind = s.year >= 1992 ? '领养' : s.year >= 1900 ? '抱养' : '过继';
-  return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label="领养">
-      <div className="card wide">
-        <div className="card-tag">{s.year}年 · {kind}</div>
-        <h2>三个孩子等着一个家</h2>
-        <p>领养的孩子写进家谱，与亲生子女同权，也能接班。</p>
-        <div className="suitors">
-          {s.orphans.map((o) => (
-            <div key={o.id} className="suitor">
-              <b>{o.name}</b>
-              <span>{o.age}岁 · {o.sex === 'm' ? '男' : '女'}</span>
-              <span>{o.note}</span>
-              <span>{(Object.keys(TALENT_NAME) as (keyof typeof TALENT_NAME)[]).map((k) => `${TALENT_NAME[k]}${o.talents[k]}`).join(' ')}</span>
-              <button className="primary" onClick={() => { run((g) => { const t = g.orphans.find((y) => y.id === o.id); if (t) { takeOrphan(g, t); g.orphans = []; return `${t.name}成了家里人。`; } }); close(); }}>{kind}这个孩子</button>
-            </div>
-          ))}
-        </div>
-        <div className="opts"><button onClick={close}>先不了</button></div>
-      </div>
-    </div>
-  );
-}
-
-export function Career({ s, run, close }: { s: GameState; run: Run; close: () => void }) {
-  const co = careerOptions(s);
-  const inh = jobById(co.inherit);
-  return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label="立业">
-      <div className="card wide">
-        <h2>立业：承家业，还是闯新行？</h2>
-        <p>承家业带“祖传手艺”，起步高，但行业会被时代淘汰。闯新行从学徒做起，家里可能反对，但能给整个家转一次型。</p>
-        <div className="opts">
-          {inh ? <button className="primary" onClick={() => { run((g) => doCareer(g, 'inherit')); close(); }}>承家业：{inh.name}</button> : <button disabled>祖业已不在了</button>}
-        </div>
-        <h3>新行当</h3>
-        <div className="opts">{co.fresh.map((j) => <button key={j.id} onClick={() => { run((g) => doCareer(g, j.id)); close(); }}>{j.name}</button>)}</div>
-        <div className="opts"><button onClick={close}>再想想</button></div>
-      </div>
-    </div>
-  );
-}
-
-export function Succession({ s, share, setShare, run }: { s: GameState; share: number; setShare: (n: number) => void; run: Run }) {
-  const old = head(s);
-  const c = candidates(s);
-  return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label="交班">
-      <div className="card wide">
-        <div className="card-tag">{s.year}年 · 交班</div>
-        <h2>{old.alive ? `${old.name}决定交班` : `${old.name}走了`}，谁来当家？</h2>
-        <p>候选不分男女，亲生、过继、抱养、领养都算。未成年的由长辈代管。</p>
-        <div className="suitors">
-          {c.map((m) => (
-            <div key={m.id} className="suitor">
-              <b>{m.name}{originBadge(m) && <i className="badge">{originBadge(m)}</i>}</b>
-              <span>{ageOf(s, m)}岁 · {m.sex === 'm' ? '男' : '女'}{m.inLaw ? ' · 配偶' : ''}{m.away ? ' · 在外地' : ''}</span>
-              <span>{talentLine(m)}</span>
-              <span>{eduName(m.edu)} · 健康 {m.health}</span>
-              <button className="primary" onClick={() => { sfx('handover', s.year); run((g) => succeed(g, m.id, SHARES[share])); }}>请{m.name}当家</button>
-            </div>
-          ))}
-        </div>
-        <div className="field"><label>遗嘱：分给其他成年子女的家产</label>
-          <div className="seg">{SHARES.map((x, i) => <button key={x} className={share === i ? 'on' : ''} onClick={() => setShare(i)}>{x === 0 ? '不分，都留家里' : `${x * 100}%，让他们出去立门户`}</button>)}</div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function Ending({ s, onRestart }: { s: GameState; onRestart: () => void }) {
-  const e = s.ending!;
-  return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label="结局">
-      <div className="card wide end">
-        <Illustration kind={e.id === 'duandai' ? 'funeral' : 'ending'} year={Math.min(s.year, END_YEAR)} pal={paletteOf(Math.min(s.year, END_YEAR)).c} />
-        <div className="card-tag">{START_YEAR}–{Math.min(s.year, END_YEAR)}</div>
-        <h2>{e.title}</h2>
-        <p>{e.text}</p>
-        <p>共经历 {s.gen} 位当家人，家谱 {depthOf(s)} 代，传家簿记了 {s.ledger.length} 条。活到最后，家里有 {alive(s).length} 个人。</p>
-        <p className="tal">{ENDING_DEFS.map((d) => (d.id === e.id ? `【${d.title}】` : d.title)).join(' · ')}</p>
-        <div className="opts"><button className="primary" onClick={onRestart}>再开一局，换一种活法</button></div>
-      </div>
-    </div>
-  );
-}
-
-export function CardModal({ s, run }: { s: GameState; run: Run }) {
-  const card = curCard(s);
-  if (!card) return null;
-  return (
-        <div className="modal" role="dialog" aria-modal="true" aria-label={card.title}>
-          <div className={`card ${card.big ? 'big' : ''}`}>
-            <div className="card-tag">{card.big ? `${s.year}年 · 时代大事` : card.kind === 'echo' ? '跨代回响' : card.kind === 'epoch' ? '大事' : `${s.year}年`}</div>
-            <h2>{card.title}</h2>
-            <p>{card.text}</p>
-            <div className="opts">
-              {card.options.map((o, i) => {
-                const lack = !!o.need && s.assets.cash < o.need * factor(s);
-                return <button key={i} disabled={lack} onClick={() => { sfx('click', s.year); run((g) => { choose(g, i); }); }}>{o.label}</button>;
-              })}
-            </div>
+    <Dialog label="相亲" year={y} stamp="相亲" onClose={close} size="lg" title="媒人带来了三位对象"
+      footer={<div className="m-row">
+        <button type="button" className="m-btn" disabled={!!askWhy} onClick={() => run((g) => act(g, 'ask'))}>花 1 点行动打听一位</button>
+        {askWhy && <span className="m-muted">{askWhy}</span>}
+        <span className="m-head-fill" />
+        <button type="button" className="m-btn text" onClick={close}>再等等</button>
+      </div>}>
+      <p className="m-muted">{y} 年的婚俗：{marriageStyle(s)}。{a.name}今年 {ageOf(s, a)} 岁，{a.sex === 'm' ? '男当家，按老规矩是娶妻。' : '女当家，可以招婿，也可以两头婚。'}</p>
+      {a.sex === 'f' && (
+        <div className="m-field"><span className="m-lab">婚姻的形式</span>
+          <div className="m-seg" role="group" aria-label="婚姻形式">
+            <button type="button" aria-pressed={type === '招婿'} onClick={() => setType('招婿')}>招婿入赘</button>
+            <button type="button" aria-pressed={type === '两头婚'} onClick={() => setType('两头婚')}>两头婚</button>
           </div>
         </div>
+      )}
+      <div className="m-note"><b>{type}</b>　{note}</div>
+      <div className="m-cards">
+        {s.suitors.map((x) => {
+          const brings = x.dowry >= 0;
+          const word = a.sex === 'm' ? (brings ? '嫁妆' : '聘礼') : brings ? '带来家当' : '需备聘礼';
+          return (
+            <div key={x.id} className="m-person pick">
+              <div className="m-p-top">
+                <Portrait sex={x.sex} age={x.age} year={y} seed={seedOf(x.id)} pal={pal} scale={3} />
+                <div>
+                  <div className="m-p-name">{x.name}</div>
+                  <div className="m-muted">{x.age} 岁 · {x.sex === 'm' ? '男' : '女'}{x.widowed ? ' · 丧偶' : ''}{x.hasKid ? ' · 带着孩子' : ''}</div>
+                </div>
+              </div>
+              <div className="m-muted m-small">家境 {x.family}　品性 {x.virtue}　才干 {x.skill}　相貌 {x.looks}</div>
+              {TK.map((k) => <Meter key={k} label={TALENT_NAME[k]} v={x.talents[k]} />)}
+              <div>{word}：<b>{money0(x.dowry * factor(s), y)}</b></div>
+              <div className={`m-flaw ${x.revealed ? '' : 'hide'}`}>{x.revealed ? (x.flaw ? `打听到：${x.flaw}` : '打听过：没听到什么毛病') : '还没打听，不知道有没有毛病'}</div>
+              <button type="button" className="m-btn primary" onClick={() => { run((g) => { const t = g.suitors.find((z) => z.id === x.id); if (t) return marry(g, t, type); }); sfx('wedding', y); close(); }}>就是这位</button>
+            </div>
+          );
+        })}
+      </div>
+    </Dialog>
   );
 }
 
-export function PicModal({ s, run }: { s: GameState; run: Run }) {
+/* ————————————————— 领养 ————————————————— */
+
+export function Adopt({ s, run, close }: { s: GameState; run: Run; close: () => void }): JSX.Element {
+  const kind = s.year >= 1992 ? '领养' : s.year >= 1900 ? '抱养' : '过继';
+  const y = s.year;
+  const pal = paletteOf(y).c as Pal;
+  const a = actor(s);
+  const minors = home(s).filter((m) => ageOf(s, m) < 18).length;
+  const kindWord = (k: string): string => (k === 'kin' ? '本家族里的孩子，过继' : k === 'foster' ? '外头的孩子，抱来养' : '办了手续的领养');
+  return (
+    <Dialog label="领养" year={y} stamp="领养" onClose={close} size="lg" title={`${kind}一个孩子`}
+      footer={<div className="m-row end"><button type="button" className="m-btn text" onClick={close}>先不了</button></div>}>
+      <p>孩子要由{a.name}亲口应下，进门后写进家谱，叫你一声“{a.sex === 'm' ? '爹' : '娘'}”，与亲生同权，也能接班。家里现在有 {minors} 个未成年的孩子，每多一张嘴，开销年年都在。</p>
+      <div className="m-cards">
+        {s.orphans.map((o) => (
+          <div key={o.id} className="m-person pick">
+            <div className="m-p-top">
+              <Portrait sex={o.sex} age={o.age} year={y} seed={seedOf(o.id)} pal={pal} scale={3} />
+              <div>
+                <div className="m-p-name">{o.name}</div>
+                <div className="m-muted">{o.age} 岁 · {o.sex === 'm' ? '男孩' : '女孩'}</div>
+              </div>
+            </div>
+            <div className="m-note">{o.note}。{kindWord(o.kind)}。</div>
+            {TK.map((k) => <Meter key={k} label={TALENT_NAME[k]} v={o.talents[k]} />)}
+            <button type="button" className="m-btn primary" onClick={() => { run((g) => { const t = g.orphans.find((z) => z.id === o.id); if (t) { takeOrphan(g, t); g.orphans = []; return `${t.name}成了家里人。`; } }); close(); }}>{kind}{o.name}</button>
+          </div>
+        ))}
+      </div>
+    </Dialog>
+  );
+}
+
+/* ————————————————— 立业 ————————————————— */
+
+export function Career({ s, run, close }: { s: GameState; run: Run; close: () => void }): JSX.Element {
+  const co = careerOptions(s);
+  const inh = jobById(co.inherit);
+  const a = actor(s);
+  const cur = jobById(a.job);
+  return (
+    <Dialog label="立业" year={s.year} stamp="立业" onClose={close} size="md" title="立业：承家业，还是闯新行？"
+      footer={<div className="m-row end"><button type="button" className="m-btn text" onClick={close}>再想想</button></div>}>
+      <p>{a.name}眼下{cur ? `做着${cur.name}` : '没有固定营生'}。这一代只能立一次业，选了就不能反悔。</p>
+      <div className="m-note"><b>承家业</b>　带着“祖传手艺”，起步高，手头还能多得一点现钱；可是行业会被时代淘汰。</div>
+      <div className="m-opts">
+        {inh ? <button type="button" className="m-opt" data-autofocus onClick={() => { run((g) => doCareer(g, 'inherit')); close(); }}><span className="m-opt-l">承家业：{inh.name}</span><span className="m-opt-h"><span>起步高</span><span>钱 △</span></span></button>
+          : <button type="button" className="m-opt" disabled><span className="m-opt-l">承家业</span><span className="m-opt-h"><span className="m-why">祖业已经不在了</span></span></button>}
+      </div>
+      <div className="m-note"><b>闯新行</b>　从学徒做起，名声先掉一点，家里也可能反对；成了，能给整个家转一次型。</div>
+      <div className="m-opts">
+        {co.fresh.map((j) => <button type="button" key={j.id} className="m-opt" onClick={() => { run((g) => doCareer(g, j.id)); close(); }}><span className="m-opt-l">{j.name}</span><span className="m-opt-h"><span>名声 ▽</span><span>从头学起</span></span></button>)}
+      </div>
+    </Dialog>
+  );
+}
+
+/* ————————————————— 交班 ————————————————— */
+
+const SHARE_TEXT = (x: number): string => (x === 0 ? '不分，家产都留在家里' : `分出 ${x * 100}% 现钱，成年兄弟姐妹各自出去立门户`);
+
+export function Succession({ s, share, setShare, run }: { s: GameState; share: number; setShare: (n: number) => void; run: Run }): JSX.Element {
+  const old = head(s);
+  const c = candidates(s);
+  const y = s.year;
+  const pal = paletteOf(y).c as Pal;
+  const regentFor = (m: Member): Member | undefined => (ageOf(s, m) >= 18 ? undefined : spouseOf(s, old) ?? (old.alive ? old : undefined) ?? home(s).filter((x) => x.id !== m.id && ageOf(s, x) >= 18).sort((p, q) => ageOf(s, q) - ageOf(s, p))[0]);
+  const sibs = home(s).filter((m) => m.id !== old.id && ageOf(s, m) >= 18 && !m.inLaw && m.parents.some((p) => old.parents.includes(p) || p === old.id)).length;
+  const pay = Math.round(s.assets.cash * SHARES[share]);
+  return (
+    <Dialog label="交班" year={y} stamp="交班" size="lg" title={old.alive ? `${old.name}决定交班，谁来当家？` : `${old.name}走了，谁来当家？`}>
+      <p className="m-muted">候选不分男女，亲生、过继、抱养、领养都算。未成年的由长辈代管，代管人说了算，直到孩子满十八岁。</p>
+      <div className="m-field"><span className="m-lab">遗嘱：分给其他成年子女的现钱</span>
+        <div className="m-seg" role="group" aria-label="遗嘱分家">
+          {SHARES.map((x, i) => <button type="button" key={x} aria-pressed={share === i} onClick={() => setShare(i)}>{x === 0 ? '不分' : `分 ${x * 100}%`}</button>)}
+        </div>
+        <div className="m-note">{SHARE_TEXT(SHARES[share])}。{SHARES[share] > 0 ? (sibs > 0 ? `现在有 ${sibs} 位成年的兄弟姐妹，约共分走 ${money0(pay, y)}，换一点名声。` : '家里没有成年的兄弟姐妹，这笔钱不会分出去。') : sibs > 1 ? '兄弟姐妹多，一个都不分，名声会受点损。' : ''}</div>
+      </div>
+      <div className="m-cards">
+        {c.map((m) => {
+          const reg = regentFor(m);
+          const rel = relationLabel(s, m);
+          const age = ageOf(s, m);
+          return (
+            <div key={m.id} className="m-person pick">
+              <div className="m-p-top">
+                <Portrait sex={m.sex} age={age} year={y} seed={seedOf(m.id)} pal={pal} scale={3} />
+                <div>
+                  <div className="m-p-name">{m.name}{originBadge(m) && <span className="m-tag">{originBadge(m)}</span>}</div>
+                  <div className="m-muted">{[rel, `${age} 岁`, m.sex === 'm' ? '男' : '女', m.inLaw ? '配偶' : '', m.away ? '在外地' : ''].filter(Boolean).join(' · ')}</div>
+                </div>
+              </div>
+              {TK.map((k) => <Meter key={k} label={TALENT_NAME[k]} v={m.talents[k]} />)}
+              <Meter label="健康" v={m.health} max={100} />
+              <div className="m-muted m-small">{eduName(m.edu)}{m.job ? ` · ${jobById(m.job)?.name ?? ''}` : ''}{m.flaw ? ` · ${m.flaw}` : ''}</div>
+              {age < 18 && <div className="m-note">年纪尚幼{reg ? `，由${reg.name}代管到十八岁` : '，眼下没有合适的代管人'}。</div>}
+              {m.away && <div className="m-note">在外地，请回来要走一趟。</div>}
+              <button type="button" className="m-btn primary" onClick={() => { sfx('handover', y); run((g) => succeed(g, m.id, SHARES[share])); }}>请{m.name}当家</button>
+            </div>
+          );
+        })}
+      </div>
+    </Dialog>
+  );
+}
+
+/* ————————————————— 结局 ————————————————— */
+
+/** 当家人名单：开局那位 + 传家簿里每一次“把家交给”。 */
+export function headNames(s: GameState): string[] {
+  const out: string[] = [];
+  for (const e of s.ledger) {
+    const first = /^(.+?)十八岁，当家了/.exec(e.text);
+    const next = /把家交给了(.+?)。/.exec(e.text);
+    if (first && !out.length) out.push(first[1]);
+    if (next) out.push(next[1]);
+  }
+  if (!out.length) out.push(head(s)?.name ?? '');
+  return out.filter(Boolean);
+}
+
+export function Ending({ s, onRestart }: { s: GameState; onRestart: () => void }): JSX.Element {
+  const e = s.ending!;
+  const endY = Math.min(s.year, END_YEAR);
+  const heads = headNames(s);
+  return (
+    <Dialog label="结局" year={endY} stamp="尾声" size="lg" title={e.title} className="m-illust"
+      footer={<div className="m-row end"><button type="button" className="m-btn primary" data-autofocus onClick={onRestart}>再开一局，换一种活法</button></div>}>
+      <Illustration kind={e.id === 'duandai' ? 'funeral' : 'ending'} year={endY} pal={paletteOf(endY).c} />
+      <p>{e.text}</p>
+      <div className="m-sum">
+        <div><b>{START_YEAR}–{endY}</b><span>走过的年份</span></div>
+        <div><b>{s.gen}</b><span>代当家人</span></div>
+        <div><b>{depthOf(s)}</b><span>代家谱</span></div>
+        <div><b>{alive(s).length}</b><span>家里还有几口人</span></div>
+        <div><b>{s.ledger.length}</b><span>传家簿条目</span></div>
+      </div>
+      <h3>历代当家人</h3>
+      <ol className="m-heads">{heads.map((n, i) => <li key={i}>{n}</li>)}</ol>
+      <h3>传家宝</h3>
+      {s.heirlooms.length ? <ul className="m-chips">{s.heirlooms.map((h) => <li key={h.id} title={h.desc}>{h.name}</li>)}</ul> : <p className="m-muted">没有留下什么。</p>}
+      <h3>家风</h3>
+      {s.houseStyles.length ? <ul className="m-chips">{s.houseStyles.map((h) => <li key={h}>{h}</li>)}</ul> : <p className="m-muted">还没有立下什么家风。</p>}
+      <h3>十二种结局</h3>
+      <ul className="m-chips">{ENDING_DEFS.map((d) => <li key={d.id} className={d.id === e.id ? 'on' : ''}>{d.title}</li>)}</ul>
+    </Dialog>
+  );
+}
+
+/* ————————————————— 插画页、交班页 ————————————————— */
+
+export function PicModal({ s, run }: { s: GameState; run: Run }): JSX.Element | null {
   if (s.phase === 'cards' || s.phase === 'over' || !(s.pics?.length)) return null;
   const p = s.pics[0];
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label="插画">
-      <div className="card wide picwrap">
-        <Illustration kind={p.kind as IllustKind} year={p.year} pal={paletteOf(p.year).c} caption={p.caption} />
-        <div className="opts"><button className="primary" autoFocus onClick={() => run((g) => { g.pics?.shift(); })}>继续</button></div>
-      </div>
-    </div>
+    <Dialog key={`${p.kind}-${p.year}-${s.pics.length}`} label="插画" year={p.year} stamp="插画" size="lg" className="m-illust"
+      footer={<div className="m-row end"><button type="button" className="m-btn primary" data-autofocus onClick={() => run((g) => { g.pics?.shift(); })}>继续{s.pics.length > 1 ? `（还有 ${s.pics.length - 1} 张）` : ''}</button></div>}>
+      <Illustration kind={p.kind as IllustKind} year={p.year} pal={paletteOf(p.year).c} caption={p.caption} />
+    </Dialog>
   );
 }
 
-export function HandoverModal({ s, run }: { s: GameState; run: Run }) {
+export function HandoverModal({ s, run }: { s: GameState; run: Run }): JSX.Element | null {
   if (s.pics?.length || !s.handover || s.phase !== 'plan' || s.handover.year !== s.year) return null;
+  const h = s.handover;
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label="传家簿一页">
-      <div className="card book-page">
-        <div className="card-tag">传家簿 · {s.handover.year}年</div>
-        <h2>{s.handover.from} → {s.handover.to}</h2>
-        <ul>{s.handover.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
-        <div className="opts"><button className="primary" onClick={() => run((g) => { g.handover = null; })}>翻过这一页</button></div>
-      </div>
-    </div>
+    <Dialog label="传家簿一页" year={h.year} stamp="传家簿" size="md" className="m-page" title="传家簿 · 交班"
+      footer={<div className="m-row end"><button type="button" className="m-btn primary" data-autofocus onClick={() => run((g) => { g.handover = null; })}>翻过这一页</button></div>}>
+      <div className="m-flow"><span>{h.from}</span><span className="arrow" aria-label="交给">→</span><span>{h.to}</span></div>
+      <ul>{h.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
+    </Dialog>
   );
 }

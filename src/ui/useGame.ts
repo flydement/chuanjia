@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GameState } from '../engine/types';
 import { choose, curCard, endPlan } from '../engine/game';
-import { END_YEAR } from '../engine/world';
+import { AUTO_MS, buildSummary, fastForwardBig } from '../engine/flow';
+import type { Digest, YearSummary } from '../engine/flow';
 import { pickOption } from '../engine/bot';
 import { SAVE_KEY } from './format';
 import { setMuted, sfx, startMusic, stopMusic } from './sound';
@@ -26,10 +27,24 @@ export function useGame(modal: Modal) {
   const [toast, setToast] = useState('');
   const [saved] = useState(() => load());
   const [cfg, setCfg] = useState<Settings>(() => loadSettings());
+  const [yearSummary, setYearSummary] = useState<YearSummary | null>(null);
+  const [digest, setDigest] = useState<Digest | null>(null);
   const yearRef = useRef(1840);
   yearRef.current = s?.year ?? 1840;
+  const sRef = useRef<GameState | null>(null);
+  sRef.current = s;
+  /** 事件卡/过年的点击锁：选完一张卡后 300ms 内不再接受下一次点击，防止连点跳卡 */
+  const lockUntil = useRef(0);
+  /** 这一年开始时的状态，年终用来算“这一年”小结 */
+  const snap = useRef<GameState | null>(null);
 
   const run = useCallback((fn: (g: GameState) => string | void) => {
+    const phase = sRef.current?.phase;
+    if (phase === 'cards') {
+      const now = performance.now();
+      if (now < lockUntil.current) return;
+      lockUntil.current = now + 300;
+    }
     setS((cur) => {
       if (!cur) return cur;
       const g = structuredClone(cur);
@@ -48,6 +63,22 @@ export function useGame(modal: Modal) {
         setToast('存档失败：浏览器存储不可用');
       }
     }
+  }, [s]);
+
+  // 年终小结：这一年开始时记一份快照，年份 +1 时对比出“这一年”
+  useEffect(() => {
+    if (!s) {
+      snap.current = null;
+      return;
+    }
+    const prev = snap.current;
+    if (prev && s.year === prev.year + 1 && s.seed === prev.seed && s.phase !== 'over' && s.phase !== 'cards') {
+      setYearSummary(buildSummary(prev, s));
+      snap.current = null;
+    } else if (prev && (s.year !== prev.year || s.seed !== prev.seed)) {
+      snap.current = null;
+    }
+    if (s.phase === 'plan' && !snap.current) snap.current = s;
   }, [s]);
 
   // 设置：音效、音乐、字号、减弱动效
@@ -82,22 +113,26 @@ export function useGame(modal: Modal) {
     else sfx('year', s.year);
   }, [s]);
 
-  // 自动过年：普通年 1x 约 6 秒、2x 约 3 秒；普通事件卡自动替你选，大事停表
+  // 自动过年：1x 一年 ≥15 秒、2x ≥7 秒（安排、每张卡、小结卡各自停留）；大事卡、回响、托孤、交班停表
   useEffect(() => {
-    if (!s || !cfg.auto || modal) return;
-    const busy = (s.handover && s.handover.year === s.year) || (s.pics?.length ?? 0) > 0;
+    if (!s || !cfg.auto || modal || digest) return;
+    const busy = (s.handover && s.handover.year === s.year) || (s.pics?.length ?? 0) > 0 || s.phase === 'succession' || s.phase === 'over';
     if (busy) return;
-    const cur = curCard(s);
-    const wait = (cfg.speed === 2 ? 1 : 2) * (s.phase === 'cards' ? 1600 : 1400);
+    const ms = AUTO_MS[cfg.speed === 2 ? 2 : 1];
+    if (yearSummary) {
+      const t = setTimeout(() => setYearSummary(null), ms.summary);
+      return () => clearTimeout(t);
+    }
     if (s.phase === 'plan') {
-      const t = setTimeout(() => run((g) => { if (g.phase === 'plan') endPlan(g); }), wait);
+      const t = setTimeout(() => run((g) => { if (g.phase === 'plan') endPlan(g); }), ms.plan);
       return () => clearTimeout(t);
     }
-    if (s.phase === 'cards' && cur && !cur.big && cur.kind !== 'echo') {
-      const t = setTimeout(() => run((g) => { const c = curCard(g); if (c && !c.big) choose(g, pickOption(g, c.options)); }), wait);
+    const cur = curCard(s);
+    if (s.phase === 'cards' && cur && !cur.big && cur.kind !== 'echo' && cur.kind !== 'adopt' && cur.kind !== 'epoch') {
+      const t = setTimeout(() => run((g) => { const c = curCard(g); if (c && !c.big) choose(g, pickOption(g, c.options, true)); }), ms.card);
       return () => clearTimeout(t);
     }
-  }, [s, cfg.auto, cfg.speed, modal, run]);
+  }, [s, cfg.auto, cfg.speed, modal, yearSummary, digest, run]);
 
   useEffect(() => {
     if (!toast) return;
@@ -106,29 +141,30 @@ export function useGame(modal: Modal) {
   }, [toast]);
 
 
-  const fastForward = (): void =>
-    run((g) => {
-      let n = 0;
-      let msg = '';
-      while (g.phase === 'plan' && n < 30 && g.year <= END_YEAR) {
-        const y0 = g.year;
-        endPlan(g);
-        while ((g.phase as string) === 'cards') {
-          const c = curCard(g);
-          if (!c) break;
-          if (c.big) break;
-          choose(g, pickOption(g, c.options));
-        }
-        n += 1;
-        if (g.phase !== 'plan') break;
-        if (g.report && (g.report.births.length || g.report.deaths.length)) break;
-        void y0;
-      }
-      if ((g.phase as string) === 'cards') msg = `快进到${g.year}年的大事。`;
-      else if (n > 0) msg = `快进了 ${n} 年。`;
-      return msg;
-    });
+  /** 快进到下一件大事，最多 5 年；结束后给“这几年”汇总，停在大事卡上时不替玩家选 */
+  const fastForward = (): void => {
+    const cur = sRef.current;
+    if (!cur || cur.phase !== 'plan' || yearSummary || digest) return;
+    const now = performance.now();
+    if (now < lockUntil.current) return;
+    lockUntil.current = now + 300;
+    const g = structuredClone(cur);
+    const d = fastForwardBig(g);
+    snap.current = d.pending;
+    setS(g);
+    if (d.rows.some((r) => !r.stop || r.year !== g.year)) setDigest({ from: d.from, to: d.to, rows: d.rows, reason: d.reason });
+    else setToast(`${d.reason}。`);
+  };
 
+  /** 一次点击只推进一年：有小结卡就关掉进入新的一年，否则开始过这一年 */
+  const advance = (): void => {
+    if (digest) return setDigest(null);
+    if (yearSummary) return setYearSummary(null);
+    if (sRef.current?.phase === 'plan') run((g) => { endPlan(g); });
+  };
 
-  return { s, setS, run, toast, setToast, cfg, setCfg, saved, fastForward };
+  const closeSummary = (): void => setYearSummary(null);
+  const closeDigest = (): void => setDigest(null);
+
+  return { s, setS, run, toast, setToast, cfg, setCfg, saved, fastForward, advance, yearSummary, digest, closeSummary, closeDigest };
 }

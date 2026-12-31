@@ -1,28 +1,88 @@
+import { useState } from 'react';
 import type { GameState } from '../engine/types';
-import {
-  sellHeirloom, sellLand, heirloomValue } from '../engine/game';
+import { sellHeirloom, sellLand, heirloomValue } from '../engine/game';
+import { byId } from '../engine/state';
 import { STYLES } from '../engine/world';
-import { money } from './format';
+import { money, num } from './format';
 import type { Run } from './types';
+import './panel.css';
 
 export function Assets({ s, run }: { s: GameState; run: Run }) {
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const owe = s.favors.filter((f) => f.kind === '欠人情').slice(-8);
+  const owed = s.favors.filter((f) => f.kind === '人欠我们').slice(-8);
   return (
-    <div className="tab">
-      <h3>家业</h3>
-      <p>住所：{s.assets.house}　地产/房产：{s.assets.land} 处　现金 {money(s.assets.cash, s.year)}　债 {money(s.assets.debt, s.year)}</p>
-      <div className="opts"><button disabled={s.assets.land < 1} onClick={() => run((g) => sellLand(g))}>卖掉一处地产</button></div>
-      <h3>传家宝</h3>
-      {s.heirlooms.length === 0 ? <p>还没有。</p> : <ul className="plain">{s.heirlooms.map((h) => (
-        <li key={h.id}><b>{h.name}</b>（{h.from}传下，第{h.gen}代）· 当前约值 {money(heirloomValue(s, h), s.year)}<br /><small>{h.desc}</small>
-          <button className="mini" onClick={() => { if (confirm(`当掉“${h.name}”？名声会下降。`)) run((g) => sellHeirloom(g, h.id)); }}>当掉</button></li>))}</ul>}
-      <h3>家风</h3>
-      {s.houseStyles.length === 0 ? <p>还没形成。重复做一类事，交班时会凝成家风。</p> : <ul className="plain">{s.houseStyles.map((n) => <li key={n}><b>{n}</b>：{STYLES.find((x) => x.name === n)?.desc}</li>)}</ul>}
-      <h3>人情账</h3>
-      {s.favors.length === 0 ? <p>暂无。</p> : <ul className="plain">{s.favors.slice(-12).map((f, i) => <li key={i}>{f.year}年 · {f.who}：{f.kind}</li>)}</ul>}
-      <h3>旧账与心愿</h3>
-      {s.wishes.length === 0 ? <p>暂无。</p> : <ul className="plain">{s.wishes.map((w, i) => <li key={i}>{w.done ? '✓' : '○'} {w.text}</li>)}</ul>}
-      <h3>家族秘密</h3>
-      <ul className="plain">{s.secrets.map((x) => <li key={x.id}>{x.revealed ? x.text : '（还没到揭开的年份）'}</li>)}</ul>
+    <div className="tab p-tab">
+      <h3 className="p-h3">家业</h3>
+      <div className="p-stats">
+        <div><small>住所</small><b>{s.assets.house}</b></div>
+        <div><small>地产房产</small><b>{num(s.assets.land)} 处</b></div>
+        <div><small>现金</small><b>{money(s.assets.cash, s.year)}</b></div>
+        <div className={s.assets.debt > 0 ? 'bad' : ''}><small>债</small><b>{money(s.assets.debt, s.year)}</b></div>
+        <div><small>名声</small><b>{num(s.rep)}</b></div>
+      </div>
+      <div className="p-row">
+        {confirm === 'land' ? (
+          <>
+            <span className="p-warn">真要卖掉一处地产吗？</span>
+            <button type="button" className="p-btn danger" onClick={() => { run((g) => sellLand(g)); setConfirm(null); }}>卖掉</button>
+            <button type="button" className="p-btn" onClick={() => setConfirm(null)}>算了</button>
+          </>
+        ) : (
+          <button type="button" className="p-btn" disabled={s.assets.land < 1} onClick={() => setConfirm('land')}>卖掉一处地产</button>
+        )}
+      </div>
+
+      <h3 className="p-h3">传家宝</h3>
+      {s.heirlooms.length === 0 ? <p className="p-empty">还没有。家里传下的东西，会在这里留下来历。</p> : (
+        <ul className="p-cards">{s.heirlooms.map((h) => (
+          <li key={h.id} className="p-item">
+            <div className="p-item-h"><b>{h.name}</b><span className="p-chip">约值 {money(heirloomValue(s, h), s.year)}</span></div>
+            <p className="p-item-d">{h.desc}</p>
+            <p className="p-item-m">{h.year}年入家，{h.from}传下，第{h.gen}代手里</p>
+            {confirm === h.id ? (
+              <div className="p-row">
+                <span className="p-warn">当掉“{h.name}”，名声会下降，换不回来。</span>
+                <button type="button" className="p-btn danger" onClick={() => { run((g) => sellHeirloom(g, h.id)); setConfirm(null); }}>确认当掉</button>
+                <button type="button" className="p-btn" onClick={() => setConfirm(null)}>留着</button>
+              </div>
+            ) : <button type="button" className="p-btn ghost" onClick={() => setConfirm(h.id)}>当掉…</button>}
+          </li>))}
+        </ul>
+      )}
+
+      <h3 className="p-h3">家风</h3>
+      {s.houseStyles.length === 0 ? <p className="p-empty">还没形成。重复做一类事，交班时会凝成家风。</p> : (
+        <ul className="p-cards two">{s.houseStyles.map((n) => (
+          <li key={n} className="p-item p-style"><b>{n}</b><p className="p-item-d">{STYLES.find((x) => x.name === n)?.desc}</p></li>))}
+        </ul>
+      )}
+
+      <h3 className="p-h3">人情账</h3>
+      {s.favors.length === 0 ? <p className="p-empty">暂无。</p> : (
+        <div className="p-ledger2">
+          <div><h4 className="p-h4">我们欠人</h4>{owe.length ? <ul>{owe.map((f, i) => <li key={i}><b>{f.who}</b><small>{f.year}年</small></li>)}</ul> : <p className="p-empty">没有</p>}</div>
+          <div><h4 className="p-h4">人欠我们</h4>{owed.length ? <ul>{owed.map((f, i) => <li key={i}><b>{f.who}</b><small>{f.year}年</small></li>)}</ul> : <p className="p-empty">没有</p>}</div>
+        </div>
+      )}
+
+      <h3 className="p-h3">旧账与心愿</h3>
+      {s.wishes.length === 0 ? <p className="p-empty">暂无。</p> : (
+        <ul className="p-wishes">{s.wishes.map((w, i) => (
+          <li key={i} className={w.done ? 'done' : ''}><i>{w.done ? '✓' : '○'}</i><span>{w.text}{byId(s, w.owner) ? <small>　{byId(s, w.owner)!.name}的心愿</small> : null}</span></li>))}
+        </ul>
+      )}
+
+      <h3 className="p-h3">家族秘密</h3>
+      {s.secrets.length === 0 ? <p className="p-empty">眼下没有。</p> : (
+        <ul className="p-cards">{s.secrets.map((x) => {
+          const left = x.revealYear - s.year;
+          return (
+            <li key={x.id} className={`p-item ${x.revealed ? '' : 'sealed'}`}>
+              {x.revealed ? <p className="p-item-d">{x.text}</p> : <p className="p-item-d">封着的一页。{left > 0 ? `还有 ${left} 年才到揭开的时候。` : '就快揭开了。'}</p>}
+            </li>);
+        })}</ul>
+      )}
     </div>
   );
 }

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { act, birthChance, candidates, choose, curCard, deathChance, endPlan, marry, newGame, genSuitors, takeOrphan, genOrphan, succeed, retire, depthOf } from '../src/engine/game';
+import { ADOPT_CAP, availableCards, act, birthChance, candidates, choose, curCard, deathChance, endPlan, marry, newGame, genSuitors, takeOrphan, genOrphan, succeed, retire, depthOf } from '../src/engine/game';
 import { CARDS, cardStats } from '../src/engine/events';
 import { ERAS, JOBS, HEIRLOOMS, STYLES, PALETTES, ENDING_DEFS, costFactor, eraOf, jobsFor, paletteOf } from '../src/engine/world';
-import { actor, ageOf, head, byId } from '../src/engine/state';
+import { actor, ageOf, head, byId, minors, makeMember } from '../src/engine/state';
+import { relationLabel } from '../src/engine/relations';
+import { checkInvariants } from '../scripts/invariants';
+import type { GameState, Member } from '../src/engine/types';
 import { STRATEGIES, playYear, simulate } from '../src/engine/bot';
 
 describe('世界时钟', () => {
@@ -131,5 +134,128 @@ describe('自动模拟', () => {
     let g = 0;
     while (s.phase !== 'over' && g++ < 500) playYear(s, STRATEGIES[0]);
     expect(depthOf(s)).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('家庭与生育', () => {
+  it('未婚当家人不会有亲生孩子；每年检查家谱自洽（50 局）', () => {
+    for (let i = 0; i < 50; i++) {
+      const st = STRATEGIES[i % STRATEGIES.length];
+      const s = newGame(7000 + i, i % 2 ? 'f' : 'm');
+      let g = 0;
+      while (s.phase !== 'over' && g++ < 1000) {
+        playYear(s, st);
+        const bad = checkInvariants(s);
+        expect(bad, `${st.name} #${i}`).toEqual([]);
+        if (!s.everMarried && !head(s).spouseId) {
+          expect(s.members.filter((m) => m.origin === 'birth' && m.parents.includes(s.headId) && !m.inLaw).length).toBe(0);
+        }
+      }
+    }
+  });
+  it('领养类卡：一张卡一局一次，家里未成年孩子满额就不出', () => {
+    const s = newGame(11, 'm');
+    s.year = 1870;
+    const adoptCards = availableCards(s).filter((c) => c.options.some((o) => o.fx.adopt));
+    expect(adoptCards.length).toBeGreaterThan(0);
+    s.queue = [];
+    s.cur = adoptCards[0].id;
+    s.phase = 'cards';
+    const idx = adoptCards[0].options.findIndex((o) => o.fx.adopt);
+    choose(s, idx);
+    expect(availableCards(s).some((c) => c.id === adoptCards[0].id)).toBe(false);
+    s.seen = [];
+    s.flags = [];
+    for (let i = 0; i < ADOPT_CAP; i++) s.members.push(makeMember(s, { sex: 'm', name: '小' + i, birth: s.year - 3, parents: [s.headId], origin: 'adopt_foster' }));
+    expect(minors(s).length).toBeGreaterThanOrEqual(ADOPT_CAP);
+    expect(availableCards(s).some((c) => c.options.some((o) => o.fx.adopt))).toBe(false);
+    expect(act(s, 'adopt')).toContain('够多');
+  });
+  it('兄弟姐妹成家两三年后分出去，家里不再堆孩子', () => {
+    const s = newGame(12, 'm');
+    s.year = 1860;
+    const sib = s.members.find((m) => m.id !== s.headId)!;
+    sib.birth = s.year - 25;
+    const p = makeMember(s, { sex: sib.sex === 'm' ? 'f' : 'm', name: '路氏', birth: s.year - 22, spouseId: sib.id, inLaw: true });
+    sib.spouseId = p.id;
+    sib.wed = p.wed = s.year;
+    s.members.push(p);
+    for (let i = 0; i < 4; i++) {
+      s.phase = 'plan';
+      endPlan(s);
+      let g = 0;
+      while ((s.phase as string) === 'cards' && g++ < 10) choose(s, 0);
+    }
+    expect(sib.away).toBe(true);
+    expect(p.away).toBe(true);
+    expect(s.ledger.some((l) => l.text.includes('另过'))).toBe(true);
+  });
+});
+
+describe('称谓 relationLabel', () => {
+  const mk = (s: GameState, o: Partial<Member> & { sex: 'm' | 'f'; birth: number }): Member => {
+    const m = makeMember(s, { name: o.name ?? 'x', ...o });
+    s.members.push(m);
+    return m;
+  };
+  const link = (a: Member, b: Member): void => { a.spouseId = b.id; b.spouseId = a.id; };
+  it('男当家', () => {
+    const s = newGame(21, 'm');
+    s.year = 1900;
+    const H = head(s);
+    H.birth = 1870;
+    const lab = (m: Member): string => relationLabel(s, m);
+    const father = mk(s, { sex: 'm', birth: 1840 });
+    const mother = mk(s, { sex: 'f', birth: 1845, inLaw: true });
+    link(father, mother);
+    H.parents = [father.id, mother.id];
+    const wife = mk(s, { sex: 'f', birth: 1872, inLaw: true });
+    link(H, wife);
+    const son = mk(s, { sex: 'm', birth: 1895, parents: [H.id, wife.id] });
+    const dau = mk(s, { sex: 'f', birth: 1897, parents: [H.id, wife.id] });
+    const heirKin = mk(s, { sex: 'm', birth: 1896, parents: [H.id], origin: 'adopt_kin' });
+    const yang = mk(s, { sex: 'f', birth: 1898, parents: [H.id], origin: 'adopt_foster' });
+    const daughterInLaw = mk(s, { sex: 'f', birth: 1896, inLaw: true });
+    link(son, daughterInLaw);
+    const sonInLaw = mk(s, { sex: 'm', birth: 1895, inLaw: true });
+    link(dau, sonInLaw);
+    const grandson = mk(s, { sex: 'm', birth: 1920, parents: [son.id, daughterInLaw.id] });
+    const waiSun = mk(s, { sex: 'f', birth: 1921, parents: [dau.id, sonInLaw.id] });
+    const bro = mk(s, { sex: 'm', birth: 1875, parents: [father.id, mother.id] });
+    const sis = mk(s, { sex: 'f', birth: 1866, parents: [father.id, mother.id] });
+    const dixi = mk(s, { sex: 'f', birth: 1877, inLaw: true });
+    link(bro, dixi);
+    const nephew = mk(s, { sex: 'm', birth: 1900, parents: [bro.id, dixi.id] });
+    const jiuSheng = mk(s, { sex: 'f', birth: 1892, parents: [sis.id] });
+    const uncle = mk(s, { sex: 'm', birth: 1850, parents: ['gp'] });
+    father.parents = ['gp'];
+    const gp = mk(s, { sex: 'm', birth: 1810 });
+    gp.id = 'gp';
+    s.members.find((x) => x === uncle)!.parents = ['gp'];
+    expect([H, father, mother, wife, son, dau, heirKin, yang, daughterInLaw, sonInLaw, grandson, waiSun, bro, sis, dixi, nephew, jiuSheng, uncle, gp].map(lab)).toEqual([
+      '当家', '父亲', '母亲', '妻子', '儿子', '女儿', '嗣子', '养女', '儿媳', '女婿', '孙子', '外孙女', '弟弟', '姐姐', '弟媳', '侄子', '外甥女', '叔叔', '祖父',
+    ]);
+    wife.alive = false;
+    expect(lab(wife)).toBe('亡妻');
+  });
+  it('女当家：丈夫、女婿、伯母', () => {
+    const s = newGame(22, 'f');
+    s.year = 1950;
+    const H = head(s);
+    H.birth = 1920;
+    const hus = mk(s, { sex: 'm', birth: 1918, inLaw: true });
+    link(H, hus);
+    const sis = mk(s, { sex: 'f', birth: 1915 });
+    const jf = mk(s, { sex: 'm', birth: 1913, inLaw: true });
+    link(sis, jf);
+    const mama = mk(s, { sex: 'f', birth: 1890 });
+    H.parents = [mama.id];
+    sis.parents = [mama.id];
+    const stepKid = mk(s, { sex: 'f', birth: 1945, parents: [hus.id] });
+    expect(relationLabel(s, hus)).toBe('丈夫');
+    expect(relationLabel(s, jf)).toBe('姐夫');
+    expect(relationLabel(s, sis)).toBe('姐姐');
+    expect(relationLabel(s, stepKid)).toBe('继女');
+    expect(relationLabel(s, mama)).toBe('母亲');
   });
 });

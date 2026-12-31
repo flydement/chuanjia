@@ -1,54 +1,117 @@
+import { useEffect, useLayoutEffect, useState, type JSX } from 'react';
 import type { GameState } from '../engine/types';
 import { setMuted, sfx } from './sound';
 import { readAutosaves } from './settings';
 import type { Settings } from './settings';
+import { Dialog, useTheme } from './modalkit';
 
-export const TIPS: { title: string; text: string }[] = [
-  { title: '一年一回合', text: '时间自己走：每年先安排当家人做 1–2 件事（右边的按钮），再点“过这一年”。' },
-  { title: '事件卡', text: '每年会翻 2–3 张事件卡。选的事会记进《传家簿》，有的会在一两代之后回来找你。' },
-  { title: '成家与孩子', text: '18 岁起任何一年都能托人说媒，也能一辈子不结；领养的孩子与亲生同权，也能接班。' },
-  { title: '交班', text: '六十岁后可以主动交班，也可以当到老。交班时，家产、人情账、家风、传家宝都会传下去。' },
-  { title: '省时间', text: '打开“自动过年”，平常年份会替你翻过去，大事年才停下来。可以切 2 倍速。' },
+/** 引导每一步指向哪里：按顺序试选择器（可带按钮文字），都找不到就居中显示。
+ *  App 里给元素加 data-tour="endyear|scene|actions|retire|auto" 最稳。 */
+interface Target { sel: string; text?: string }
+export const TIPS: { title: string; text: string; where: string; targets: Target[] }[] = [
+  { title: '一年一回合', text: '时间自己走：先在右边安排当家人做 1–2 件事，再点“过这一年”，一次只走一年。', where: '就是这个按钮', targets: [{ sel: '[data-tour="endyear"]' }, { sel: '.bar button.primary' }, { sel: 'button', text: '过这一年' }] },
+  { title: '事件卡', text: '每年会翻 2–3 张事件卡，选项下面的小字是大致影响。选的事会记进《传家簿》，有的会在一两代之后回来找你。', where: '卡片会出现在这块画面上', targets: [{ sel: '[data-tour="scene"]' }, { sel: '.left .pix' }, { sel: '.left' }] },
+  { title: '成家与孩子', text: '18 岁起任何一年都能托人说媒，也能一辈子不结。孩子只会生在成了亲的夫妻家里；领养是你自己选了才算。', where: '行动按钮在右边', targets: [{ sel: '[data-tour="actions"]' }, { sel: '.acts' }, { sel: '.right' }] },
+  { title: '交班', text: '六十岁后可以主动交班，也可以当到老。交班时，家产、人情账、家风、传家宝都会传下去。', where: '六十岁后这个按钮才亮', targets: [{ sel: '[data-tour="retire"]' }, { sel: 'button', text: '交班' }] },
+  { title: '省时间', text: '打开“自动过年”，平常年份会替你翻过去，大事年才停下来。可以切 2 倍速。', where: '就在这里', targets: [{ sel: '[data-tour="auto"]' }, { sel: 'label', text: '自动过年' }, { sel: '.bar' }] },
 ];
 
-export function Tutorial({ step, next, close }: { step: number; next: () => void; close: () => void }) {
+function findTarget(ts: Target[]): HTMLElement | null {
+  for (const t of ts) {
+    const els = Array.from(document.querySelectorAll<HTMLElement>(t.sel)).filter((e) => !e.closest('.m-tour-tip') && e.getBoundingClientRect().width > 0);
+    const hit = t.text ? els.find((e) => (e.textContent ?? '').includes(t.text!)) : els[0];
+    if (hit) return hit;
+  }
+  return null;
+}
+
+export function Tutorial({ step, next, close }: { step: number; next: () => void; close: () => void }): JSX.Element {
   const t = TIPS[step - 1];
+  const theme = useTheme();
+  const [r, setR] = useState<DOMRect | null>(null);
+  const [vp, setVp] = useState({ w: window.innerWidth, h: window.innerHeight });
+  useLayoutEffect(() => {
+    const upd = (): void => {
+      const el = findTarget(t.targets);
+      el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      setR(el ? el.getBoundingClientRect() : null);
+      setVp({ w: window.innerWidth, h: window.innerHeight });
+    };
+    upd();
+    window.addEventListener('resize', upd);
+    window.addEventListener('scroll', upd, true);
+    const iv = setInterval(upd, 600);
+    return () => { window.removeEventListener('resize', upd); window.removeEventListener('scroll', upd, true); clearInterval(iv); };
+  }, [step, t.targets]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent): void => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', k);
+    return () => document.removeEventListener('keydown', k);
+  }, [close]);
+
+  // 提示卡放在高亮框下方，放不下就放上方；没有目标就居中
+  const W = Math.min(340, vp.w - 24);
+  const tip: React.CSSProperties = { ...theme };
+  let arrow = '';
+  if (r) {
+    const below = r.bottom + 12 + 190 < vp.h;
+    tip.left = Math.max(12, Math.min(vp.w - W - 12, r.left));
+    if (below) { tip.top = r.bottom + 12; arrow = '↑ '; } else { tip.bottom = vp.h - r.top + 12; arrow = '↓ '; }
+  } else {
+    tip.left = Math.max(12, (vp.w - W) / 2);
+    tip.top = vp.h / 3;
+  }
   return (
-    <div className="tip" role="dialog" aria-label="新手引导">
-      <b>{step}/{TIPS.length} · {t.title}</b>
-      <p>{t.text}</p>
-      <div className="opts"><button className="primary" onClick={next}>{step >= TIPS.length ? '开始吧' : '下一条'}</button><button onClick={close}>跳过</button></div>
-    </div>
+    <>
+      {r && <div className="m-tour-box" style={{ left: r.left - 4, top: r.top - 4, width: r.width + 8, height: r.height + 8 }} aria-hidden="true" />}
+      <div className="m-tour-tip" style={tip} role="dialog" aria-label="新手引导">
+        <div className="m-tour-dots" aria-hidden="true">{TIPS.map((_, i) => <i key={i} className={i < step ? 'on' : ''} />)}</div>
+        {r && <span className="m-tour-where">{arrow}{t.where}</span>}
+        <h3>{step}/{TIPS.length} · {t.title}</h3>
+        <p>{t.text}</p>
+        <div className="m-row">
+          <button type="button" className="m-btn primary" autoFocus onClick={next}>{step >= TIPS.length ? '开始吧' : '下一条'}</button>
+          <button type="button" className="m-btn text" onClick={close}>跳过</button>
+        </div>
+      </div>
+    </>
   );
 }
 
-export function SettingsModal({ cfg, setCfg, close, onLoad }: { cfg: Settings; setCfg: (c: Settings) => void; close: () => void; onLoad: (g: GameState) => void }) {
+function Toggle({ on, label, onClick, disabled }: { on: boolean; label: string; onClick: () => void; disabled?: boolean }): JSX.Element {
+  return <button type="button" aria-pressed={on} disabled={disabled} onClick={onClick}>{label}：{on ? '开' : '关'}</button>;
+}
+
+export function SettingsModal({ cfg, setCfg, close, onLoad }: { cfg: Settings; setCfg: (c: Settings) => void; close: () => void; onLoad: (g: GameState) => void }): JSX.Element {
   const autos = readAutosaves();
   const set = (p: Partial<Settings>): void => setCfg({ ...cfg, ...p });
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label="设置">
-      <div className="card wide">
-        <h2>设置</h2>
-        <div className="field"><label>声音</label>
-          <div className="seg">
-            <button className={cfg.sound ? 'on' : ''} aria-pressed={cfg.sound} onClick={() => { set({ sound: !cfg.sound }); if (!cfg.sound) { setMuted(false); sfx('good'); } }}>音效 {cfg.sound ? '开' : '关'}</button>
-            <button className={cfg.music ? 'on' : ''} aria-pressed={cfg.music} disabled={!cfg.sound} onClick={() => set({ music: !cfg.music })}>年代小调 {cfg.music ? '开' : '关'}</button>
-          </div>
+    <Dialog label="设置" stamp="设置" onClose={close} size="md" title="设置"
+      footer={<div className="m-row end"><button type="button" className="m-btn primary" data-autofocus onClick={close}>关闭</button></div>}>
+      <div className="m-field"><span className="m-lab">声音</span>
+        <div className="m-seg">
+          <Toggle on={cfg.sound} label="音效" onClick={() => { set({ sound: !cfg.sound }); if (!cfg.sound) { setMuted(false); sfx('good'); } }} />
+          <Toggle on={cfg.music} label="年代小调" disabled={!cfg.sound} onClick={() => set({ music: !cfg.music })} />
         </div>
-        <div className="field"><label>字号</label>
-          <div className="seg">{[13, 14, 16, 18].map((n) => <button key={n} className={cfg.font === n ? 'on' : ''} onClick={() => set({ font: n })}>{n}px</button>)}</div>
-        </div>
-        <div className="field"><label>动效</label>
-          <div className="seg"><button className={cfg.reduce ? 'on' : ''} aria-pressed={cfg.reduce} onClick={() => set({ reduce: !cfg.reduce })}>减弱动效 {cfg.reduce ? '开' : '关'}</button></div>
-        </div>
-        <div className="field"><label>色弱辅助</label>
-          <div className="seg"><button className={cfg.contrast ? 'on' : ''} aria-pressed={cfg.contrast} onClick={() => set({ contrast: !cfg.contrast })}>高对比 {cfg.contrast ? '开' : '关'}</button></div>
-          <small>重要数字另加符号（▲▼），不只靠颜色区分。</small>
-        </div>
-        <h3>存档（交班年、大事年自动存）</h3>
-        {autos.length === 0 ? <p>还没有。</p> : <ul className="plain">{autos.map((a, i) => <li key={i}>{a.label} <button className="mini" onClick={() => onLoad(a.state)}>读取</button></li>)}</ul>}
-        <div className="opts"><button className="primary" onClick={close}>关闭</button></div>
+        {!cfg.sound && <span className="m-muted">先打开音效，才能开年代小调。</span>}
       </div>
-    </div>
+      <div className="m-field"><span className="m-lab">字号</span>
+        <div className="m-seg" role="group" aria-label="字号">{[13, 14, 16, 18].map((n) => <button type="button" key={n} aria-pressed={cfg.font === n} onClick={() => set({ font: n })}>{n}px</button>)}</div>
+      </div>
+      <div className="m-field"><span className="m-lab">动效</span>
+        <div className="m-seg"><Toggle on={cfg.reduce} label="减弱动效" onClick={() => set({ reduce: !cfg.reduce })} /></div>
+        <span className="m-muted">关掉翻页、行人走动等动画。</span>
+      </div>
+      <div className="m-field"><span className="m-lab">色弱辅助</span>
+        <div className="m-seg"><Toggle on={cfg.contrast} label="高对比" onClick={() => set({ contrast: !cfg.contrast })} /></div>
+        <span className="m-muted">重要数字另加符号（▲▼），不只靠颜色区分。</span>
+      </div>
+      <h3>存档（交班年、大事年自动存）</h3>
+      {autos.length === 0 ? <p className="m-muted">还没有存档。</p> : (
+        <ul className="m-list">{autos.map((a, i) => (
+          <li key={i} className="m-save"><span>{a.label}</span><button type="button" className="m-btn" onClick={() => onLoad(a.state)}>读取</button></li>
+        ))}</ul>
+      )}
+    </Dialog>
   );
 }

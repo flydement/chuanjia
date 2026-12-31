@@ -1,10 +1,67 @@
-import type { GameState } from '../engine/types';
+import { useMemo, useState } from 'react';
+import type { GameState, LedgerEntry } from '../engine/types';
+import './panel.css';
+
+interface Section { gen: number; name: string; from: number; entries: LedgerEntry[] }
+
+const HAND = /^(.+?)把家交给了(.+?)。$/;
+
+/** 以“某某把家交给了某某”为界，一位当家人一节 */
+function sections(s: GameState): Section[] {
+  const first = s.ledger.map((l) => HAND.exec(l.text)).find(Boolean);
+  const secs: Section[] = [{ gen: 1, name: first ? first[1] : s.members.find((m) => m.id === s.headId)?.name ?? '', from: s.ledger[0]?.year ?? s.year, entries: [] }];
+  for (const l of s.ledger) {
+    const m = l.big ? HAND.exec(l.text) : null;
+    if (m) secs.push({ gen: secs.length + 1, name: m[2], from: l.year, entries: [l] });
+    else secs[secs.length - 1].entries.push(l);
+  }
+  return secs;
+}
 
 export function Book({ s }: { s: GameState }) {
-  const list = [...s.ledger].reverse();
+  const [onlyBig, setOnlyBig] = useState(false);
+  const secs = useMemo(() => sections(s), [s.ledger.length, s.ledger[s.ledger.length - 1]?.text, s.headId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = [...secs].reverse();
   return (
-    <div className="tab book">
-      <ol reversed>{list.map((l, i) => <li key={i} className={l.big ? 'big' : ''}><b>{l.year}</b> {l.text}</li>)}</ol>
+    <div className="tab p-tab p-book">
+      <div className="p-book-bar">
+        <h3 className="p-h3">传家簿</h3>
+        <label className="p-check"><input type="checkbox" checked={onlyBig} onChange={(e) => setOnlyBig(e.target.checked)} />只看大事</label>
+      </div>
+      {s.ledger.length === 0 && <p className="p-empty">簿子还是空的。</p>}
+      {shown.map((sec, si) => {
+        const cur = si === 0;
+        const dup = cur && sec.gen > 1 && s.handover ? new Set(s.handover.lines) : null;
+        const list = sec.entries.filter((e) => (onlyBig ? e.big : true) && !(dup && !e.big && dup.has(e.text)));
+        const byYear: { year: number; items: LedgerEntry[] }[] = [];
+        for (const e of [...list].reverse()) {
+          const last = byYear[byYear.length - 1];
+          if (last && last.year === e.year) last.items.push(e);
+          else byYear.push({ year: e.year, items: [e] });
+        }
+        return (
+          <section key={sec.gen} className="p-page">
+            <header className="p-page-h">
+              <span className="p-seal">第{sec.gen}代</span>
+              <b>{sec.name}</b>
+              <small>{sec.from}年起{cur ? ' · 在任' : ''}</small>
+            </header>
+            {cur && s.handover && sec.gen > 1 && (
+              <div className="p-handover">
+                <b>交班页 · {s.handover.year}年</b>
+                {s.handover.lines.map((l, i) => <p key={i}>{l}</p>)}
+              </div>
+            )}
+            {byYear.length === 0 && <p className="p-empty">{onlyBig ? '这一任没有大事。' : '暂无记录。'}</p>}
+            {byYear.map((y) => (
+              <div key={y.year} className="p-year">
+                <b className="p-year-n">{y.year}</b>
+                <ul>{y.items.map((e, i) => <li key={i} className={e.big ? 'big' : ''}>{e.text}</li>)}</ul>
+              </div>
+            ))}
+          </section>
+        );
+      })}
     </div>
   );
 }
