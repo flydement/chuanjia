@@ -3,10 +3,10 @@ import { drawPerson, stageOfAge, type Action } from './person';
 
 export const HOUSE_NAMES: readonly string[] = [
   '祖宅三间', '临街铺面楼', '带天井的老屋', '二进院落', '砖瓦平房', '洋式小楼', '石库门里弄',
-  '单位宿舍', '筒子楼两间', '自建二层楼', '单元楼房', '电梯房', '新城公寓', '旧改回迁房',
+  '单位宿舍', '筒子楼两间', '自建二层楼', '单元楼房', '电梯房', '新城公寓', '旧改回迁房', '书香宅院', '三进官宅',
 ];
 
-type Kind = 'hall' | 'bed' | 'kitchen' | 'shop' | 'court' | 'stair' | 'lift';
+type Kind = 'hall' | 'bed' | 'kitchen' | 'shop' | 'court' | 'stair' | 'lift' | 'study' | 'garden' | 'gap';
 interface RoomDef { w: number; k: Kind }
 type RoofKind = 'tile' | 'perRoom' | 'slope' | 'flat';
 interface Lay { x: number; fh: number; floors: RoomDef[][]; roof: RoofKind; sky: 'town' | 'city' | 'field' }
@@ -27,6 +27,8 @@ const LAYOUTS: Record<string, Lay> = {
   '电梯房': { x: 80, fh: 54, floors: [[r(140, 'hall'), r(100, 'bed'), r(36, 'lift')], [r(140, 'hall'), r(100, 'bed'), r(36, 'lift')], [r(140, 'bed'), r(100, 'bed'), r(36, 'lift')], [r(140, 'bed'), r(100, 'bed'), r(36, 'lift')]], roof: 'flat', sky: 'city' },
   '新城公寓': { x: 60, fh: 54, floors: [[r(200, 'hall'), r(100, 'bed'), r(36, 'lift')], [r(200, 'hall'), r(100, 'bed'), r(36, 'lift')], [r(200, 'bed'), r(100, 'bed'), r(36, 'lift')], [r(200, 'bed'), r(100, 'bed'), r(36, 'lift')]], roof: 'flat', sky: 'city' },
   '旧改回迁房': { x: 110, fh: 62, floors: [[r(140, 'hall'), r(110, 'bed'), r(44, 'stair')], [r(140, 'bed'), r(110, 'bed'), r(44, 'stair')], [r(140, 'bed'), r(110, 'bed'), r(44, 'stair')]], roof: 'flat', sky: 'city' },
+  '书香宅院': { x: 16, fh: 84, floors: [[r(104, 'hall'), r(76, 'court'), r(100, 'study'), r(72, 'bed'), r(80, 'kitchen')], [r(104, 'study'), r(76, 'gap'), r(100, 'bed')]], roof: 'perRoom', sky: 'town' },
+  '三进官宅': { x: 18, fh: 80, floors: [[r(100, 'hall'), r(66, 'court'), r(100, 'hall'), r(82, 'garden'), r(84, 'study')], [r(100, 'bed'), r(66, 'gap'), r(100, 'study'), r(82, 'gap'), r(84, 'bed')]], roof: 'perRoom', sky: 'town' },
   '异乡租屋': { x: 150, fh: 84, floors: [[r(120, 'bed'), r(40, 'stair')], [r(120, 'bed'), r(40, 'stair')]], roof: 'flat', sky: 'city' },
 };
 
@@ -96,7 +98,7 @@ function furnish(s: S, k: Kind, rx: number, fy: number, rw: number, fh: number, 
   const { g, p, year, f } = s;
   const yF = fy + fh - 3;
   const [c0, c1, c2, c3, c4] = p;
-  if (k !== 'court' && k !== 'stair' && k !== 'lift') {
+  if (k !== 'court' && k !== 'garden' && k !== 'study' && k !== 'stair' && k !== 'lift') {
     const wx = k === 'hall' ? rx + 22 : rx + (rw >> 1) - 8;
     const wide = year >= 1980;
     const ww = wide ? 22 : 16;
@@ -245,6 +247,35 @@ function furnish(s: S, k: Kind, rx: number, fy: number, rw: number, fh: number, 
       rect(g, rx + (f * 3) % rw, fy + 20 + ((f >> 2) & 1) * 2, 3, 1, c0);
       break;
     }
+    case 'study': {
+      // 顶天立地的书架
+      rect(g, rx + 5, fy + 8, 34, yF - fy - 8, c0);
+      for (let q = 0; q < 4; q++) {
+        const sy = fy + 10 + q * 16;
+        if (sy + 13 > yF) break;
+        rect(g, rx + 7, sy, 30, 13, c3);
+        for (let i = 0; i < 9; i++) if ((i * 5 + q * 3) % 7) rect(g, rx + 8 + i * 3, sy + 3 + ((i + q) % 3), 2, 10 - ((i + q) % 3), [c1, RED, c2, c0][(i + q) % 4]);
+      }
+      // 字画与书案
+      const dx = rx + rw - 46;
+      rect(g, dx + 8, fy + 8, 14, 26, WHITE); rect(g, dx + 7, fy + 7, 16, 2, c0); rect(g, dx + 7, fy + 34, 16, 2, c0);
+      rect(g, dx + 11, fy + 13, 2, 14, c1); rect(g, dx + 15, fy + 12, 3, 10, c2);
+      rect(g, dx, yF - 14, 40, 3, c0); rect(g, dx + 2, yF - 11, 3, 11, c0); rect(g, dx + 35, yF - 11, 3, 11, c0);
+      rect(g, dx + 6, yF - 16, 13, 2, WHITE); rect(g, dx + 25, yF - 19, 5, 5, c2); rect(g, dx + 26, yF - 24 + (f & 1), 1, 5, c0); rect(g, dx + 28, yF - 23, 1, 4, c0);
+      if (s.festive) lantern(g, p, rx + rw - 8, fy, f);
+      break;
+    }
+    case 'garden': {
+      rect(g, rx, fy, rw, fh - 3, c3);
+      rect(g, rx, yF - 4, rw, 4, c2);
+      tree(g, p, rx + rw - 16, yF - 4, 1, f);
+      // 假山
+      rect(g, rx + 6, yF - 18, 14, 14, c1); rect(g, rx + 10, yF - 27, 8, 10, c1); rect(g, rx + 12, yF - 15, 4, 5, c3); rect(g, rx + 18, yF - 11, 8, 7, c0);
+      // 池塘与游鱼
+      rect(g, rx + 28, yF - 4, 34, 5, c4); rect(g, rx + 26, yF - 5, 2, 5, c0); rect(g, rx + 62, yF - 5, 2, 5, c0);
+      rect(g, rx + 31 + ((f >> 1) * 3) % 26, yF - 2, 4, 2, RED);
+      break;
+    }
     case 'stair': {
       rect(g, rx, fy, rw, fh - 3, c2);
       const n = 8;
@@ -270,14 +301,14 @@ function furnish(s: S, k: Kind, rx: number, fy: number, rw: number, fh: number, 
   void c0; void c1; void c2; void c3; void c4;
 }
 
-function roofOf(s: S, lay: Lay, topY: number, fw: number, rooms: { x: number; w: number; k: Kind }[]): void {
+function roofOf(s: S, lay: Lay, topY: number, fw: number, rooms: { x: number; y: number; w: number; k: Kind }[]): void {
   const { g, p } = s;
   const x = lay.x;
   if (lay.roof === 'tile') {
     tileRoof(g, p, x - 4, topY - 3, fw + 8, 6);
     rect(g, x + (fw >> 1) - 6, topY - 24, 12, 3, p[0]);
   } else if (lay.roof === 'perRoom') {
-    for (const rm of rooms) if (rm.k !== 'court') tileRoof(g, p, rm.x - 3, topY - 3, rm.w + 6, 5);
+    for (const rm of rooms) if (rm.k !== 'court' && rm.k !== 'garden') tileRoof(g, p, rm.x - 3, rm.y - 3, rm.w + 6, 5);
   } else if (lay.roof === 'slope') {
     for (let i = 0; i < 6; i++) rect(g, x - 8 + i * 10, topY - 4 * (i + 1) - 3, fw + 16 - i * 20, 4, i % 2 ? p[0] : RED);
     rect(g, x + fw - 40, topY - 46, 8, 22, p[0]);
@@ -327,6 +358,15 @@ function outside(s: S, name: string, lay: Lay, fw: number, topY: number, totalH:
       break;
     case '二进院落': // 门楼
       rect(g, 2, 160, 12, 92, p[0]); rect(g, 4, 190, 8, 62, RED); rect(g, 0, 156, 16, 6, p[1]);
+      break;
+    case '书香宅院': // 门楼 + 匾
+      rect(g, 0, 172, 13, 80, p[0]); rect(g, 3, 196, 7, 56, RED); rect(g, 0, 168, 14, 5, p[1]);
+      rect(g, x + 48, GY - 84 + 4, 40, 9, p[0]); rect(g, x + 50, GY - 84 + 6, 36, 5, p[4]);
+      break;
+    case '三进官宅': // 大门、匾额与石狮
+      rect(g, 0, 158, 14, 94, p[0]); rect(g, 3, 186, 8, 66, RED); rect(g, 0, 152, 15, 7, p[1]);
+      rect(g, x + 46, GY - 80 + 4, 40, 10, RED); rect(g, x + 48, GY - 80 + 6, 36, 6, p[4]);
+      for (const lx of [2, wallR + 1]) { rect(g, lx, 260, 11, 6, p[0]); rect(g, lx + 1, 250, 9, 10, p[2]); rect(g, lx + 2, 246, 7, 6, p[1]); rect(g, lx + 3, 248, 1, 1, WHITE); rect(g, lx + 6, 248, 1, 1, WHITE); }
       break;
     case '砖瓦平房':
       for (let i = 0; i < 6; i++) rect(g, x + 4 + i * 40, 240 - (i % 2) * 8, 18, 3, RED);
@@ -385,7 +425,8 @@ const actOf = (k: Kind, age: number, seed: number, year: number, i: number): Act
   const st = stageOfAge(age);
   if (k === 'kitchen') return st === 'baby' || st === 'kid' ? 'idle' : 'cook';
   if (k === 'shop') return st === 'baby' || st === 'kid' ? 'idle' : 'abacus';
-  if (k === 'court') return st === 'baby' ? 'idle' : st === 'kid' ? 'walk' : 'sweep';
+  if (k === 'study') return st === 'baby' ? 'idle' : 'read';
+  if (k === 'court' || k === 'garden') return st === 'baby' ? 'idle' : st === 'kid' ? 'walk' : 'sweep';
   if (st === 'baby') return 'idle';
   if (k === 'hall') {
     const opts: Action[] = st === 'kid' ? ['read', 'idle', 'walk'] : st === 'elder' ? ['idle', 'phone', 'idle'] : ['read', 'idle', year >= 1995 ? 'phone' : 'walk'];
@@ -417,11 +458,16 @@ export function drawHouse(
   for (let fl = 0; fl < nF; fl++) {
     const fy = GY - (fl + 1) * lay.fh;
     const w = widthOf(lay.floors[fl]);
-    rect(g, lay.x - 4, fy - 3, w + 8, lay.fh + 3, c0);
-    rect(g, lay.x - 3, fy - 2, w + 6, lay.fh + 2, c1);
+    const gaps = lay.floors[fl].some((q) => q.k === 'gap');
+    if (!gaps) {
+      rect(g, lay.x - 4, fy - 3, w + 8, lay.fh + 3, c0);
+      rect(g, lay.x - 3, fy - 2, w + 6, lay.fh + 2, c1);
+    }
     let cx = lay.x;
     for (const rd of lay.floors[fl]) {
-      if (rd.k !== 'court') {
+      if (rd.k === 'gap') { cx += rd.w + 3; continue; } // 院子上头是天
+      if (gaps) rect(g, cx - 3, fy - 3, rd.w + 6, lay.fh + 3, c0);
+      if (rd.k !== 'court' && rd.k !== 'garden') {
         rect(g, cx, fy, rd.w, lay.fh - 3, old ? c3 : c4);
         rect(g, cx, fy + lay.fh - 15, rd.w, 12, old ? c2 : c3);
       }
@@ -442,7 +488,7 @@ export function drawHouse(
       rect(g, pr.x + (pr.w >> 1) - 3, ty + 8, 6, 20, c3);
     }
   }
-  roofOf(s, lay, topY, fw, placed.filter((q) => q.fl === nF - 1));
+  roofOf(s, lay, topY, fw, placed.filter((q) => !placed.some((t) => t.fl === q.fl + 1 && t.x === q.x)));
   outside(s, name, lay, fw, topY, totalH);
 
   // 人物：按房间轮流分配

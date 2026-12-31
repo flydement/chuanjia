@@ -5,7 +5,7 @@ import { chance, clamp, pick, ri, rnd, weighted } from './rng';
 import { descendants, withKinCache } from './cards_era';
 import { CARDS, cardById } from './events';
 import {
-  ENDING_DEFS, END_YEAR, FALLBACK_JOB, HEIRLOOMS, JOBS, MODERN_YEAR, START_YEAR, yearName, STYLES, eraOf, houseFor, jobById, jobLevel, jobOpen, jobsFor, styleDef, TRAITS,
+  SCHOLAR_HOUSES, ENDING_DEFS, END_YEAR, FALLBACK_JOB, HEIRLOOMS, JOBS, MODERN_YEAR, START_YEAR, yearName, STYLES, eraOf, houseFor, jobById, jobLevel, jobOpen, jobsFor, styleDef, TRAITS,
 } from './world';
 import {
   actor, ageOf, alive, byId, clampHealth, factor, genName, hasFlag, head, home, kidsOf, landMult, makeMember, minors, moneyText, placeOf, randomSurname, spouseOf, spouseSurname, startOf, talentsFrom, wealth,
@@ -708,13 +708,20 @@ export function splitKin(s: GameState, id: string): string {
   return spendMonth(s, 'split', text);
 }
 export const HOME_CAP = 14;
+/** 宅院越大，住得下的人越多 */
+export const homeRoom = (s: GameState): number => (SCHOLAR_HOUSES[s.assets.house] ?? 0) * 4;
+/** 当家人眼下配得上的士人宅院：做了两年以上才置办得起来 */
+export function scholarHouse(s: GameState): string | null {
+  if (classOfHead(s) !== '士' || (actor(s).jobYears ?? 0) < 2) return null;
+  return actor(s).job === 'guan' ? '三进官宅' : '书香宅院';
+}
 export function recallWhy(s: GameState, m: Member | undefined): string | null {
   const h = head(s);
   if (!m?.alive || !m.away || m.inLaw) return '不能接回来';
   if (m.out) return '已经是别家的人了，逢年过节多走动';
   const line = m.parents.includes(h.id) || m.parents.some((p) => h.parents.includes(p) || !!byId(s, p)?.parents.includes(h.id));
   if (!line) return '隔得远了，只能走动';
-  if (home(s).length + houseOf(s, m).length > HOME_CAP) return '家里住不下了';
+  if (home(s).length + houseOf(s, m).length > HOME_CAP + homeRoom(s)) return '家里住不下了';
   return null;
 }
 /** 劝在外的儿孙、兄弟姐妹搬回来住；名声好、家里没债更容易劝动 */
@@ -1359,6 +1366,8 @@ export function houseCatalog(s: GameState): { name: string; price: number; desc:
       { name: '带天井的老屋', priceBase: 14, desc: '青砖小院，采光通透，住着舒心。' },
       { name: '临街铺面楼', priceBase: 22, desc: '前店后宅，体面气派，街坊高看一眼。' },
       { name: '二进院落', priceBase: 32, desc: '两进大院，宽敞体面，可容四世同堂。' },
+      ...(classOfHead(s) === '士' ? [{ name: '书香宅院', priceBase: 44, desc: '前后两院，另起一座藏书楼。士人家才许这样盖；买下就是自家的，子孙改了行也住得。' }] : []),
+      ...(actor(s).job === 'guan' ? [{ name: '三进官宅', priceBase: 60, desc: '三座楼、两重院，门前立着石狮。做官的人家才许这样盖；买下就传给子孙。' }] : []),
     ]
     : s.year < 1950
       ? [
@@ -1377,6 +1386,28 @@ export function houseCatalog(s: GameState): { name: string; price: number; desc:
           { name: '新城公寓', priceBase: 40, desc: '小区绿化佳，学区与商超近便。' },
         ];
   return opts.map((o) => ({ name: o.name, price: Math.round(o.priceBase * f), desc: o.desc }));
+}
+
+/** 士人家住更大的宅院：做上士就换，做了官再扩；后人改了行，不是自家买下的慢慢就守不住 */
+function settleScholarHouse(s: GameState, lines: string[]): void {
+  const now = SCHOLAR_HOUSES[s.assets.house] ?? 0;
+  const due = scholarHouse(s);
+  const broke = !!s.debtCrisis && s.crisisYear === s.year;
+  if (due && SCHOLAR_HOUSES[due] > now && !broke && s.assets.house !== '异乡租屋') {
+    s.assets.house = due;
+    const text = due === '三进官宅' ? `${actor(s).name}做了官，家里扩成了三进官宅，门前立起一对石狮。` : `${actor(s).name}成了读书人里的体面人，家里扩成了书香宅院，起了一座藏书楼。`;
+    log(s, text, true);
+    lines.push(text);
+    return;
+  }
+  if (!now || s.assets.houseOwned) return;
+  if (broke || s.year >= 1950 || (classOfHead(s) !== '士' && chance(s, 0.04))) {
+    const old = s.assets.house;
+    s.assets.house = houseFor(s.year, wealth(s) > 300 ? 1 : 0);
+    const text = broke ? `债压得太重，${old}守不住了，一家人搬进了${s.assets.house}。` : s.year >= 1950 ? `${old}分给了好几户人家，自家搬进了${s.assets.house}。` : `家里早已没有人做士，${old}一间间典了出去，搬回了${s.assets.house}。`;
+    log(s, text, true);
+    lines.push(text);
+  }
 }
 
 export function buyHouse(s: GameState, name: string): string {
@@ -1847,7 +1878,7 @@ export function settleYear(s: GameState): void {
     const sp = spouseOf(s, m);
     if (m.inLaw || !sp || !m.wed || m.id === s.headId || m.id === s.regentId || sp.id === s.headId || sp.id === s.regentId) continue;
     if (s.year - m.wed < 2 + (Number(m.id.slice(1)) % 2)) continue;
-    if (home(s).length <= 12 && line(m) && (!couples.length || m.id === couples[0].id || m.parents.includes(couples[0].id))) continue;
+    if (home(s).length <= 12 + homeRoom(s) && line(m) && (!couples.length || m.id === couples[0].id || m.parents.includes(couples[0].id))) continue;
     const kids = s.members.filter((k) => k.alive && !k.away && k.parents.includes(m.id) && k.id !== s.headId && !(k.spouseId && !k.inLaw));
     for (const x of [m, sp, ...kids]) x.away = true;
     log(s, `${m.name}与${sp.name}成家有两三年了，带着${kids.length ? '孩子' : '行李'}搬出去另过。`);
@@ -1883,8 +1914,9 @@ export function settleYear(s: GameState): void {
     // 逃难来的先租房住；攒下点底子，就在新地方置办老屋
     const settle = s.assets.house === '异乡租屋' && s.year < MODERN_YEAR && s.assets.cash > 12 * f && chance(s, 0.15);
     if (settle) lines.push(`在${placeOf(s)}盖起了自家的屋子。`);
-    s.assets.house = s.assets.house === '异乡租屋' && s.year < 1960 && !settle ? s.assets.house : houseFor(s.year, wealth(s) > 300 ? 1 : 0);
+    s.assets.house = s.assets.house === '异乡租屋' && s.year < 1960 && !settle ? s.assets.house : SCHOLAR_HOUSES[s.assets.house] ? s.assets.house : houseFor(s.year, wealth(s) > 300 ? 1 : 0);
   }
+  settleScholarHouse(s, lines);
   if (s.goal && !s.goal.done && goalMet(s, s.goal)) {
     s.goal.done = true;
     s.goalsDone = (s.goalsDone ?? 0) + 1;

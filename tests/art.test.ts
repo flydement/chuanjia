@@ -44,8 +44,8 @@ describe('像素美术', () => {
     }
   });
 
-  it('14 套居所 + 异乡租屋 + 未知名字都能画', () => {
-    expect(HOUSE_NAMES).toHaveLength(14);
+  it('16 套居所 + 异乡租屋 + 未知名字都能画', () => {
+    expect(HOUSE_NAMES).toHaveLength(16);
     const people = Array.from({ length: 9 }, (_, i) => ({ sex: (i % 2 ? 'f' : 'm') as 'm' | 'f', age: [2, 9, 20, 40, 70][i % 5], seed: i * 7 }));
     for (const name of [...HOUSE_NAMES, '异乡租屋', '不存在的房子']) {
       for (const year of YEARS) {

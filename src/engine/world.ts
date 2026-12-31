@@ -199,7 +199,9 @@ export const STYLES: StyleDef[] = [
 ];
 export const styleDef = (name: string): StyleDef | undefined => STYLES.find((s) => s.name === name);
 
-export const HOUSES = ['祖宅三间', '临街铺面楼', '带天井的老屋', '二进院落', '砖瓦平房', '洋式小楼', '石库门里弄', '单位宿舍', '筒子楼两间', '自建二层楼', '单元楼房', '电梯房', '新城公寓', '旧改回迁房'];
+export const HOUSES = ['祖宅三间', '临街铺面楼', '带天井的老屋', '二进院落', '砖瓦平房', '洋式小楼', '石库门里弄', '单位宿舍', '筒子楼两间', '自建二层楼', '单元楼房', '电梯房', '新城公寓', '旧改回迁房', '书香宅院', '三进官宅'];
+/** 民国以前士人家的宅院，比寻常人家大；数字是第几等 */
+export const SCHOLAR_HOUSES: Record<string, number> = { 书香宅院: 1, 三进官宅: 2 };
 export function houseFor(year: number, rich: number): string {
   const band = year < 1870 ? 0 : year < 1900 ? 1 : year < 1930 ? 2 : year < 1950 ? 3 : year < 1980 ? 4 : year < 2000 ? 5 : 6;
   const table: [string, string][] = [

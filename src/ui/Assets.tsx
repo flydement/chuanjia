@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { GameState } from '../engine/types';
-import { LAND_CAP, SHOP_CAP, addWish, buyLand, buyShop, callAllFavors, callFavor, heirloomValue, landPrice, rentIncome, repayAllFavors, repayDebt, repayFavor, sellHeirloom, sellLand, shopPrice } from '../engine/game';
+import { LAND_CAP, SHOP_CAP, addWish, buyLand, buyShop, callAllFavors, callFavor, heirloomValue, homeRoom, landPrice, rentIncome, repayAllFavors, repayDebt, repayFavor, sellHeirloom, sellLand, shopPrice } from '../engine/game';
 import { byId, fixedAssetsValue } from '../engine/state';
 import { STYLES, yearName } from '../engine/world';
 import { money, num } from './format';
@@ -32,6 +32,7 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
       <h3 className="p-h3">固定资产（住宅 · 农田 · 门面）</h3>
       <div className="p-stats">
         <div><small>当前住宅{s.assets.houseOwned ? '（自购）' : ''}</small><b>{s.assets.house}</b></div>
+        <div><small>住得下</small><b>约 {12 + homeRoom(s)} 口人</b></div>
         <div><small>农田</small><b>{num(s.assets.land)} 亩</b></div>
         <div><small>商铺门面</small><b>{num(s.assets.shops ?? 0)} 间</b></div>
         <div><small>固定资产估值</small><b>{money(fixedVal, s.year)}</b></div>

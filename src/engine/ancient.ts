@@ -84,7 +84,7 @@ export const jobClass = (id: string): JobClass => CLASS_OF.get(id) ?? '杂';
 export const CLASS_LIST: JobClass[] = ['士', '农', '工', '商', '兵', '杂'];
 /** 民国以前，当家人做哪一行，家里就沾哪一行的光 */
 export const CLASS_NOTE: Record<JobClass, string> = {
-  士: '受人敬重，名声涨得快，孩子耳濡目染也爱读书；要先识字',
+  士: '受人敬重，名声涨得快，孩子耳濡目染也爱读书，还能住上更大的宅院；要先识字',
   农: '自家的田种得细，每亩收成多三成；挣钱慢，但稳当',
   工: '手艺在身，孩子从小跟着学，手艺更好',
   商: '进项多一成半；可商人地位低，名声容易往下掉',

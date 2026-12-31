@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { applyFx, choose, classOfHead, curCard, deathChance, careerOptions, doCareer, newGame, resolveCard } from '../src/engine/game';
+import { applyFx, choose, classOfHead, curCard, deathChance, careerOptions, doCareer, homeRoom, houseCatalog, newGame, resolveCard, settleYear } from '../src/engine/game';
 import { STRATEGIES, playYear } from '../src/engine/bot';
 import { ALL_ERAS, END_YEAR, HEIRLOOMS, JOBS, costFactor, eraOf, jobsFor, paletteOf, yearName } from '../src/engine/world';
 import { CLASS_LIST, jobClass } from '../src/engine/ancient';
 import { CARDS } from '../src/engine/events';
-import { actor, ageOf, alive, byId, head, home, makeMember, moneyUnit, placeOf, startOf, totalGen } from '../src/engine/state';
+import { actor, ageOf, alive, byId, factor, head, home, makeMember, moneyUnit, placeOf, startOf, totalGen } from '../src/engine/state';
 import { migrateSave } from '../src/engine/save';
 import { fastForwardBig } from '../src/engine/flow';
 import { JOB_CARDS } from '../src/engine/cards_job';
@@ -349,5 +349,57 @@ describe('各行有各行的事', () => {
       }
     }
     expect(told).toBeGreaterThan(5);
+  });
+});
+
+describe('士人家的宅院', () => {
+  const live = (job: string, years = 5): GameState => {
+    const s = newGame(5, 'm', '周');
+    for (const m of s.members) m.birth += 1000 - s.year;
+    s.year = 1000;
+    Object.assign(actor(s), { birth: 970, job, jobYears: years, health: 100 });
+    actor(s).talents.body = 10;
+    s.assets.cash = 500 * factor(s);
+    return s;
+  };
+  it('做士两年以上住书香宅院，做官住三进官宅，别的行当没有；住得下的人也更多', () => {
+    for (const [job, house, room] of [['sishu', '书香宅院', 4], ['guan', '三进官宅', 8]] as const) {
+      const s = live(job);
+      expect(homeRoom(s)).toBe(0);
+      settleYear(s);
+      expect(s.assets.house).toBe(house);
+      expect(homeRoom(s)).toBe(room);
+      expect(s.ledger.some((l) => l.text.includes(house))).toBe(true);
+    }
+    for (const job of ['nongfu', 'tiejiang', 'liangshang', 'shuzu', 'duangong']) { const s = live(job); settleYear(s); expect(homeRoom(s), job).toBe(0); }
+    const fresh = live('sishu', 0); settleYear(fresh);
+    expect(homeRoom(fresh)).toBe(0);
+    const away = live('guan'); away.assets.house = '异乡租屋'; away.assets.cash = 0; settleYear(away);
+    expect(away.assets.house).toBe('异乡租屋');
+  });
+  it('后人改了行，没买下的宅院早晚守不住，买下的一直是自家的', () => {
+    let kept = 0;
+    for (let i = 0; i < 40; i++) {
+      const s = live('nongfu'); s.rng = i * 7919 + 1; s.assets.house = '书香宅院';
+      settleYear(s);
+      if (s.assets.house === '书香宅院') kept++;
+    }
+    expect(kept).toBeGreaterThan(25); // 不会一改行就没了
+    let lost = 0;
+    for (let i = 0; i < 6; i++) {
+      const s = live('nongfu'); s.rng = i * 104729 + 3; s.assets.house = '书香宅院';
+      const own = live('nongfu'); own.rng = s.rng; own.assets.house = '书香宅院'; own.assets.houseOwned = true;
+      for (let y = 0; y < 150 && s.assets.house === '书香宅院'; y++) { for (const g of [s, own]) { for (const m of g.members) m.birth += 1000 - g.year; g.year = 1000; g.phase = 'plan'; actor(g).job = 'nongfu'; actor(g).health = 100; actor(g).birth = 970; g.assets.debt = 0; settleYear(g); } }
+      if (s.assets.house !== '书香宅院') lost++;
+      expect(own.assets.house).toBe('书香宅院');
+    }
+    expect(lost).toBeGreaterThanOrEqual(5);
+  });
+  it('只有士人家买得到，做官的才买得到三进官宅', () => {
+    const names = (job: string): string[] => houseCatalog(live(job)).map((h) => h.name);
+    expect(names('nongfu')).not.toContain('书香宅院');
+    expect(names('sishu')).toContain('书香宅院');
+    expect(names('sishu')).not.toContain('三进官宅');
+    expect(names('guan')).toContain('三进官宅');
   });
 });
