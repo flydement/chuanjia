@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type JSX } from 'react';
 import type { Card, Fx, GameState, Member, Opt } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import {
-  SHARES, canAct, careerOptions, candidates, choose, curCard, doCareer, marry, succeed, takeOrphan, depthOf, marriageStyle } from '../engine/game';
-import { actor, ageOf, alive, factor, head, home, spouseOf } from '../engine/state';
+  SHARES, luckChance, canAct, careerOptions, candidates, choose, curCard, doCareer, marry, succeed, takeOrphan, depthOf, marriageStyle } from '../engine/game';
+import { actor, ageOf, alive, byId, factor, head, home, spouseOf } from '../engine/state';
 import { relationLabel } from '../engine/relations';
 import { ENDING_DEFS, END_YEAR, START_YEAR, jobById, paletteOf } from '../engine/world';
 import Illustration from './Illustration';
@@ -13,7 +13,7 @@ import { ground, hills, rect, type Pal } from './art/pixel';
 import { eduName, money, originBadge } from './format';
 import { askSuitor } from '../engine/flow';
 import { sfx } from './sound';
-import { Dialog, Meter, type Stamp } from './modalkit';
+import { Dialog, Meter, oddsWord, type Stamp } from './modalkit';
 import { PortraitFrame } from './PortraitFrame';
 import { readEndings } from './settings';
 import type { Run } from './types';
@@ -33,6 +33,13 @@ export function hintsOf(fx: Fx): { t: string; up?: boolean }[] {
   if (fx.health) out.push({ t: `健康 ${mag(fx.health, 3, 8)}`, up: fx.health > 0 });
   if (fx.fam) out.push({ t: `全家健康 ${mag(fx.fam, 3, 8)}`, up: fx.fam > 0 });
   if (fx.land) out.push({ t: fx.land > 0 ? '田产 ▲' : '田产 ▼', up: fx.land > 0 });
+  const w = fx.who;
+  if (w?.health) out.push({ t: `TA健康 ${mag(w.health, 3, 8)}`, up: w.health > 0 });
+  if (w?.talent) out.push({ t: `TA${TALENT_NAME[w.talent]}长进 ▲`, up: true });
+  if (w?.edu) out.push({ t: 'TA学问 ▲', up: true });
+  if (w?.away) out.push({ t: 'TA会搬出去' });
+  if (w?.back) out.push({ t: 'TA会搬回来' });
+  if (w?.cure) out.push({ t: 'TA病愈', up: true });
   if (fx.kid) out.push({ t: fx.kid > 0 ? '孩子长进 ▲' : '孩子耽误 ▼', up: fx.kid > 0 });
   if (fx.talent) out.push({ t: `${TALENT_NAME[fx.talent]}长进 ▲`, up: true });
   if (fx.favor) out.push({ t: fx.favor.kind === '人欠我们' ? '别人欠你人情' : '你欠人情', up: fx.favor.kind === '人欠我们' });
@@ -48,11 +55,13 @@ export function hintsOf(fx: Fx): { t: string; up?: boolean }[] {
 }
 
 const STAMP_OF = (c: Card): Stamp =>
-  c.big || c.kind === 'epoch' ? '时代大事' : c.kind === 'echo' ? '回响' : c.kind === 'female' ? '女性' : c.kind === 'male' ? '男性' : c.kind === 'adopt' ? '领养' : '年代';
+  c.big || c.kind === 'epoch' ? '时代大事' : c.kind === 'echo' ? '回响' : c.kind === 'female' ? '女性' : c.kind === 'male' ? '男性' : c.kind === 'adopt' ? '领养' : c.whoId ? '家事' : c.kind === 'gen' ? '日常' : '年代';
 
 const ECHO_WHAT: [string, string][] = [
   ['lent_', '借出过一笔钱'], ['hoard_', '囤过一批粮'], ['helped_refugee', '收留过逃难的外乡人'], ['yanghuo', '赊过洋货铺的货'],
   ['migrated', '举家迁了出去'], ['house_kept', '没卖祖宅'], ['photo_family', '拍过一张全家福'], ['school_donate', '捐过学堂'],
+  ['le_purse', '在街心等过失主'], ['le_bridge', '捐钱修过桥'], ['le_plague', '在时疫里施过药'], ['le_wall', '帮人砌过墙'], ['le_well', '打过一口井'],
+  ['le_inlaw', '接济过亲家'], ['le_story', '给小辈讲过祖上的事'], ['le_medal', '救人得过一块匾'], ['le_tenant', '宽限过租客'], ['le_broker', '给人做过中人'], ['jar_kept', '把一罐钱藏回了墙里'],
   ['bought_rail', '买下一块地'], ['promise_', '许下一门亲事'], ['xiahai', '下海闯过一回'], ['gaokao', '把孩子送进了考场'],
 ];
 
@@ -105,16 +114,21 @@ function CardScene({ s, card }: { s: GameState; card: Card }): JSX.Element {
   return <div className="m-scene"><canvas ref={ref} width={480} height={270} role="img" aria-label={`${s.year}年场景`} /></div>;
 }
 
-function OptionButton({ s, o, n, picked, locked, onPick }: { s: GameState; o: Opt; n: number; picked: boolean; locked: boolean; onPick: () => void }): JSX.Element {
+function OptionButton({ s, card, o, n, picked, locked, onPick }: { s: GameState; card: Card; o: Opt; n: number; picked: boolean; locked: boolean; onPick: () => void }): JSX.Element {
   const need = o.need ? o.need * factor(s) : 0;
   const lack = need > 0 && need > s.assets.cash;
   const hints = hintsOf(o.fx);
+  const l = o.luck;
+  const side = (word: string, fx: Fx): JSX.Element => <span>{word}：{hintsOf(fx).map((h) => <b key={h.t}>{h.t} </b>)}</span>;
   return (
     <button type="button" className={`m-opt ${picked ? 'pending' : ''}`} disabled={lack} aria-disabled={lack || locked} onClick={onPick}>
       <span className="m-opt-l"><kbd className="m-key" aria-hidden="true">{n}</kbd>{o.label}</span>
-      {(hints.length > 0 || need > 0) && (
+      {(hints.length > 0 || need > 0 || l) && (
         <span className="m-opt-h">
           {hints.map((h) => <span key={h.t}><b>{h.t}</b></span>)}
+          {l && <span className="m-odds">{oddsWord(luckChance(s, card, l))}{l.key ? ` · 看${l.by === 'who' ? 'TA的' : '你的'}${TALENT_NAME[l.key]}` : ' · 看运气'}</span>}
+          {l && side('成', l.good.fx)}
+          {l && side('不成', l.bad.fx)}
           {need > 0 && !lack && <span>要备 {money0(need, s.year)}</span>}
           {lack && <span className="m-why">钱不够：要备 {money0(need, s.year)}，还差 {money0(need - s.assets.cash, s.year)}</span>}
         </span>
@@ -149,6 +163,8 @@ export function CardModal({ s, run }: { s: GameState; run: Run }): JSX.Element |
   }, []);
   if (!card) return null;
   const echo = echoLine(s, card);
+  const last = s.picks?.at(-1);
+  const who = byId(s, card.whoId ?? null);
   const pick = (i: number): void => {
     const now = Date.now();
     if (now < lockUntil.current) return;
@@ -163,11 +179,15 @@ export function CardModal({ s, run }: { s: GameState; run: Run }): JSX.Element |
   };
   return (
     <Dialog key={key} label={card.title} title={card.title} year={s.year} stamp={STAMP_OF(card)} size="md" className={card.big ? 'm-big' : ''}
-      footer={<div className="m-opts" role="group" aria-label="选项">{card.options.map((o, i) => <OptionButton key={i} n={i + 1} s={s} o={o} picked={picked === i} locked={picked >= 0} onPick={() => pick(i)} />)}</div>}>
+      footer={<div className="m-opts" role="group" aria-label="选项">{card.options.map((o, i) => <OptionButton key={i} n={i + 1} s={s} card={card} o={o} picked={picked === i} locked={picked >= 0} onPick={() => pick(i)} />)}</div>}>
+      {last && <p className={`m-last ${last.ok === undefined ? '' : last.ok ? 'ok' : 'no'}`} role="status"><b>刚才{last.ok === undefined ? '' : last.ok ? ' · 成了' : ' · 没成'}</b>{last.text}</p>}
       {echo && <p className="m-echo">{echo}</p>}
       <div className="m-event">
         <CardScene s={s} card={card} />
-        <p className="m-text">{card.text}</p>
+        <div>
+          <p className="m-text">{card.text}</p>
+          {who && <p className="m-muted m-cast">{who.name}：{relationLabel(s, who)}，{ageOf(s, who)} 岁{who.job ? `，${jobById(who.job)?.name}` : ''}{who.ill ? `，正病着（${who.ill.name}）` : ''}</p>}
+        </div>
       </div>
     </Dialog>
   );

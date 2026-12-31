@@ -1,4 +1,4 @@
-import type { GameState, Member, Opt } from './types';
+import type { Fx, GameState, Member, Opt } from './types';
 import { actor, ageOf, byId, home, minors, spouseOf, alive } from './state';
 import { ACTIONS, depthOf, act, adoptKindFor, canAct, candidates, choose, curCard, endPlan, marry, retire, succeed, takeOrphan, genOrphan, careerOptions, doCareer } from './game';
 import { factor } from './state';
@@ -30,8 +30,11 @@ export const STRATEGIES: Strategy[] = [
 ];
 
 function optScore(o: Opt): number {
-  const f = o.fx;
-  return (f.cash ?? 0) * 0.35 + (f.health ?? 0) * 0.5 + (f.rep ?? 0) * 0.7 + (f.fam ?? 0) * 1.0 + (f.kid ?? 0) * 0.8 + (f.land ?? 0) * 2 + (f.adopt ? 2 : 0) + (f.talent ? 1 : 0) + (f.job ? 0.5 : 0) + (f.favor ? 1 : 0) - (f.danger ?? 0) * 40;
+  if (o.luck) return o.luck.p * fxScore(o.luck.good.fx) + (1 - o.luck.p) * fxScore(o.luck.bad.fx);
+  return fxScore(o.fx);
+}
+function fxScore(f: Fx): number {
+  return (f.who?.health ?? 0) * 0.3 + (f.who?.edu ?? 0) * 0.5 + (f.who?.talent ? 0.8 : 0) - (f.who?.away ? 1 : 0) + (f.who?.back ? 1 : 0) + (f.cash ?? 0) * 0.35 + (f.health ?? 0) * 0.5 + (f.rep ?? 0) * 0.7 + (f.fam ?? 0) * 1.0 + (f.kid ?? 0) * 0.8 + (f.land ?? 0) * 2 + (f.adopt ? 2 : 0) + (f.talent ? 1 : 0) + (f.job ? 0.5 : 0) + (f.favor ? 1 : 0) - (f.danger ?? 0) * 40;
 }
 /** 默认不替人选领养选项（noAdopt=true）；只有策略明确允许时才传 false */
 export function pickOption(s: GameState, opts: Opt[], noAdopt = true): number {

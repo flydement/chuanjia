@@ -1,5 +1,6 @@
 import type { Card, Fx, GameState, Opt } from './types';
 import { ERA_CARDS, canTakeIn, kidAt, siblingAt, spouseNow, widowed } from './cards_era';
+import { GEN_ALTS, LIFE_CARDS, LIFE_ECHOES } from './cards_life';
 import { ERAS, decadeOf, eraOf } from './world';
 import { actor, ageOf, hasAdoptedChild, hasFlag, hasKidAt, home, since, wealth } from './state';
 
@@ -243,7 +244,7 @@ hc('a_gossip', 'adopt', [1840, 1980], 9, '“外姓人”', '族里有人当面�
   O('请族长作证：他就是自家人', { cash: -4, rep: 2, flag: 'adoptee_accepted' }, '族长当众认了这个孩子。'),
   O('送一份厚礼，堵住嘴', { cash: -6, rep: 0 }, '嘴是堵上了，话还在。'),
   O('带孩子回乡下避避风头', { rep: -1, health: -1 }, '你们躲了半年。'),
-], { when: hasAdoptedChild });
+], { when: (s) => hasAdoptedChild(s) && !(hasFlag(s, 'adoptee_accepted') && since(s, 'adoptee_accepted') < 40) });
 hc('a_reunion', 'adopt', [1900, 2026], 8, '生母找上门', '一个陌生的妇人在街角站了很久，说想看看孩子。', [
   O('让她见一面', { rep: 2, kid: 0, flag: 'reunion_done' }, '孩子叫了她一声“阿姨”，她哭了。'),
   O('拒绝，怕孩子难受', { rep: -1 }, '你关上了门。'),
@@ -297,8 +298,8 @@ echo('e_deed', 'bought_rail', 20, 90, '那块地', '当年买下的地，现在�
   O('合作开发', { cash: 30, land: -1, unflag: 'bought_rail' }, '你分到了一笔钱。'),
   O('留着不动', { rep: 1, unflag: 'bought_rail' }, '你把地留给了下一代。'),
 ]);
-echo('e_promise', 'promise_', 10, 60, '许下的婚约', '有人拿着一纸旧约上门，说两家的孩子当年定过亲。', [
-  O('认下这门亲', { cash: -4, rep: 3, flag: 'promise_kept', unflag: 'promise_' }, '两家重新走动起来。'),
+echo('e_promise', 'promise_kid', 10, 60, '许下的婚约', '有人拿着一纸旧约上门，说两家的孩子当年定过亲。', [
+  O('认下这门亲', { cash: -4, rep: 3, unflag: 'promise_' }, '两家重新走动起来。'),
   O('赔礼，解除婚约', { cash: -6, rep: -1, unflag: 'promise_' }, '你赔了礼。'),
 ]);
 echo('e_xiahai', 'xiahai', 10, 30, '当年下海的同伴', '当年一起下海的同伴上门，他说他做成了，想拉你家一把。', [
@@ -332,7 +333,7 @@ hc('g_funeral', 'gen', [1840, 2026], 8, '街坊办丧事', '街坊去世了，�
 hc('g_cheat', 'gen', [1840, 2026], 9, '被骗了', '一个自称“有门路”的人，说能让你的钱翻番。', [
   O('相信他', { cash: -8, rep: -1, style: 'risk' }, '你的钱打了水漂。'),
   O('将信将疑，只给一点', { cash: -2 }, '你吃了个小亏。'),
-  O('拆穿他', { rep: 3, style: 'honest' }, '你当众拆穿了他，街坊都夸你机灵。'),
+  O('拆穿他', {}, '', { luck: { p: 0.6, key: 'calc', good: { fx: { rep: 3, style: 'honest' }, r: '你当众拆穿了他，街坊都夸你机灵。' }, bad: { fx: { rep: -2 }, r: '你没说到点子上，反被他倒打一耙。' } } }),
 ]);
 hc('g_roof', 'gen', [1840, 2026], 9, '房子漏雨', '大雨之后，屋顶漏了。', [
   O('请人整修', { cash: -5, fam: 1 }, '屋顶修好了。'),
@@ -360,9 +361,10 @@ hc('g_job_lost', 'gen', [1840, 2026], 9, '行当没落', '你的行当越来越�
   O('改做小生意', { cash: 1, talent: 'social' }, '你支起小摊。'),
 ], { when: (s) => { const j = actor(s).job; return !!j && s.year >= 1850; } });
 hc('g_help', 'gen', [1840, 2026], 8, '亲戚来投靠', '远房亲戚带着孩子来投靠，说要在你家住一阵。', [
-  O('留下他们', { cash: -4, rep: 3, favor: { who: '远房亲戚', kind: '人欠我们', value: 1 }, style: 'family' }, '他们在后屋住了下来。'),
+  O('收下孩子，当自家的养', { cash: -4, adopt: 'kin', rep: 3, favor: { who: '远房亲戚', kind: '人欠我们', value: 1 }, style: 'family' }, '大人出远门找活，孩子从此留在你家。'),
+  O('只留他们住一阵', { cash: -3, rep: 1 }, '他们在后屋住了两个月，千恩万谢地走了。'),
   O('给点钱打发', { cash: -3, rep: -1 }, '你给了点路费。'),
-]);
+], { when: canTakeIn });
 hc('g_promise', 'gen', [1840, 1960], 6, '许下娃娃亲', '街坊和你喝酒，酒酣耳热，说两家的孩子可以定个娃娃亲。', [
   O('一口答应', { rep: 1, flag: 'promise_kid' }, '你们击了掌。'),
   O('婉拒', { rep: 0 }, '你说孩子大了自己拿主意。'),
@@ -379,7 +381,7 @@ hc('g_fire', 'gen', [1840, 1990], 7, '隔壁起火', '半夜隔壁起火，火�
   O('冲进去救人', { health: -6, rep: 5, style: 'charity' }, '你救出了两个孩子。'),
   O('先保住自家', { cash: -2, rep: -1 }, '你抢出了家里的细软。'),
 ], { when: () => true });
-hc('g_elder', 'gen', [1840, 2026], 8, '给老人看病的好日子', '难得一家都闲，老人讲起了你小时候的事。', [
+hc('g_elder', 'gen', [1840, 2026], 8, '老人讲古', '难得一家都闲，老人讲起了你小时候的事。', [
   O('把故事记进家谱', { rep: 2, style: 'family', wish: '把家里的故事写下来' }, '你拿出纸笔，一字一句记。'),
   O('只是听听', { fam: 1 }, '一家人听到了半夜。'),
 ], { when: (s) => home(s).some((m) => ageOf(s, m) >= 60) });
@@ -420,8 +422,10 @@ ERAS.forEach((e, i) => {
 });
 
 for (const c of GEN) c.weight = Math.max(3, Math.round(c.weight * 0.45));
-export const CARDS: Card[] = [...EPOCH, ...HAND, ...ERA_CARDS, ...GEN];
-export const cardById = (id: string): Card | undefined => CARDS.find((c) => c.id === id);
+for (const c of HAND) if (GEN_ALTS[c.id]) c.alts = GEN_ALTS[c.id];
+export const CARDS: Card[] = [...EPOCH, ...HAND, ...ERA_CARDS, ...GEN, ...LIFE_CARDS, ...LIFE_ECHOES];
+const BY_ID = new Map(CARDS.map((c) => [c.id, c]));
+export const cardById = (id: string): Card | undefined => BY_ID.get(id);
 
 export function cardStats(): { total: number; era: number; epoch: number; echo: number; female: number; male: number; adopt: number; gen: number } {
   const n = (k: Card['kind']): number => CARDS.filter((c) => c.kind === k).length;

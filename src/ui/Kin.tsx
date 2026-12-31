@@ -9,12 +9,11 @@ import { relationLabel } from '../engine/relations';
 import { jobById } from '../engine/world';
 import { PortraitFrame } from './PortraitFrame';
 import { eduName, money } from './format';
-import { Dialog, Meter } from './modalkit';
+import { Dialog, Meter, oddsWord } from './modalkit';
 import { sfx } from './sound';
 import type { Run } from './types';
 
 const TK = Object.keys(TALENT_NAME) as (keyof typeof TALENT_NAME)[];
-const oddsWord = (p: number): string => (p >= 0.8 ? '十拿九稳' : p >= 0.6 ? '多半能成' : p >= 0.45 ? '五五开' : '怕是难');
 /** 钱的进出，带方向 */
 const flow = (base: number, inWord: string, outWord: string, s: GameState): string => (base === 0 ? '两家都不要钱' : `${base > 0 ? inWord : outWord} ${money(Math.abs(base) * factor(s), s.year)}`);
 

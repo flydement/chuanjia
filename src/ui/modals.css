@@ -156,3 +156,10 @@ html.reduce .m-overlay,html.reduce .m-dialog,html.reduce .m-tour-box{animation:n
 .m-kin-ill{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 .m-kin-wed small{display:block;font-weight:400;font-size:12px}
 .m-kin-odds{margin-left:6px;font-size:11px;opacity:.75}
+
+/* ---- 刚才的结果 / 卡上的家人 / 把握 ---- */
+.m-last{margin:0 0 8px;padding:6px 10px;border-left:4px solid var(--m-ink);font-size:13px;line-height:1.6}
+.m-last b{margin-right:8px}
+.m-last.no{border-left-style:dashed}
+.m-cast{margin-top:6px}
+.m-odds{font-weight:700}

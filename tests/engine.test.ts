@@ -139,8 +139,9 @@ describe('自动模拟', () => {
 });
 
 describe('家庭与生育', () => {
-  it('未婚当家人不会有亲生孩子；每年检查家谱自洽（50 局）', () => {
-    for (let i = 0; i < 50; i++) {
+  // 共 50 局，分五组跑，免得机器忙时单条测试超时
+  it.each([0, 10, 20, 30, 40])('未婚当家人不会有亲生孩子；每年检查家谱自洽（50 局，第 %i 局起的 10 局）', (from) => {
+    for (let i = from; i < from + 10; i++) {
       const st = STRATEGIES[i % STRATEGIES.length];
       const s = newGame(7000 + i, i % 2 ? 'f' : 'm');
       let g = 0;

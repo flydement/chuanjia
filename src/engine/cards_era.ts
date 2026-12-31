@@ -8,7 +8,18 @@ const O = (label: string, fx: Fx, r: string): Opt => ({ label, fx, r });
 /** 当家人的配偶（在世） */
 export const spouseNow = (s: GameState): Member | undefined => spouseOf(s, actor(s));
 /** 当家人的子女、孙辈（含养子女、继子女，含已去世配偶留下的），在世且住在家里 */
-export function descendants(s: GameState): Member[] {
+let kinCache: { s: GameState; list: Member[] } | null = null;
+/** 一口气判断几百张卡时，儿孙名单只算一次。fn 里不能改动家里的人 */
+export function withKinCache<T>(s: GameState, fn: () => T): T {
+  kinCache = { s, list: findDescendants(s) };
+  try {
+    return fn();
+  } finally {
+    kinCache = null;
+  }
+}
+export const descendants = (s: GameState): Member[] => (kinCache?.s === s ? kinCache.list : findDescendants(s));
+function findDescendants(s: GameState): Member[] {
   const a = actor(s);
   const roots = new Set<string>([a.id]);
   const sp = byId(s, a.spouseId);
@@ -108,10 +119,10 @@ export const ERA_CARDS: Card[] = [
     O('托人情，拖着不交', { cash: 1, rep: -3, favor: { who: '保正', kind: '欠人情', value: 1 } }, '你托保正拖了一阵，欠了人情。'),
   ]),
   era('1850s', 'wetnurse', 8, '寄养', '亲戚家逃难，把还吃奶的孩子托给你家养几个月，说回来再谢。', [
-    O('收下，多一口饭', { cash: -3, rep: 2, fam: -1, favor: { who: '亲戚', kind: '人欠我们', value: 1 }, style: 'family' }, '你收下了那个吃奶的孩子。'),
-    O('收下，并让对方留些钱', { cash: 2, rep: -1 }, '你开口要了些钱，对方点了头。'),
+    O('收下，多一口饭', { adopt: 'kin', cash: -3, rep: 2, fam: -1, favor: { who: '亲戚', kind: '人欠我们', value: 1 }, style: 'family' }, '亲戚再没回来，孩子成了自家人。'),
+    O('收下，并让对方留些钱', { adopt: 'kin', cash: 2, rep: -1 }, '钱留下了，孩子也就此留在你家。'),
     O('推了，自家都紧', { rep: -2, style: 'thrift' }, '你说自家也紧，没敢看对方的脸。'),
-  ], (s) => ageOf(s, actor(s)) >= 25 || !!spouseNow(s)),
+  ], canTakeIn),
   era('1850s', 'sell_shop', 8, '铺面贱卖', '街上有铺面主人要远走，铺子和货一并贱卖。价钱便宜，但谁知道乱世里能不能开下去。', [
     O('接下铺面', { cash: -8, land: 1, danger: 0.01, style: 'risk' }, '你顶下了铺面，赌它撑得过去。'),
     O('只收下一些货', { cash: -3, rep: 1, style: 'craft' }, '你只收了些便宜货，慢慢卖。'),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CARDS } from '../src/engine/events';
 import { canTakeIn, descendants, siblings, spouseNow } from '../src/engine/cards_era';
-import { newGame } from '../src/engine/game';
+import { newGame, resolveCard } from '../src/engine/game';
 import { STRATEGIES, playYear } from '../src/engine/bot';
 import { actor, ageOf, minors } from '../src/engine/state';
 import type { Card, GameState } from '../src/engine/types';
@@ -19,7 +19,7 @@ const RULES: { name: string; re: RegExp; ok: (s: GameState) => boolean; skip?: (
 ];
 
 /** 别人家的孩子（街上的孩子们、邻居家孩子）不算家里人 */
-const textOf = (c: Card): string => [c.title, c.text, ...c.options.flatMap((o) => [o.label, o.r ?? ''])].join('｜').replace(/(街上|村里|邻居家?|街坊家?|别人家?|同乡)的?孩子/g, '');
+const textOf = (c: Card): string => [c.title, c.text, ...c.options.flatMap((o) => [o.label, o.r ?? '', o.luck?.good.r ?? '', o.luck?.bad.r ?? ''])].join('｜').replace(/(街上|村里|邻居家?|街坊家?|别人家?|同乡)的?孩子/g, '');
 
 function violations(s: GameState, pool: Card[]): string[] {
   const out: string[] = [];
@@ -40,9 +40,10 @@ describe('卡片的出场条件与文案一致', () => {
       const s = newGame(7000 + i, i % 2 ? 'f' : 'm');
       for (let g = 0; s.phase !== 'over' && g < 1000; g++) {
         if (s.phase === 'plan') {
-          const pool = CARDS.filter((c) => c.when(s));
+          const pool = CARDS.filter((c) => c.when(s)).map((c) => resolveCard(s, c));
           scanned += pool.length;
           for (const v of violations(s, pool)) bad.set(v.replace(/^\d+ /, '').replace(/ @.*/, ''), v);
+          for (const c of pool) if (/[{}]/.test(textOf(c))) bad.set(`${c.id} 没填上的名字`, `${s.year} ${c.id} 没填上的名字`);
           // 领养类卡出现的前提
           for (const c of pool) if (c.kind === 'adopt' && c.options.some((o) => o.fx.adopt)) expect(canTakeIn(s), `${s.year} ${c.id}`).toBe(true);
         }

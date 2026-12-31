@@ -28,6 +28,8 @@ export interface YearSummary {
   nextGoal: string | null;
   /** 这一年有没有该让玩家停下来看的事 */
   stops: StopKind[];
+  /** 这一年选过的事和结果 */
+  picks: { title: string; text: string; ok?: boolean }[];
 }
 export type StopKind = 'epoch' | 'echo' | 'adopt' | 'birth' | 'death' | 'marriage' | 'succession' | 'over';
 export interface DigestRow { year: number; text: string; stop: StopKind | null }
@@ -99,6 +101,7 @@ export function buildSummary(prev: GameState, next: GameState): YearSummary {
     goal: prev.goal ? { text: prev.goal.text, done: goalDone } : null,
     nextGoal: next.goal?.text ?? null,
     stops,
+    picks: next.picks ?? [],
   };
 }
 

@@ -1,6 +1,7 @@
-import type { Card, Flag, Fx, GameState, Heirloom, Member, Neighbor, Opt, Orphan, Origin, Sex, Suitor, TalentKey, Talents } from './types';
+import type { Card, Flag, Fx, GameState, Heirloom, Luck, Member, Neighbor, Opt, Orphan, Origin, Sex, Suitor, TalentKey, Talents } from './types';
 import { TALENT_NAME } from './types';
 import { chance, clamp, pick, ri, rnd, weighted } from './rng';
+import { withKinCache } from './cards_era';
 import { CARDS, cardById } from './events';
 import {
   ENDING_DEFS, END_YEAR, FALLBACK_JOB, HEIRLOOMS, JOBS, START_YEAR, STYLES, eraOf, houseFor, jobById, jobLevel, jobOpen, jobsFor, styleDef, TRAITS,
@@ -232,14 +233,28 @@ export function applyFx(s: GameState, fx: Fx, who?: Member): void {
   }
   if (fx.danger && chance(s, fx.danger)) killMember(s, a, '遭难');
 }
+/** 只落在点名那位家人身上的效果 */
+function applyWho(s: GameState, m: Member, w: NonNullable<Fx['who']>): void {
+  if (w.health) m.health = clampHealth(m.health + w.health);
+  if (w.talent) m.talents[w.talent] = clamp(m.talents[w.talent] + 1, 1, 10);
+  if (w.edu) m.edu += w.edu;
+  if (w.cure) m.ill = undefined;
+  if (w.away || w.back) {
+    const group = houseOf(s, m);
+    for (const x of group) x.away = !!w.away;
+    if (s.kinMatch && group.some((x) => x.id === s.kinMatch!.id)) s.kinMatch = null;
+    const sp = spouseOf(s, m);
+    if (w.back && sp) m.wed = sp.wed = s.year;
+  }
+}
 
 /** 事件卡领养的孩子年龄：卡面写婴儿的 0–1 岁，托孤的稍大 */
 const ADOPT_AGES: Record<string, [number, number]> = {
-  a_foundling: [0, 1], orphan_bowl: [0, 1], ec_foundling: [0, 1], a_orphan_kin: [3, 10], a_hungry: [2, 6], a_work_orphan: [8, 14], a_welfare: [2, 10], second_child: [0, 3],
+  a_foundling: [0, 1], wetnurse: [0, 1], g_help: [3, 10], orphan_bowl: [0, 1], ec_foundling: [0, 1], a_orphan_kin: [3, 10], a_hungry: [2, 6], a_work_orphan: [8, 14], a_welfare: [2, 10], second_child: [0, 3],
 };
 let adoptCard = '';
 function adoptDirect(s: GameState, kind: 'kin' | 'foster' | 'legal'): void {
-  const [lo, hi] = ADOPT_AGES[adoptCard] ?? (kind === 'kin' ? [3, 10] : [0, 6]);
+  const [lo, hi] = ADOPT_AGES[adoptCard] ?? ADOPT_AGES[adoptCard.replace(/^ec_\d{4}s_/, '')] ?? (kind === 'kin' ? [3, 10] : [0, 6]);
   takeOrphan(s, genOrphan(s, kind, lo, hi));
 }
 
@@ -1333,18 +1348,53 @@ export const heirloomValue = (s: GameState, h: Heirloom): number => {
 };
 
 // ——— 回合：抽卡 ———
+/** 每十年一套的模板卡（1850s_price、1860s_price…）说的是同一类事，算作一类 */
+const KEYS = new Map(CARDS.map((c) => [c.id, c.id.replace(/^\d{4}s_/, 't_')]));
+export const cardKey = (id: string): string => KEYS.get(id) ?? id;
+/** 同一类事至少隔这么多年再来 */
+export const CARD_GAP = 12;
+/** 越久没见、见得越少，越容易抽到；刚见过的不出。回响由旧事触发，不受限 */
+export function freshness(s: GameState, c: Card): number {
+  const log = s.cardLog?.[cardKey(c.id)];
+  if (!log || c.kind === 'echo') return 1;
+  const gap = s.year - log[0];
+  return gap < CARD_GAP ? 0 : Math.min(1, gap / 50) / (1 + log[1] * 0.5);
+}
+/** 把卡变成眼下的样子：换上年代说法，点到具体的家人。同一年里反复调用结果一样 */
+export function resolveCard(s: GameState, c: Card): Card {
+  const alt = c.alts?.filter((a) => s.year >= a.from).at(-1);
+  if (!alt && !c.cast) return c;
+  const pool = c.cast?.(s) ?? [];
+  let h = s.seed ^ s.year;
+  for (const ch of c.id) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0;
+  const who = pool.length ? pool[(h >>> 0) % pool.length] : undefined;
+  const fill = (t: string): string => (who ? t.replaceAll('{who}', who.name) : t);
+  const options = c.options.map((o, i): Opt => {
+    const [label, r] = alt?.opts?.[i] ?? [o.label, o.luck?.good.r ?? o.r ?? ''];
+    const luck = o.luck && { ...o.luck, good: { ...o.luck.good, r: fill(r || o.luck.good.r) }, bad: { ...o.luck.bad, r: fill(o.luck.bad.r) } };
+    return { ...o, label: fill(label), r: fill(r), luck };
+  });
+  return { ...c, title: fill(alt?.title ?? c.title), text: fill(alt?.text ?? c.text), options, whoId: who?.id };
+}
+/** 带运气的选项，眼下有几成把握 */
+export function luckChance(s: GameState, c: Card, l: Luck): number {
+  const m = l.by === 'who' ? byId(s, c.whoId ?? null) : actor(s);
+  return clamp(l.p + (l.key && m ? (m.talents[l.key] - 5) * 0.05 : 0), 0.1, 0.95);
+}
 export function availableCards(s: GameState): Card[] {
   const full = minors(s).length >= ADOPT_CAP;
-  return CARDS.filter((c) => c.kind !== 'epoch' && c.when(s) && !s.seen.slice(-14).includes(c.id) && !(hasAdoptOpt(c) && (full || hasFlag(s, `adoptcard_${c.id}`))) && c.options.some((o) => !o.need || s.assets.cash >= o.need * factor(s)));
+  return withKinCache(s, () => CARDS.filter((c) => c.kind !== 'epoch' && freshness(s, c) > 0 && c.when(s) && !(hasAdoptOpt(c) && (full || hasFlag(s, `adoptcard_${c.id}`))) && c.options.some((o) => !o.need || s.assets.cash >= o.need * factor(s))));
 }
 export function endPlan(s: GameState): void {
   if (s.phase !== 'plan') return;
   const epoch = CARDS.filter((c) => c.kind === 'epoch' && c.when(s) && !s.seen.includes(c.id)).map((c) => c.id);
-  const n = ageOf(s, actor(s)) >= 18 ? (rnd(s) < 0.45 ? 3 : 2) : 1;
-  const pool = availableCards(s);
+  const roll = rnd(s);
+  const n = ageOf(s, actor(s)) < 18 ? 1 : roll < 0.3 ? 3 : roll < 0.8 ? 2 : 1;
+  s.picks = [];
+  const pool = availableCards(s).map((c) => ({ id: c.id, w: c.weight * freshness(s, c) }));
   const picked: string[] = [];
   for (let i = 0; i < n; i++) {
-    const c = weighted(s, pool.filter((x) => !picked.includes(x.id)), (x) => x.weight);
+    const c = weighted(s, pool.filter((x) => !picked.includes(x.id)), (x) => x.w);
     if (c) picked.push(c.id);
   }
   s.queue = [...epoch, ...picked];
@@ -1352,7 +1402,9 @@ export function endPlan(s: GameState): void {
   nextCard(s);
 }
 function nextCard(s: GameState): void {
-  const id = s.queue.shift();
+  let id = s.queue.shift();
+  // 前一张卡可能让要点名的人离了家或过了世：这张就不出了
+  while (id && cardById(id)?.cast && !cardById(id)!.when(s)) id = s.queue.shift();
   if (id) {
     s.cur = id;
   } else {
@@ -1360,7 +1412,10 @@ function nextCard(s: GameState): void {
     settleYear(s);
   }
 }
-export const curCard = (s: GameState): Card | null => (s.cur ? cardById(s.cur) ?? null : null);
+export const curCard = (s: GameState): Card | null => {
+  const c = s.cur ? cardById(s.cur) : undefined;
+  return c ? resolveCard(s, c) : null;
+};
 export function choose(s: GameState, idx: number): string {
   const c = curCard(s);
   if (!c || s.phase !== 'cards') return '';
@@ -1369,13 +1424,24 @@ export function choose(s: GameState, idx: number): string {
   if (o.need && s.assets.cash < o.need * factor(s)) return '钱不够';
   if (hasAdoptOpt(c)) setFlag(s, `adoptcard_${c.id}`);
   adoptCard = c.id;
-  applyFx(s, o.fx);
+  const ok = o.luck ? chance(s, luckChance(s, c, o.luck)) : undefined;
+  const before = s.members.length;
+  const { fx, r: said } = o.luck ? (ok ? o.luck.good : o.luck.bad) : { fx: o.fx, r: o.r || o.label };
+  const who = byId(s, c.whoId ?? null);
+  applyFx(s, fx);
+  if (who && fx.who) applyWho(s, who, fx.who);
   adoptCard = '';
+  const kid = fx.adopt && s.members.length > before ? s.members.at(-1) : undefined;
+  const r = kid ? `${said}${kid.name}（${ageOf(s, kid)}岁）从此是家里的人。` : said;
   s.seen.push(c.id);
+  const key = cardKey(c.id);
+  const book = (s.cardLog ??= {});
+  book[key] = [s.year, (book[key]?.[1] ?? 0) + 1];
+  s.picks = [...(s.picks ?? []), { title: c.title, text: r, ok }];
   s.stats.cards += 1;
   if (c.kind === 'echo') s.stats.echoes += 1;
-  const text = `${c.title}：${o.r ?? o.label}`;
-  if (c.kind === 'epoch' && epochPic(s.year)) pic(s, epochPic(s.year)!, `${s.year}年 · ${c.title}。${o.r ?? ''}`);
+  const text = `${c.title}：${r}`;
+  if (c.kind === 'epoch' && epochPic(s.year)) pic(s, epochPic(s.year)!, `${s.year}年 · ${c.title}。${r}`);
   log(s, text, !!c.big);
   nextCard(s);
   return text;

@@ -6,7 +6,7 @@ import './modals.css';
 
 /** 弹窗工具：统一外壳（焦点、Esc、aria）、头像、条形图。类名前缀 m-。 */
 
-export type Stamp = '时代大事' | '回响' | '女性' | '男性' | '领养' | '年代' | '相亲' | '立业' | '交班' | '传家簿' | '设置' | '尾声' | '插画';
+export type Stamp = '时代大事' | '回响' | '女性' | '男性' | '领养' | '家事' | '日常' | '年代' | '相亲' | '立业' | '交班' | '传家簿' | '设置' | '尾声' | '插画';
 
 const stack: symbol[] = [];
 
@@ -147,3 +147,6 @@ export function Meter({ label, v, max = 10 }: { label: string; v: number; max?: 
     </div>
   );
 }
+
+/** 把握大小的说法 */
+export const oddsWord = (p: number): string => (p >= 0.8 ? '十拿九稳' : p >= 0.6 ? '多半能成' : p >= 0.45 ? '五五开' : '怕是难');

@@ -45,3 +45,8 @@ html.reduce .yf-card,html.reduce .yf-flip{animation:none!important}
 .yf-time-pill{display:inline-block;margin-right:8px;padding:1px 8px;border-radius:999px;background:var(--c3);color:var(--on3);font-family:var(--px);font-weight:400}
 .yf-card{border-radius:16px}
 .yf-card .yf-next{border-radius:10px}
+
+.yf-picks{list-style:none;margin:8px 0;padding:0;font-size:13px;line-height:1.7}
+.yf-picks b{margin-right:8px}
+.yf-picks .ok b::after{content:' ✔'}
+.yf-picks .no b::after{content:' ✘'}

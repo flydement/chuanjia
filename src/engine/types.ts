@@ -63,9 +63,15 @@ export interface Fx {
   unflag?: string; // 回响触发后消掉的 flag 前缀
   danger?: number; // 当家人去世的概率
   sell?: 'land' | 'heirloom';
+  /** 只作用在卡上点名的那位家人身上 */
+  who?: { health?: number; talent?: TalentKey; edu?: number; cure?: boolean; away?: boolean; back?: boolean };
 }
+/** 成不成要看运气和本事：p 是本事中等（5）时的把握，key 每高一点多 5% */
+export interface Luck { p: number; key?: TalentKey; by?: 'who'; good: { fx: Fx; r: string }; bad: { fx: Fx; r: string } }
+/** 从 from 年起换一种说法；opts 逐项对应 [选项, 结果]，效果不变 */
+export interface CardAlt { from: number; title?: string; text?: string; opts?: [string, string][] }
 
-export interface Opt { label: string; fx: Fx; r?: string; need?: number; when?: (s: GameState) => boolean }
+export interface Opt { label: string; fx: Fx; r?: string; need?: number; when?: (s: GameState) => boolean; luck?: Luck }
 export interface Card {
   id: string;
   decade: string;
@@ -77,6 +83,11 @@ export interface Card {
   options: Opt[];
   big?: boolean;
   callback?: string;
+  /** 能被这张卡点名的家人；文案里用 {who}、{rel} */
+  cast?: (s: GameState) => Member[];
+  alts?: CardAlt[];
+  /** 本次点到的人（resolveCard 填上） */
+  whoId?: string;
   kind: 'era' | 'epoch' | 'echo' | 'female' | 'male' | 'adopt' | 'gen';
 }
 
@@ -157,6 +168,10 @@ export interface GameState {
   /** 最近一次交班的传家簿页 */
   handover: { year: number; from: string; to: string; lines: string[] } | null;
   seen: string[];
+  /** 每类卡上次出现的年份和总次数，抽卡时避开刚见过的 */
+  cardLog?: Record<string, [number, number]>;
+  /** 今年选过的事和结果 */
+  picks?: { title: string; text: string; ok?: boolean }[];
   suitors: Suitor[];
   orphans: Orphan[];
   /** 正在给哪位家人说亲，以及媒人带来的对象 */

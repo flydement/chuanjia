@@ -67,6 +67,11 @@ function SummaryCard({ sm, now, onNext }: { sm: YearSummary; now: number; onNext
           {(sm.debt > 0 || sm.dDebt !== 0) && <div className={cls(-sm.dDebt)}><span>欠债</span><b>{sm.debt > 0 ? money(sm.debt, sm.year) : '还清了'}</b></div>}
         </div>
         {lines.length > 0 && <p className="yf-lines">{lines.join(" ")}</p>}
+        {sm.picks.length > 0 && (
+          <ul className="yf-picks" aria-label="今年拿的主意">
+            {sm.picks.map((p, i) => <li key={i} className={p.ok === undefined ? '' : p.ok ? 'ok' : 'no'}><b>{p.title}</b>{p.text}</li>)}
+          </ul>
+        )}
         {events.length > 0 && (
           <ul className="yf-events">
             {events.map((p) => <li key={p.id} className={`t-${p.tag}`}><i>{p.tag}</i>{p.name}{p.tag === '故去' ? `，享年${p.age}岁` : `，${p.age}岁`}</li>)}
