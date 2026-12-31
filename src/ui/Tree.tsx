@@ -152,7 +152,7 @@ export default function Tree({ s }: { s: GameState }) {
         <div className="p-pop" role="dialog" aria-label={`${pick.name}的人物卡`}>
           <button type="button" className="p-x" onClick={() => setPick(null)} aria-label="关闭">×</button>
           <div className="p-pop-h">
-            <PortraitFrame sex={pick.sex} age={ageOf(s, pick)} year={s.year} name={pick.name} size="md" dead={!pick.alive} showBadge />
+            <PortraitFrame sex={pick.sex} age={ageOf(s, pick)} year={s.year} name={pick.name} size="md" dead={!pick.alive} showBadge usePortrait={pick.id === s.headId} seed={pick.id} />
             <div>
               <h4 className="p-name">{pick.name}<small>{relationLabel(s, pick) || (pick.inLaw ? '配偶' : '')}{originBadge(pick) ? ` · ${originBadge(pick) === '嗣' ? '嗣子' : '养子女'}` : ''}</small></h4>
               <p className="p-sub">{pick.birth}年生{pick.death ? `，${pick.death}年故` : pick.away ? '，在外' : ''} · {pick.alive ? `${ageOf(s, pick)}岁` : `享年${ageOf(s, pick)}`}</p>

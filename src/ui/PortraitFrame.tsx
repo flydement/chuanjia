@@ -11,35 +11,68 @@ interface PortraitFrameProps {
   size?: 'sm' | 'md' | 'lg';
   dead?: boolean;
   showBadge?: boolean;
+  /** 仅主角（当家人）使用正式立绘；其余角色使用多样式 SVG 占位 */
+  usePortrait?: boolean;
+  /** 用于稳定生成不同配色/样式的种子 */
+  seed?: string | number;
+  /** 占位图显示的姓氏/字印（默认取 name 首字） */
+  monogram?: string;
 }
 
-const ERA_BOKEH: Record<string, { sky: string; wall: string; leaf: string; glow: string; attire: string; trim: string }> = {
-  qing: { sky: '#efe4cf', wall: '#d8c5a3', leaf: '#7d8d6c', glow: '#fff6de', attire: '#3e332c', trim: '#b79667' },
-  republic: { sky: '#f1e5d3', wall: '#cfb494', leaf: '#6d8267', glow: '#fff3d4', attire: '#34404a', trim: '#c7a477' },
-  midcentury: { sky: '#e6eadf', wall: '#c7c1b3', leaf: '#688062', glow: '#f8f3dc', attire: '#425d70', trim: '#d9d2c2' },
-  contemporary: { sky: '#edf0e9', wall: '#d7cfc1', leaf: '#6c8b63', glow: '#fffaf0', attire: '#2b2d30', trim: '#52575e' },
-};
+const CARD_PALETTES = [
+  { bg: '#e8dcc8', band: '#c9b08c', ink: '#4a3728', accent: '#9e5a3c', soft: '#f6efe2' }, // 暖赭
+  { bg: '#dbe3d6', band: '#a5b89e', ink: '#2d3f2e', accent: '#5a7d58', soft: '#eef4ea' }, // 竹青
+  { bg: '#d9dfe6', band: '#9eadbc', ink: '#2a3846', accent: '#4b6c88', soft: '#edf2f6' }, // 靛灰
+  { bg: '#ebe0cf', band: '#d2b483', ink: '#4d3a1f', accent: '#b37a32', soft: '#f8f2e7' }, // 秋杏
+  { bg: '#e3d9dd', band: '#b9a1aa', ink: '#422c35', accent: '#8c5368', soft: '#f4edf0' }, // 藕荷
+  { bg: '#d9e3e2', band: '#9cb7b4', ink: '#263d3b', accent: '#41736e', soft: '#ecf3f2' }, // 黛绿
+];
+
+function hashSeed(input: string | number): number {
+  const s = String(input);
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
 
 /**
  * 角色立绘框：
- * - 外框采用像素双线阶梯边（与游戏世界像素风统一）
- * - 内槽按 4:5 比例预留半写实清线插画立绘（匹配参考图 1000160234.webp）
- * - 未放置立绘文件前，自动渲染暖日庭院散景 + 清线人像轮廓占位，零 404 / 零破图
+ * - usePortrait=true（主角/当家人）：使用正式高清立绘
+ * - usePortrait=false（其余角色）：按种子渲染多种风格的清爽 SVG 占位（无违和五官简笔画）
  */
-export function PortraitFrame({ sex, age, year, name, size = 'md', dead = false, showBadge = false }: PortraitFrameProps) {
+export function PortraitFrame({
+  sex,
+  age,
+  year,
+  name,
+  size = 'md',
+  dead = false,
+  showBadge = false,
+  usePortrait = true,
+  seed,
+  monogram,
+}: PortraitFrameProps) {
   const slot = resolvePortraitSlot(sex, age, year);
-  const src = portraitUrlOf(slot);
+  const src = usePortrait ? portraitUrlOf(slot) : null;
   const [failed, setFailed] = useState(false);
   useEffect(() => { setFailed(false); }, [src]);
-  const theme = ERA_BOKEH[slot.era] ?? ERA_BOKEH.contemporary;
-  const hair = slot.stage === 'twilight' ? '#7a7772' : '#261e1a';
+
+  const h = hashSeed(seed ?? name ?? `${sex}-${age}-${year}`);
+  const pal = CARD_PALETTES[h % CARD_PALETTES.length];
+  const styleKind = h % 4; // 4 种不同构图的 SVG 占位样式
+  const ch = (monogram ?? name?.slice(0, 1) ?? (sex === 'm' ? '男' : '女')).slice(0, 1);
   const showImg = !!src && !failed;
+  const roleTag = age < 12 ? '幼' : age < 18 ? '少' : age >= 60 ? '长' : sex === 'f' ? '女' : '男';
 
   return (
     <figure
-      className={`pf-frame pf-${size} pf-stage-${slot.stage} ${dead ? 'pf-dead' : ''}`}
-      title={`${name ? `${name} · ` : ''}${slot.eraLabel} · ${slot.stageLabel}`}
+      className={`pf-frame pf-${size} ${showImg ? `pf-stage-${slot.stage}` : 'pf-placeholder'} ${dead ? 'pf-dead' : ''}`}
+      title={`${name ? `${name} · ` : ''}${slot.eraLabel} · ${slot.stageLabel}${usePortrait ? '' : '（成为当家后解锁立绘）'}`}
       data-portrait-slot={slot.id}
+      data-portrait-mode={showImg ? 'image' : `svg-${styleKind}`}
     >
       <div className="pf-inner">
         {showImg ? (
@@ -55,68 +88,68 @@ export function PortraitFrame({ sex, age, year, name, size = 'md', dead = false,
             className="pf-fallback"
             viewBox="0 0 120 150"
             role="img"
-            aria-label={name ? `${name}的立绘占位` : `${slot.eraLabel}${slot.stageLabel}立绘占位`}
+            aria-label={name ? `${name}的头像占位` : `${slot.eraLabel}${slot.stageLabel}头像占位`}
           >
-            {/* 暖日庭院/室内散景背景 */}
-            <rect width="120" height="150" fill={theme.sky} />
-            <rect x="0" y="22" width="120" height="128" fill={theme.wall} opacity="0.58" />
-            <rect x="10" y="18" width="44" height="68" fill={theme.glow} opacity="0.46" />
-            <rect x="68" y="12" width="40" height="84" fill={theme.wall} opacity="0.42" />
-            <circle cx="24" cy="36" r="16" fill={theme.glow} opacity="0.55" />
-            <circle cx="98" cy="28" r="20" fill={theme.leaf} opacity="0.28" />
-            <circle cx="14" cy="96" r="14" fill={theme.leaf} opacity="0.24" />
-            <circle cx="106" cy="84" r="18" fill={theme.glow} opacity="0.38" />
-            <rect x="0" y="114" width="120" height="36" fill={theme.wall} opacity="0.35" />
+            {/* 底色 */}
+            <rect width="120" height="150" fill={pal.bg} />
 
-            {/* 柔边清线半身轮廓（男女/年龄/发髻微调） */}
-            <g stroke="#261b16" strokeWidth="2.1" strokeLinejoin="round" strokeLinecap="round">
-              {/* 后发 / 发髻 / 马尾 */}
-              {sex === 'f' && slot.stage !== 'twilight' && slot.era === 'contemporary' && (
-                <path d="M74 44 C92 42, 98 64, 92 84 C84 82, 76 72, 74 58 Z" fill={hair} />
-              )}
-              {sex === 'f' && slot.era === 'qing' && (
-                <ellipse cx="60" cy="32" rx="14" ry="10" fill={hair} />
-              )}
-              {sex === 'f' && (slot.era === 'republic' || slot.era === 'midcentury') && (
-                <path d="M35 56 C33 78, 36 92, 43 98 L77 98 C84 92, 87 78, 85 56 Z" fill={hair} />
-              )}
-              {/* 肩颈与服饰 */}
-              <path d="M51 87 L69 87 L71 105 L49 105 Z" fill="#efd0b4" />
-              <path d="M16 150 C18 118, 34 103, 50 100 L70 100 C86 103, 102 118, 104 150 Z" fill={theme.attire} />
-              <path d="M48 101 L60 116 L72 101" fill="none" stroke={theme.trim} strokeWidth="2.2" />
-              {slot.era === 'contemporary' && sex === 'f' && (
-                <path d="M45 103 L42 150 M75 103 L78 150" fill="none" stroke={theme.trim} strokeWidth="1.6" />
-              )}
-              {/* 脸型与耳朵 */}
-              <ellipse cx="38" cy="64" rx="4" ry="7" fill="#efd0b4" />
-              <ellipse cx="82" cy="64" rx="4" ry="7" fill="#efd0b4" />
-              <path d="M40 54 C40 36, 80 36, 80 54 C80 74, 71 90, 60 91 C49 90, 40 74, 40 54 Z" fill="#f6dcc3" />
-              {/* 柔光高光面颊 */}
-              <ellipse cx="48" cy="70" rx="5" ry="2.5" fill="#e8a48c" opacity="0.32" stroke="none" />
-              <ellipse cx="72" cy="70" rx="5" ry="2.5" fill="#e8a48c" opacity="0.32" stroke="none" />
-              {/* 发际与刘海 */}
-              {sex === 'f' ? (
-                <path d="M37 58 C36 37, 48 29, 60 29 C73 29, 84 38, 83 58 C78 47, 70 42, 60 44 C50 42, 42 47, 37 58 Z" fill={hair} />
-              ) : (
-                <path d="M38 56 C37 36, 48 28, 60 28 C73 28, 83 36, 82 56 C77 45, 68 40, 58 41 C49 42, 43 47, 38 56 Z" fill={hair} />
-              )}
-              {/* 眉眼鼻口（清晰温和） */}
-              <path d="M47 58 Q51 56 55 58" fill="none" strokeWidth="1.6" />
-              <path d="M65 58 Q69 56 73 58" fill="none" strokeWidth="1.6" />
-              <ellipse cx="51" cy="64" rx="2.3" ry="2.6" fill="#261b16" stroke="none" />
-              <ellipse cx="69" cy="64" rx="2.3" ry="2.6" fill="#261b16" stroke="none" />
-              <circle cx="51.8" cy="63.1" r="0.8" fill="#ffffff" stroke="none" />
-              <circle cx="69.8" cy="63.1" r="0.8" fill="#ffffff" stroke="none" />
-              <path d="M60 66 L59 73 L61 73" fill="none" stroke="#b6876d" strokeWidth="1.3" />
-              <path d="M55 79 Q60 82 65 79" fill="none" stroke="#a66457" strokeWidth="1.5" />
-            </g>
+            {/* 样式 0：月窗剪影 + 姓氏小印 */}
+            {styleKind === 0 && (
+              <>
+                <circle cx="60" cy="64" r="42" fill={pal.soft} stroke={pal.band} strokeWidth="3" />
+                <path d="M26 150 C28 118, 42 104, 60 104 C78 104, 92 118, 94 150 Z" fill={pal.ink} opacity="0.88" />
+                <circle cx="60" cy="62" r="19" fill={pal.ink} opacity="0.88" />
+                {sex === 'f' && <circle cx="60" cy="40" r="8" fill={pal.ink} opacity="0.88" />}
+                {age >= 60 && <path d="M46 54 Q60 44 74 54" fill="none" stroke={pal.soft} strokeWidth="3" opacity="0.7" />}
+                <rect x="86" y="14" width="22" height="22" rx="4" fill={pal.accent} />
+                <text x="97" y="30" textAnchor="middle" fill="#fffaf0" fontSize="13" fontWeight="700">{ch}</text>
+              </>
+            )}
+
+            {/* 样式 1：典雅字印卡（姓氏大字 + 窗格角标） */}
+            {styleKind === 1 && (
+              <>
+                <rect x="10" y="10" width="100" height="130" rx="8" fill={pal.soft} stroke={pal.band} strokeWidth="3" />
+                <rect x="16" y="16" width="88" height="118" rx="5" fill="none" stroke={pal.accent} strokeWidth="1.5" strokeDasharray="4 3" opacity="0.7" />
+                <circle cx="60" cy="66" r="30" fill={pal.accent} opacity="0.14" />
+                <text x="60" y="84" textAnchor="middle" fill={pal.ink} fontSize="50" fontWeight="700">{ch}</text>
+                <rect x="34" y="106" width="52" height="18" rx="9" fill={pal.band} />
+                <text x="60" y="119" textAnchor="middle" fill={pal.ink} fontSize="11" fontWeight="700">{slot.stageLabel} · {roleTag}</text>
+              </>
+            )}
+
+            {/* 样式 2：庭院拱门极简剪影 */}
+            {styleKind === 2 && (
+              <>
+                <path d="M16 150 L16 62 A44 44 0 0 1 104 62 L104 150 Z" fill={pal.soft} stroke={pal.band} strokeWidth="3" />
+                <path d="M22 150 C25 114, 40 99, 60 99 C80 99, 95 114, 98 150 Z" fill={pal.accent} opacity="0.9" />
+                <path d="M48 99 L60 112 L72 99" fill="none" stroke={pal.soft} strokeWidth="3" strokeLinecap="round" />
+                <circle cx="60" cy="66" r="18" fill={pal.ink} opacity="0.86" />
+                {sex === 'f' && <path d="M42 64 C42 46, 78 46, 78 64 L82 88 L72 82 L60 80 L48 82 L38 88 Z" fill={pal.ink} opacity="0.8" />}
+                <rect x="14" y="12" width="22" height="22" rx="11" fill={pal.ink} />
+                <text x="25" y="27" textAnchor="middle" fill={pal.soft} fontSize="12" fontWeight="700">{ch}</text>
+              </>
+            )}
+
+            {/* 样式 3：山水祥云纹章 + 姓名首字 */}
+            {styleKind === 3 && (
+              <>
+                <rect width="120" height="150" fill={pal.soft} />
+                <circle cx="88" cy="34" r="16" fill={pal.accent} opacity="0.26" />
+                <path d="M0 112 Q32 82 64 108 T120 100 L120 150 L0 150 Z" fill={pal.band} opacity="0.85" />
+                <path d="M0 128 Q40 104 82 126 T120 122 L120 150 L0 150 Z" fill={pal.ink} opacity="0.72" />
+                <circle cx="60" cy="62" r="28" fill={pal.accent} stroke={pal.soft} strokeWidth="4" />
+                <text x="60" y="73" textAnchor="middle" fill="#fffaf0" fontSize="30" fontWeight="700">{ch}</text>
+                <text x="60" y="140" textAnchor="middle" fill={pal.soft} fontSize="11" fontWeight="700">{slot.stageLabel}</text>
+              </>
+            )}
           </svg>
         )}
       </div>
       {showBadge && (
         <figcaption className="pf-badge">
           <span>{slot.stageLabel}</span>
-          <small>{slot.eraLabel}</small>
+          <small>{usePortrait ? slot.eraLabel : roleTag}</small>
         </figcaption>
       )}
     </figure>

@@ -194,7 +194,7 @@ export function Match({ s, run, close }: { s: GameState; run: Run; close: () => 
           return (
             <div key={x.id} className="m-person pick">
               <div className="m-p-top">
-                <PortraitFrame sex={x.sex} age={x.age} year={y} name={x.name} size="sm" />
+                <PortraitFrame sex={x.sex} age={x.age} year={y} name={x.name} size="sm" usePortrait={false} seed={x.id} />
                 <div>
                   <div className="m-p-name">{x.name}</div>
                   <div className="m-muted">{x.age} 岁 · {x.sex === 'm' ? '男' : '女'}{x.widowed ? ' · 丧偶' : ''}{x.hasKid ? ' · 带着孩子' : ''}</div>
@@ -233,7 +233,7 @@ export function Adopt({ s, run, close }: { s: GameState; run: Run; close: () => 
         {s.orphans.map((o) => (
           <div key={o.id} className="m-person pick">
             <div className="m-p-top">
-              <PortraitFrame sex={o.sex} age={o.age} year={y} name={o.name} size="sm" />
+              <PortraitFrame sex={o.sex} age={o.age} year={y} name={o.name} size="sm" usePortrait={false} seed={o.id} />
               <div>
                 <div className="m-p-name">{o.name}</div>
                 <div className="m-muted">{o.age} 岁 · {o.sex === 'm' ? '男孩' : '女孩'}</div>
@@ -304,7 +304,7 @@ export function Succession({ s, share, setShare, run }: { s: GameState; share: n
           return (
             <div key={m.id} className="m-person pick">
               <div className="m-p-top">
-                <PortraitFrame sex={m.sex} age={age} year={y} name={m.name} size="sm" showBadge />
+                <PortraitFrame sex={m.sex} age={age} year={y} name={m.name} size="sm" showBadge usePortrait={m.id === s.headId} seed={m.id} />
                 <div>
                   <div className="m-p-name">{m.name}{originBadge(m) && <span className="m-tag">{originBadge(m)}</span>}</div>
                   <div className="m-muted">{[rel, `${age} 岁`, m.sex === 'm' ? '男' : '女', m.inLaw ? '配偶' : '', m.away ? '在外地' : ''].filter(Boolean).join(' · ')}</div>

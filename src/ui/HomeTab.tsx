@@ -37,7 +37,7 @@ export function MemberCard({ s, m, onPick }: { s: GameState; m: Member; onPick?:
   return (
     <li className={`p-mcard ${m.id === s.headId ? 'is-head' : ''}`}>
       <button type="button" className="p-mcard-btn" onClick={() => onPick?.(m)} disabled={!onPick}>
-        <PortraitFrame sex={m.sex} age={age} year={s.year} name={m.name} size="sm" dead={!m.alive} />
+        <PortraitFrame sex={m.sex} age={age} year={s.year} name={m.name} size="sm" dead={!m.alive} usePortrait={m.id === s.headId} seed={m.id} />
         <span className="p-mcard-body">
           <span className="p-mcard-name"><b>{m.name}</b>{rel && <i className="p-rel">{rel}</i>}{b && <i className="p-seal" title={b === '嗣' ? '过继的嗣子' : '领养的孩子'}>{b}</i>}</span>
           <span className="p-mcard-sub">{age}岁 · {m.sex === 'm' ? '男' : '女'} · {roleName(s, m)} · {eduName(m.edu)}</span>

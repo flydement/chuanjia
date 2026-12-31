@@ -49,7 +49,7 @@ export function Neighbors({ s, run }: { s: GameState; run: Run }) {
         {nbs.map((n) => (
           <li key={n.id} className="p-item p-nbcard">
             <div className="p-mcard-btn" style={{ border: 0, padding: 0, background: 'transparent' }}>
-              <PortraitFrame sex={n.sex} age={n.age} year={s.year} name={n.name} size="sm" />
+              <PortraitFrame sex={n.sex} age={n.age} year={s.year} name={n.name} size="sm" usePortrait={false} seed={n.id} monogram={n.familyName} />
               <div className="p-mcard-body">
                 <div className="p-mcard-name">
                   <b>{n.name}</b>
@@ -105,7 +105,7 @@ export function Neighbors({ s, run }: { s: GameState; run: Run }) {
             return (
               <li key={m.id} className="p-item p-nbcard">
                 <div className="p-mcard-btn" style={{ border: 0, padding: 0, background: 'transparent' }}>
-                  <PortraitFrame sex={m.sex} age={age} year={s.year} name={m.name} size="sm" dead={!m.alive} />
+                  <PortraitFrame sex={m.sex} age={age} year={s.year} name={m.name} size="sm" dead={!m.alive} usePortrait={false} seed={m.id} />
                   <div className="p-mcard-body">
                     <div className="p-mcard-name">
                       <b>{m.name}</b>
