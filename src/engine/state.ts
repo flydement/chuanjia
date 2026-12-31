@@ -31,7 +31,15 @@ export const since = (s: GameState, id: string): number => {
   return y === null ? -1 : s.year - y;
 };
 export const hasAdoptedChild = (s: GameState): boolean => home(s).some((m) => m.origin !== 'birth' && !m.inLaw);
-export const wealth = (s: GameState): number => (s.assets.cash + s.assets.land * 5 * landMult(s.year) - s.assets.debt) / factor(s);
+export const fixedAssetsValue = (s: GameState): number => {
+  const f = factor(s);
+  const landVal = s.assets.land * 5 * landMult(s.year);
+  const shopVal = (s.assets.shops ?? 0) * 14 * landMult(s.year);
+  const houseBonus = s.assets.houseOwned ? 18 * landMult(s.year) : 0;
+  return (landVal + shopVal + houseBonus) * f;
+};
+export const wealth = (s: GameState): number =>
+  (s.assets.cash + fixedAssetsValue(s) - s.assets.debt) / factor(s);
 /** 地产/房产行情：改革后拆迁、房价暴涨 */
 export function landMult(year: number): number {
   if (year < 1950) return 1;

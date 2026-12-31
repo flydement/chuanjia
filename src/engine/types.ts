@@ -129,9 +129,11 @@ export interface GameState {
   members: Member[];
   /** 左邻右舍 */
   neighbors?: Neighbor[];
-  assets: { cash: number; land: number; house: string; debt: number };
+  assets: { cash: number; land: number; house: string; debt: number; shops?: number; houseOwned?: boolean };
   rep: number;
   heirlooms: Heirloom[];
+  /** 当铺暂存的活当物件（可加价赎回） */
+  pawned?: (Heirloom & { pawnYear: number; redeemPrice: number })[];
   houseStyles: string[];
   styleCount: Record<string, number>;
   favors: Favor[];

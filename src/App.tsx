@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { curCard, currentMonth, retire, toggleKids, marriageStyle } from './engine/game';
-import { ageOf, alive, factor, head, home, wealth } from './engine/state';
+import { ageOf, alive, fixedAssetsValue, head, home } from './engine/state';
 import { END_YEAR, NEWS, START_YEAR, eraOf, paletteOf } from './engine/world';
 import { monthNameOf } from './engine/life';
 import Street from './ui/Street';
@@ -14,6 +14,7 @@ import { themeVars } from './ui/theme';
 import { Icon, type IconName } from './ui/icons';
 import { HomeTab } from './ui/HomeTab';
 import { Neighbors } from './ui/Neighbors';
+import { Market } from './ui/Market';
 import { Match, Adopt, Career, Succession, Ending, CardModal, PicModal, HandoverModal, ConfirmRestart } from './ui/Modals';
 import { Book } from './ui/Book';
 import { Assets } from './ui/Assets';
@@ -124,11 +125,12 @@ export default function App() {
               : <HouseView key={`house-${s.seed}`} festive={festive} house={s.assets.house} year={s.year} pal={pal.c} people={home(s).slice(0, 8).map((m) => ({ sex: m.sex, age: ageOf(s, m), seed: Number(m.id.slice(1)) || 1 }))} />}
           </Stage>
           <div className="stats panel" data-tour="stats">
-            <Stat icon="house" label="家产" value={money(wealth(s) * factor(s), s.year)} />
-            <Stat icon="coin" label="现金" value={money(s.assets.cash, s.year)} />
+            <Stat icon="coin" label="现钱" value={money(s.assets.cash, s.year)} />
+            <Stat icon="house" label="固定资产" value={money(fixedAssetsValue(s), s.year)} />
+            <Stat icon="house" label="农田" value={`${s.assets.land}亩`} />
+            <Stat icon="house" label="门面" value={`${s.assets.shops ?? 0}间`} />
             {s.assets.debt > 0 && <Stat icon="debt" label="债" value={<>▼ {money(s.assets.debt, s.year)}</>} bad />}
             <Stat icon="star" label="名声" value={Math.round(s.rep)} />
-            <Stat icon="tree" label="代" value={`第 ${s.gen} 代`} />
             <Stat icon="people" label="在世" value={`${alive(s).length} 人`} />
           </div>
           <div className="yearops panel" data-tour="bar">
@@ -152,12 +154,13 @@ export default function App() {
 
         <aside className="right panel" data-tour="tabs">
           <nav className="tabs" role="tablist">
-            {([['home', '当家'], ['neighbors', '街坊'], ['tree', '家谱'], ['book', '传家簿'], ['assets', '家产']] as [Tab, string][]).map(([k, n]) => (
+            {([['home', '当家'], ['neighbors', '街坊'], ['market', '商街'], ['tree', '家谱'], ['book', '传家簿'], ['assets', '家产']] as [Tab, string][]).map(([k, n]) => (
               <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{n}</button>
             ))}
           </nav>
           {tab === 'home' && <HomeTab s={s} run={run} open={setModal} />}
           {tab === 'neighbors' && <Neighbors s={s} run={run} />}
+          {tab === 'market' && <Market s={s} run={run} />}
           {tab === 'tree' && <Tree s={s} />}
           {tab === 'book' && <Book s={s} />}
           {tab === 'assets' && <Assets s={s} run={run} />}
@@ -168,7 +171,7 @@ export default function App() {
 
       {askRestart && <ConfirmRestart close={() => setAskRestart(false)} ok={handleRestart} />}
 
-      {showCfg && <SettingsModal cfg={cfg} setCfg={setCfg} close={() => setShowCfg(false)} onLoad={(g) => { handleStart(g); setToast(`读取了 ${g.year} 年的存档`); }} />}
+      {showCfg && <SettingsModal cfg={cfg} setCfg={setCfg} close={() => setShowCfg(false)} run={run} onLoad={(g) => { handleStart(g); setToast(`读取了 ${g.year} 年的存档`); }} />}
 
       {tip > 0 && s.phase === 'plan' && <Tutorial step={tip} next={() => setTip(tip >= TIPS.length ? 0 : tip + 1)} close={() => setTip(0)} />}
 

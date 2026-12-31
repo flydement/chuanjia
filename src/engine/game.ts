@@ -83,7 +83,7 @@ export function ensureNeighbors(s: GameState): Neighbor[] {
 export function newGame(seed: number, sex: Sex, familyName?: string): GameState {
   const s = {
     v: 1, seed, rng: seed | 0, familyName: familyName ?? '', year: START_YEAR, month: 1, phase: 'plan', headId: '', regentId: null, gen: 1, members: [], neighbors: [],
-    assets: { cash: 12, land: 2, house: '祖宅三间', debt: 0 }, rep: 10, heirlooms: [], houseStyles: [], styleCount: {}, favors: [], secrets: [], wishes: [], ledger: [], flags: [],
+    assets: { cash: 12, land: 2, house: '祖宅三间', debt: 0, shops: 0, houseOwned: false }, rep: 10, heirlooms: [], pawned: [], houseStyles: [], styleCount: {}, favors: [], secrets: [], wishes: [], ledger: [], flags: [],
     ap: MONTH_AP, wantKids: true, queue: [], cur: null, boost: 0, acted: [], handover: null, seen: [], suitors: [], orphans: [], report: null, jobChain: [], nextId: 1,
     marriage: 'none', everMarried: false, debtCrisis: false, adoptedCount: 0, headStartYear: START_YEAR, heirNote: '', ending: null,
     stats: { yearsPlayed: 0, handovers: 0, echoes: 0, cards: 0 },
@@ -157,7 +157,8 @@ export function livingCost(s: GameState): number {
   return (c + 2) * f * (1 + k);
 }
 export function rentIncome(s: GameState): number {
-  return s.assets.land * 1.0 * factor(s);
+  const f = factor(s);
+  return s.assets.land * 1.0 * f + (s.assets.shops ?? 0) * 3.2 * f;
 }
 
 // ——— 效果 ———
@@ -779,7 +780,184 @@ export function sellLand(s: GameState): string {
   const v = 5 * landMult(s.year) * factor(s);
   s.assets.land -= 1;
   s.assets.cash += v;
-  return `卖掉一块地，得${moneyText(s, v)}。`;
+  const msg = `卖掉一亩农田，得 ${moneyText(s, v)}。`;
+  pushMonthLog(s, msg);
+  return msg;
+}
+
+// ——— 固定资产：商铺门面与住宅 ———
+export function shopPrice(s: GameState): number {
+  return 16 * landMult(s.year) * factor(s);
+}
+export function buyShop(s: GameState): string {
+  const cost = shopPrice(s);
+  if (s.assets.cash < cost) return `钱不够，购置一间门面商铺需 ${moneyText(s, cost)}`;
+  s.assets.cash -= cost;
+  s.assets.shops = (s.assets.shops ?? 0) + 1;
+  s.rep = clamp(s.rep + 2, 0, 100);
+  const msg = `购置了一间临街门面（花 ${moneyText(s, cost)}），往后每年多一份铺租收益。`;
+  log(s, msg, true);
+  pushMonthLog(s, msg);
+  return msg;
+}
+export function sellShop(s: GameState): string {
+  if ((s.assets.shops ?? 0) < 1) return '没有门面可卖';
+  const v = 13 * landMult(s.year) * factor(s);
+  s.assets.shops = (s.assets.shops ?? 0) - 1;
+  s.assets.cash += v;
+  const msg = `转让了一间门面商铺，得 ${moneyText(s, v)}。`;
+  pushMonthLog(s, msg);
+  return msg;
+}
+
+export interface HouseOption { name: string; priceBase: number; desc: string }
+export function houseCatalog(s: GameState): { name: string; price: number; desc: string }[] {
+  const f = factor(s) * landMult(s.year);
+  const opts: HouseOption[] = s.year < 1912
+    ? [
+      { name: '带天井的老屋', priceBase: 14, desc: '青砖小院，采光通透，住着舒心。' },
+      { name: '临街铺面楼', priceBase: 22, desc: '前店后宅，体面气派，街坊高看一眼。' },
+      { name: '二进院落', priceBase: 32, desc: '两进大院，宽敞体面，可容四世同堂。' },
+    ]
+    : s.year < 1950
+      ? [
+        { name: '石库门里弄', priceBase: 18, desc: '石框木门，邻里烟火气足。' },
+        { name: '临街铺面楼', priceBase: 24, desc: '商住一体，闹中取静。' },
+        { name: '洋式小楼', priceBase: 36, desc: '带阳台的红砖洋楼，清溪县少见。' },
+      ]
+      : s.year < 1990
+        ? [
+          { name: '砖瓦平房', priceBase: 14, desc: '宽敞踏实，院里能种菜养鸡。' },
+          { name: '自建二层楼', priceBase: 26, desc: '亮堂二层小楼，全村都羡慕。' },
+        ]
+        : [
+          { name: '单元楼房', priceBase: 18, desc: '厨卫齐全，干净利落。' },
+          { name: '电梯房', priceBase: 28, desc: '高层采光好，老人上下省力。' },
+          { name: '新城公寓', priceBase: 40, desc: '小区绿化佳，学区与商超近便。' },
+        ];
+  return opts.map((o) => ({ name: o.name, price: Math.round(o.priceBase * f), desc: o.desc }));
+}
+
+export function buyHouse(s: GameState, name: string): string {
+  const item = houseCatalog(s).find((x) => x.name === name);
+  if (!item) return '眼下没有这套宅子';
+  if (s.assets.house === name && s.assets.houseOwned) return `你们家已经住在「${name}」里了`;
+  if (s.assets.cash < item.price) return `现钱不够，购置「${name}」需 ${moneyText(s, item.price)}`;
+  s.assets.cash -= item.price;
+  s.assets.house = name;
+  s.assets.houseOwned = true;
+  s.rep = clamp(s.rep + 4, 0, 100);
+  for (const m of home(s)) m.health = clampHealth(m.health + 4);
+  const msg = `置办并搬进了「${name}」（花 ${moneyText(s, item.price)}），一家人喜气洋洋！`;
+  log(s, msg, true);
+  pushMonthLog(s, msg);
+  return msg;
+}
+
+// ——— 商铺：传家宝买卖与百货 ———
+export function buyableHeirlooms(s: GameState) {
+  const owned = new Set(s.heirlooms.map((h) => h.name));
+  const pawned = new Set((s.pawned ?? []).map((h) => h.name));
+  return HEIRLOOMS.filter((h) => h.from <= s.year && h.to >= s.year && !owned.has(h.name) && !pawned.has(h.name)).slice(0, 6);
+}
+export function heirloomBuyPrice(s: GameState, base: number): number {
+  return Math.round(base * 2.2 * factor(s));
+}
+export function buyHeirloom(s: GameState, defId: string): string {
+  const def = HEIRLOOMS.find((x) => x.id === defId);
+  if (!def) return '商铺里没有这件物件';
+  if (s.heirlooms.some((h) => h.name === def.name)) return `家里已经有「${def.name}」了`;
+  const price = heirloomBuyPrice(s, def.base);
+  if (s.assets.cash < price) return `现钱不够，购置「${def.name}」需 ${moneyText(s, price)}`;
+  s.assets.cash -= price;
+  s.heirlooms.push({
+    id: `h_${def.id}_${s.nextId++}`,
+    name: def.name,
+    from: '清溪商铺',
+    gen: s.gen,
+    year: s.year,
+    desc: def.desc,
+    effect: def.effect,
+  });
+  if (def.effect.rep) s.rep = clamp(s.rep + def.effect.rep, 0, 100);
+  const msg = `在商铺买下「${def.name}」（花 ${moneyText(s, price)}），添作传家宝。`;
+  log(s, msg, true);
+  pushMonthLog(s, msg);
+  return msg;
+}
+
+export function pawnHeirloom(s: GameState, id: string): string {
+  const i = s.heirlooms.findIndex((h) => h.id === id);
+  if (i < 0) return '没有这件传家宝';
+  const h = s.heirlooms[i];
+  const val = Math.max(1, heirloomValue(s, h));
+  const redeemPrice = Math.round(val * 1.25);
+  s.heirlooms.splice(i, 1);
+  (s.pawned ??= []).push({ ...h, pawnYear: s.year, redeemPrice });
+  s.assets.cash += val;
+  s.rep = clamp(s.rep - 1, 0, 100);
+  const msg = `活当了「${h.name}」，得 ${moneyText(s, val)}（日后可用 ${moneyText(s, redeemPrice)} 赎回）。`;
+  pushMonthLog(s, msg);
+  return msg;
+}
+export function redeemHeirloom(s: GameState, id: string): string {
+  const list = (s.pawned ??= []);
+  const i = list.findIndex((h) => h.id === id);
+  if (i < 0) return '当铺里没有这件当品';
+  const item = list[i];
+  if (s.assets.cash < item.redeemPrice) return `现钱不够，赎回「${item.name}」需 ${moneyText(s, item.redeemPrice)}`;
+  s.assets.cash -= item.redeemPrice;
+  list.splice(i, 1);
+  const { pawnYear: _p, redeemPrice: _r, ...rest } = item;
+  s.heirlooms.push(rest);
+  s.rep = clamp(s.rep + 2, 0, 100);
+  const msg = `从当铺赎回了「${item.name}」（花 ${moneyText(s, item.redeemPrice)}），物归原主。`;
+  log(s, msg, true);
+  pushMonthLog(s, msg);
+  return msg;
+}
+
+export function buyMarketItem(s: GameState, kind: 'tonic' | 'gift'): string {
+  const f = factor(s);
+  if (kind === 'tonic') {
+    const cost = Math.max(1, Math.round(3 * f));
+    if (s.assets.cash < cost) return `现钱不够，买补品需 ${moneyText(s, cost)}`;
+    s.assets.cash -= cost;
+    for (const m of home(s)) m.health = clampHealth(m.health + 8);
+    const msg = `买了滋补药材（花 ${moneyText(s, cost)}），全家健康 +8。`;
+    pushMonthLog(s, msg);
+    return msg;
+  }
+  const cost = Math.max(1, Math.round(2.5 * f));
+  if (s.assets.cash < cost) return `现钱不够，买礼盒需 ${moneyText(s, cost)}`;
+  s.assets.cash -= cost;
+  s.rep = clamp(s.rep + 3, 0, 100);
+  for (const n of ensureNeighbors(s)) n.relation = clamp(n.relation + 5, 0, 100);
+  const msg = `备了体面礼盒（花 ${moneyText(s, cost)}），名声 +3、邻里好感 +5。`;
+  pushMonthLog(s, msg);
+  return msg;
+}
+
+// ——— 设置：畅玩工具（加钱 / 加行动点 / 恢复健康） ———
+export function cheatAddCash(s: GameState, baseAmount: number): string {
+  const add = Math.round(baseAmount * factor(s));
+  s.assets.cash += add;
+  const msg = `【畅玩工具】增加了 ${moneyText(s, add)} 现钱。`;
+  pushMonthLog(s, msg);
+  return msg;
+}
+export function cheatAddAp(s: GameState, amount: number): string {
+  s.ap += amount;
+  s.month = Math.max(1, 13 - Math.min(12, s.ap));
+  const msg = `【畅玩工具】增加了 ${amount} 点行动点（当前剩余 ${s.ap}）。`;
+  pushMonthLog(s, msg);
+  return msg;
+}
+export function cheatHealAll(s: GameState): string {
+  for (const m of home(s)) m.health = 100;
+  const msg = '【畅玩工具】全家人健康已恢复至 100。';
+  pushMonthLog(s, msg);
+  return msg;
 }
 export function sellHeirloom(s: GameState, id: string): string {
   const i = s.heirlooms.findIndex((h) => h.id === id);
@@ -1012,8 +1190,10 @@ export function settleYear(s: GameState): void {
     const t = pick(s, ['翻出一张旧借据，欠的是别人，也有人欠你家。', '祖屋夹壁里藏着一小罐银元。', '老人临终前说，当年曾许了一门亲。', '老账本里夹着一封没有寄出的信。']);
     s.secrets.push({ id: 'sec' + s.nextId++, text: t, revealYear: s.year + ri(s, 10, 30), revealed: false, gain: { cash: ri(s, 6, 16), rep: 2 } });
   }
-  // 住所
-  s.assets.house = s.assets.house === '异乡租屋' && s.year < 1960 ? s.assets.house : houseFor(s.year, wealth(s) > 300 ? 1 : 0);
+  // 住所：玩家主动购置的宅院不再被年份结算覆盖回“祖宅三间”
+  if (!s.assets.houseOwned) {
+    s.assets.house = s.assets.house === '异乡租屋' && s.year < 1960 ? s.assets.house : houseFor(s.year, wealth(s) > 300 ? 1 : 0);
+  }
   if (s.goal && !s.goal.done && goalMet(s, s.goal)) {
     s.goal.done = true;
     s.goalsDone = (s.goalsDone ?? 0) + 1;

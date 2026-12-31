@@ -210,3 +210,69 @@ describe('节令加成、人情兑现与立心愿', () => {
     expect(s.wishes.some((w) => w.text === '全家平安顺遂')).toBe(true);
   });
 });
+
+import {
+  buyHeirloom,
+  buyHouse,
+  buyShop,
+  buyableHeirlooms,
+  cheatAddAp,
+  cheatAddCash,
+  houseCatalog,
+  pawnHeirloom,
+  redeemHeirloom,
+  rentIncome,
+  sellShop,
+  settleYear,
+  shopPrice,
+} from '../src/engine/game';
+
+describe('商街、当铺、置业固定资产与畅玩工具', () => {
+  it('购置住宅后跨年结算不会被覆盖回祖宅三间', () => {
+    const s = newGame(31, 'm');
+    const houses = houseCatalog(s);
+    s.assets.cash = houses[0].price + 100;
+    buyHouse(s, houses[0].name);
+    expect(s.assets.house).toBe(houses[0].name);
+    expect(s.assets.houseOwned).toBe(true);
+    settleYear(s);
+    expect(s.assets.house).toBe(houses[0].name);
+  });
+
+  it('商铺门面可买卖并计入租金，传家宝可购买/活当/赎回', () => {
+    const s = newGame(32, 'f');
+    const r0 = rentIncome(s);
+    s.assets.cash = shopPrice(s) + 500;
+    buyShop(s);
+    expect(s.assets.shops).toBe(1);
+    expect(rentIncome(s)).toBeGreaterThan(r0);
+    sellShop(s);
+    expect(s.assets.shops).toBe(0);
+
+    const stock = buyableHeirlooms(s);
+    expect(stock.length).toBeGreaterThan(0);
+    s.assets.cash = 1000;
+    const hCount = s.heirlooms.length;
+    buyHeirloom(s, stock[0].id);
+    expect(s.heirlooms.length).toBe(hCount + 1);
+
+    const target = s.heirlooms[s.heirlooms.length - 1];
+    pawnHeirloom(s, target.id);
+    expect(s.heirlooms.some((x) => x.id === target.id)).toBe(false);
+    expect(s.pawned?.some((x) => x.id === target.id)).toBe(true);
+
+    redeemHeirloom(s, target.id);
+    expect(s.heirlooms.some((x) => x.id === target.id)).toBe(true);
+    expect(s.pawned?.some((x) => x.id === target.id)).toBe(false);
+  });
+
+  it('设置畅玩工具可加钱与加行动点', () => {
+    const s = newGame(33, 'm');
+    const c0 = s.assets.cash;
+    const ap0 = s.ap;
+    cheatAddCash(s, 100);
+    cheatAddAp(s, 3);
+    expect(s.assets.cash).toBeGreaterThan(c0);
+    expect(s.ap).toBe(ap0 + 3);
+  });
+});

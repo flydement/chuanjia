@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { GameState } from '../engine/types';
-import { addWish, buyLand, callFavor, heirloomValue, landPrice, repayDebt, repayFavor, sellHeirloom, sellLand } from '../engine/game';
-import { byId } from '../engine/state';
+import { addWish, buyLand, buyShop, callFavor, heirloomValue, landPrice, rentIncome, repayDebt, repayFavor, sellHeirloom, sellLand, shopPrice } from '../engine/game';
+import { byId, fixedAssetsValue } from '../engine/state';
 import { STYLES } from '../engine/world';
 import { money, num } from './format';
 import type { Run } from './types';
@@ -14,16 +14,26 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
   const owe = s.favors.map((f, idx) => ({ f, idx })).filter((x) => x.f.kind === '欠人情').slice(-8);
   const owed = s.favors.map((f, idx) => ({ f, idx })).filter((x) => x.f.kind === '人欠我们').slice(-8);
   const lp = landPrice(s);
+  const sp = shopPrice(s);
   const activeWishes = s.wishes.filter((w) => !w.done).length;
+  const fixedVal = fixedAssetsValue(s);
+  const annualRent = rentIncome(s);
   return (
     <div className="tab p-tab">
-      <h3 className="p-h3">家业</h3>
+      <h3 className="p-h3">流动资金与名声</h3>
       <div className="p-stats">
-        <div><small>住所</small><b>{s.assets.house}</b></div>
-        <div><small>地产房产</small><b>{num(s.assets.land)} 处</b></div>
-        <div><small>现金</small><b>{money(s.assets.cash, s.year)}</b></div>
-        <div className={s.assets.debt > 0 ? 'bad' : ''}><small>债</small><b>{money(s.assets.debt, s.year)}</b></div>
+        <div><small>手头现钱</small><b>{money(s.assets.cash, s.year)}</b></div>
+        <div className={s.assets.debt > 0 ? 'bad' : ''}><small>欠债</small><b>{money(s.assets.debt, s.year)}</b></div>
         <div><small>名声</small><b>{num(s.rep)}</b></div>
+      </div>
+
+      <h3 className="p-h3">固定资产（住宅 · 农田 · 门面）</h3>
+      <div className="p-stats">
+        <div><small>当前住宅{s.assets.houseOwned ? '（自购）' : ''}</small><b>{s.assets.house}</b></div>
+        <div><small>农田</small><b>{num(s.assets.land)} 亩</b></div>
+        <div><small>商铺门面</small><b>{num(s.assets.shops ?? 0)} 间</b></div>
+        <div><small>固定资产估值</small><b>{money(fixedVal, s.year)}</b></div>
+        <div><small>年租/铺租</small><b>{money(annualRent, s.year)}</b></div>
       </div>
       <div className="p-row">
         <button
@@ -33,7 +43,16 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
           title={`需备 ${money(lp, s.year)}`}
           onClick={() => run((g) => buyLand(g))}
         >
-          置办一处地产（{money(lp, s.year)}）
+          买农田（{money(lp, s.year)}）
+        </button>
+        <button
+          type="button"
+          className="p-btn"
+          disabled={s.assets.cash < sp}
+          title={`需备 ${money(sp, s.year)}`}
+          onClick={() => run((g) => buyShop(g))}
+        >
+          买门面（{money(sp, s.year)}）
         </button>
         {s.assets.debt > 0 && (
           <button
@@ -47,12 +66,12 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
         )}
         {confirm === 'land' ? (
           <>
-            <span className="p-warn">真要卖掉一处地产吗？</span>
+            <span className="p-warn">真要卖掉一亩农田吗？</span>
             <button type="button" className="p-btn danger" onClick={() => { run((g) => sellLand(g)); setConfirm(null); }}>卖掉</button>
             <button type="button" className="p-btn" onClick={() => setConfirm(null)}>算了</button>
           </>
         ) : (
-          <button type="button" className="p-btn ghost" disabled={s.assets.land < 1} onClick={() => setConfirm('land')}>卖掉一处地产</button>
+          <button type="button" className="p-btn ghost" disabled={s.assets.land < 1} onClick={() => setConfirm('land')}>卖掉一亩农田</button>
         )}
       </div>
 

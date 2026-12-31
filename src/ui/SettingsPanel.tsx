@@ -82,7 +82,10 @@ function Toggle({ on, label, onClick, disabled }: { on: boolean; label: string; 
   return <button type="button" aria-pressed={on} disabled={disabled} onClick={onClick}>{label}：{on ? '开' : '关'}</button>;
 }
 
-export function SettingsModal({ cfg, setCfg, close, onLoad }: { cfg: Settings; setCfg: (c: Settings) => void; close: () => void; onLoad: (g: GameState) => void }): JSX.Element {
+import { cheatAddAp, cheatAddCash, cheatHealAll } from '../engine/game';
+import type { Run } from './types';
+
+export function SettingsModal({ cfg, setCfg, close, onLoad, run }: { cfg: Settings; setCfg: (c: Settings) => void; close: () => void; onLoad: (g: GameState) => void; run?: Run }): JSX.Element {
   const autos = readAutosaves();
   const set = (p: Partial<Settings>): void => setCfg({ ...cfg, ...p });
   return (
@@ -106,6 +109,18 @@ export function SettingsModal({ cfg, setCfg, close, onLoad }: { cfg: Settings; s
         <div className="m-seg"><Toggle on={cfg.contrast} label="高对比" onClick={() => set({ contrast: !cfg.contrast })} /></div>
         <span className="m-muted">重要数字另加符号（▲▼），不只靠颜色区分。</span>
       </div>
+      {run && (
+        <div className="m-field"><span className="m-lab">畅玩工具（调试辅助）</span>
+          <div className="m-seg">
+            <button type="button" onClick={() => run((g) => cheatAddCash(g, 100))}>加钱 +100</button>
+            <button type="button" onClick={() => run((g) => cheatAddCash(g, 1000))}>加钱 +1000</button>
+            <button type="button" onClick={() => run((g) => cheatAddAp(g, 3))}>行动点 +3</button>
+            <button type="button" onClick={() => run((g) => cheatAddAp(g, 12))}>行动点 +12</button>
+            <button type="button" onClick={() => run((g) => cheatHealAll(g))}>全家回满健康</button>
+          </div>
+          <span className="m-muted">加钱会按当前年代物价自动换算。</span>
+        </div>
+      )}
       <h3>存档（交班年、大事年自动存）</h3>
       {autos.length === 0 ? <p className="m-muted">还没有存档。</p> : (
         <ul className="m-list">{autos.map((a, i) => (

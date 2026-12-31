@@ -48,6 +48,15 @@ export function migrateSave(raw: unknown): GameState | null {
     month: typeof obj.month === 'number' && obj.month >= 1 && obj.month <= 12 ? obj.month : 1,
     monthLog: Array.isArray(obj.monthLog) ? obj.monthLog : [],
     neighbors: Array.isArray(obj.neighbors) ? obj.neighbors : [],
+    pawned: Array.isArray(obj.pawned) ? obj.pawned : [],
+    assets: {
+      cash: typeof obj.assets.cash === 'number' && Number.isFinite(obj.assets.cash) ? obj.assets.cash : 0,
+      land: typeof obj.assets.land === 'number' && Number.isFinite(obj.assets.land) ? obj.assets.land : 0,
+      house: typeof obj.assets.house === 'string' && obj.assets.house ? obj.assets.house : '祖宅三间',
+      debt: typeof obj.assets.debt === 'number' && Number.isFinite(obj.assets.debt) ? obj.assets.debt : 0,
+      shops: typeof obj.assets.shops === 'number' && Number.isFinite(obj.assets.shops) ? obj.assets.shops : 0,
+      houseOwned: typeof obj.assets.houseOwned === 'boolean' ? obj.assets.houseOwned : false,
+    },
     stats: {
       yearsPlayed: typeof baseStats.yearsPlayed === 'number' ? baseStats.yearsPlayed : 0,
       handovers: typeof baseStats.handovers === 'number' ? baseStats.handovers : 0,
