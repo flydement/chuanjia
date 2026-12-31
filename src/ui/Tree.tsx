@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { JSX } from 'react';
 import type { GameState, Member } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import type { TalentKey } from '../engine/types';
@@ -8,33 +9,115 @@ import { jobById } from '../engine/world';
 import { eduName, originBadge } from './format';
 import { Bar } from './HomeTab';
 import { PortraitFrame } from './PortraitFrame';
-import { BH, BW, chainOf, layoutTree, nearKin } from './treeLayout';
+import type { Modal } from './types';
+import { BH, BW, chainOf, foldBranches, layoutTree, nearKin, worldOf } from './treeLayout';
 import './panel.css';
 
-export default function Tree({ s }: { s: GameState }) {
-  // 人多了默认只看本房直系，随时可以切到全族
-  const [all, setAll] = useState(() => s.members.length <= 30);
-  const near = useMemo(() => nearKin(s), [s]);
-  const { pos, width, height } = useMemo(() => layoutTree(s, all ? undefined : near), [s, all, near]);
-  const chain = useMemo(() => chainOf(s), [s]);
+type View = 'near' | 'all' | 'roll';
+const ZOOMS = [0.35, 0.5, 0.7, 0.85, 1, 1.25, 1.5];
+/** 左边留给世系标签的宽度；选中的人离画面顶多远（下半截是人物卡） */
+const GUTTER = 26;
+const PICK_TOP = 46;
+const CN = '一二三四五六七八九十';
+const cn = (n: number): string => (n <= 10 ? CN[n - 1] : n < 20 ? `十${CN[n - 11]}` : String(n));
 
-  const [pick, setPick] = useState<Member | null>(null);
+export default function Tree({ s, open }: { s: GameState; open: (m: Modal) => void }) {
+  // 人多了默认只看本房直系，随时可以切到全族或名册
+  const [view, setView] = useState<View>(() => (s.members.length <= 30 ? 'all' : 'near'));
+  const [zoom, setZoom] = useState(1);
+  const [unfolded, setUnfolded] = useState<Set<string>>(() => new Set());
+  const [pickId, setPickId] = useState<string | null>(null);
+  const near = useMemo(() => nearKin(s), [s]);
+  const chain = useMemo(() => chainOf(s), [s]);
+  const world = useMemo(() => worldOf(s), [s]);
+  const rel = useMemo(() => new Map(s.members.map((m) => [m.id, relationLabel(s, m)])), [s]);
+  const fold = useMemo(() => foldBranches(s, near, unfolded), [s, near, unfolded]);
+  const { pos, width, height } = useMemo(() => layoutTree(s, view === 'near' ? near : fold.show), [s, view, near, fold]);
+  const pick = byId(s, pickId);
+
   const wrap = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; sl: number; st: number; moved: boolean } | null>(null);
-  const hp = pos.get(s.headId);
-  useEffect(() => {
+  /** 画面更新后要对准的人；at 不到 1 是画面高度的几分之几，否则是离顶多少像素 */
+  const aim = useRef<{ id: string; at: number } | null>({ id: s.headId, at: 0.5 });
+  /** 把某人移到画面里 */
+  const centre = (id: string, at: number, smooth = false): void => {
     const w = wrap.current;
-    if (!w || !hp) return;
-    w.scrollLeft = Math.max(0, hp.x - w.clientWidth / 2 + BW / 2);
-    w.scrollTop = Math.max(0, hp.y - w.clientHeight / 2 + BH / 2);
-  }, [s.headId, all]); // eslint-disable-line react-hooks/exhaustive-deps
+    const p = pos.get(id);
+    if (!w || !p) return;
+    const x0 = GUTTER + Math.max(0, (w.clientWidth - 2 * GUTTER - width * zoom) / 2);
+    w.scrollTo({ left: x0 + (p.x + BW / 2) * zoom - w.clientWidth / 2, top: (p.y + BH / 2) * zoom - (at < 1 ? w.clientHeight * at : at), behavior: smooth && !document.documentElement.classList.contains('reduce') ? 'smooth' : 'auto' });
+  };
+  useEffect(() => {
+    if (!aim.current) return;
+    centre(aim.current.id, aim.current.at);
+    aim.current = null;
+  });
+  // 换了当家人就重新对准
+  const lastHead = useRef(s.headId);
+  useEffect(() => {
+    if (lastHead.current === s.headId) return;
+    lastHead.current = s.headId;
+    centre(s.headId, 0.5);
+  });
+
+  const show = (v: View): void => {
+    const to = { id: pickId ?? s.headId, at: pickId ? PICK_TOP : 0.5 };
+    if (v === view) centre(to.id, to.at);
+    else aim.current = to;
+    setView(v);
+  };
+  /** 缩放时画面中心不动 */
+  const zoomTo = (z: number): void => {
+    const w = wrap.current;
+    if (!w || z === zoom) return;
+    const cx = (w.scrollLeft + w.clientWidth / 2 - GUTTER - Math.max(0, (w.clientWidth - 2 * GUTTER - width * zoom) / 2)) / zoom;
+    const cy = (w.scrollTop + w.clientHeight / 2) / zoom;
+    setZoom(z);
+    requestAnimationFrame(() => {
+      w.scrollLeft = GUTTER + Math.max(0, (w.clientWidth - 2 * GUTTER - width * z) / 2) + cx * z - w.clientWidth / 2;
+      w.scrollTop = cy * z - w.clientHeight / 2;
+    });
+  };
+  const step = (d: 1 | -1): void => {
+    const next = d > 0 ? ZOOMS.find((z) => z > zoom + 0.01) : [...ZOOMS].reverse().find((z) => z < zoom - 0.01);
+    if (next) zoomTo(next);
+  };
+  const fit = (): void => {
+    const w = wrap.current;
+    if (w) zoomTo(Math.max(0.2, Math.min(1, (w.clientWidth - 2 * GUTTER) / width, w.clientHeight / height)));
+  };
+  /** 选中一个人；不在当前图里就换到全族，并把他那一支展开 */
+  const choose = (id: string): void => {
+    setPickId(id);
+    if (view === 'roll') return;
+    if (pos.has(id)) {
+      if (id === pickId) centre(id, PICK_TOP, true);
+      else aim.current = { id, at: PICK_TOP };
+      return;
+    }
+    const up = new Set(unfolded);
+    const climb = (x: string): void => { for (const p of byId(s, x)?.parents ?? []) if (!up.has(p)) { up.add(p); climb(p); } };
+    climb(id);
+    const mate = byId(s, id)?.spouseId;
+    if (mate) climb(mate);
+    setUnfolded(up);
+    setView('all');
+    aim.current = { id, at: PICK_TOP };
+  };
+  const toggle = (id: string): void => {
+    const next = new Set(unfolded);
+    if (!next.delete(id)) next.add(id);
+    setUnfolded(next);
+    aim.current = { id, at: 0.4 };
+  };
+  const everyone = [...fold.folded.keys()];
   const down = (e: React.PointerEvent): void => {
     const w = wrap.current!;
     drag.current = { x: e.clientX, y: e.clientY, sl: w.scrollLeft, st: w.scrollTop, moved: false };
   };
   const move = (e: React.PointerEvent): void => {
     const d = drag.current;
-    if (!d || e.buttons !== 1) return;
+    if (!d || e.buttons !== 1 || e.pointerType === 'touch') return;
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
     if (Math.abs(dx) + Math.abs(dy) > 4) d.moved = true;
@@ -43,79 +126,180 @@ export default function Tree({ s }: { s: GameState }) {
       wrap.current!.scrollTop = d.st - dy;
     }
   };
-  const click = (m: Member): void => {
-    if (!drag.current?.moved) setPick(m);
-  };
-  const pj = pick ? jobById(pick.job) : null;
+  const click = (f: () => void): void => { if (!drag.current?.moved) f(); };
+
   const aliveCount = s.members.filter((m) => m.alive).length;
-  const branchCount = s.members.filter((m) => m.alive && m.away).length;
-  const focusHead = (): void => {
-    const w = wrap.current;
-    if (w && hp) w.scrollTo({ left: Math.max(0, hp.x - w.clientWidth / 2 + BW / 2), top: Math.max(0, hp.y - w.clientHeight / 2 + BH / 2), behavior: 'smooth' });
-  };
+  const rowsY = new Map<number, number>();
+  for (const [id, p] of pos) if (chain.has(id) || !rowsY.has(world.get(id)!)) rowsY.set(world.get(id)!, p.y);
+
   return (
     <div className="p-treebox">
       <div className="p-tree-bar">
-        <span className="p-tree-stat">共 {s.members.length} 人 · 在世 {aliveCount} · 旁支 {branchCount} · 第 {s.gen} 代当家</span>
-        <button type="button" className="p-btn ghost" style={{ minHeight: 28, padding: '2px 8px', fontSize: 12 }} onClick={focusHead}>定位当家</button>
+        <span className="p-tree-stat">共 {s.members.length} 人 · 在世 {aliveCount} · 传 {Math.max(...world.values())} 世 · 第 {s.gen} 代当家</span>
       </div>
       <div className="p-subtabs p-tree-mode" role="group" aria-label="家谱范围">
-        <button type="button" aria-pressed={!all} className={all ? '' : 'on'} onClick={() => setAll(false)}>本房直系（{near.size}）</button>
-        <button type="button" aria-pressed={all} className={all ? 'on' : ''} onClick={() => setAll(true)}>全族（{s.members.length}）</button>
+        <button type="button" aria-pressed={view === 'near'} className={view === 'near' ? 'on' : ''} onClick={() => show('near')}>本房直系（{near.size}）</button>
+        <button type="button" aria-pressed={view === 'all'} className={view === 'all' ? 'on' : ''} onClick={() => show('all')}>全族（{s.members.length}）</button>
+        <button type="button" aria-pressed={view === 'roll'} className={view === 'roll' ? 'on' : ''} onClick={() => setView('roll')}>名册</button>
       </div>
-      <div className="p-hint">按住拖动 · 点人看详情　<i className="k head" />当家人链　<i className="k adopt" />领养　<i className="k dead" />已故</div>
-      <div className="p-tree-wrap" ref={wrap} tabIndex={0} aria-label="家谱卷轴，可左右拖动" onPointerDown={down} onPointerMove={move} onPointerUp={() => setTimeout(() => { drag.current = null; }, 0)}>
-        <svg width={width} height={height} className="p-tree" role="img" aria-label="家谱树">
-          {s.members.map((m) =>
-            m.parents.map((pid) => {
-              const a = pos.get(pid);
-              const b = pos.get(m.id);
-              if (!a || !b) return null;
-              const mid = (a.y + BH + b.y) / 2;
-              const on = chain.has(m.id) && chain.has(pid);
-              return <path key={m.id + pid} d={`M${a.x + BW / 2} ${a.y + BH}V${mid}H${b.x + BW / 2}V${b.y}`} className={`p-tl ${on ? 'on' : ''} ${m.origin !== 'birth' ? 'adopt' : ''}`} />;
-            }),
-          )}
-          {s.members.map((m) => {
-            const sp = byId(s, m.spouseId);
-            const a = pos.get(m.id);
-            const b = sp ? pos.get(sp.id) : undefined;
-            return sp && a && b && (sp.spouseId !== m.id || m.id < sp.id) ? <line key={'sp' + m.id} x1={Math.min(a.x, b.x) + BW} y1={a.y + BH / 2} x2={Math.max(a.x, b.x)} y2={b.y + BH / 2} className="p-tl sp" /> : null;
-          })}
-          {s.members.map((m) => {
-            const p = pos.get(m.id);
-            if (!p) return null;
-            const isHead = m.id === s.headId;
-            const b = originBadge(m);
-            return (
-              <g key={m.id} transform={`translate(${p.x},${p.y})`} className={`p-tn ${m.sex} ${m.alive ? '' : 'dead'} ${chain.has(m.id) ? 'chain' : ''} ${isHead ? 'head' : ''} ${m.origin !== 'birth' ? 'adopt' : ''}`} onClick={() => click(m)} tabIndex={0} role="button" aria-label={`${m.name}，${m.alive ? `${ageOf(s, m)}岁` : '已故'}`} onKeyDown={(e) => { if (e.key === 'Enter') setPick(m); }}>
-                <rect width={BW} height={BH} rx={6} ry={6} />
-                <text x={5} y={16} className="n">{m.name}</text>
-                <text x={5} y={30} className="s">{m.birth}{m.death ? `–${m.death}` : ''}</text>
-                <text x={5} y={43} className="s">{m.alive ? `${ageOf(s, m)}岁${m.away ? '·旁支' : ''}` : '已故'}{isHead ? '·当家' : ''}</text>
-                {b && <text x={BW - 14} y={16} className="b">{b}</text>}
-              </g>
-            );
-          })}
-        </svg>
-      </div>
-      {pick && (
-        <div className="p-pop" role="dialog" aria-label={`${pick.name}的人物卡`}>
-          <button type="button" className="p-x" onClick={() => setPick(null)} aria-label="关闭">×</button>
-          <div className="p-pop-h">
-            <PortraitFrame sex={pick.sex} age={ageOf(s, pick)} year={s.year} name={pick.name} size="md" dead={!pick.alive} showBadge usePortrait={pick.id === s.headId} seed={pick.id} />
-            <div>
-              <h4 className="p-name">{pick.name}<small>{relationLabel(s, pick) || (pick.inLaw ? '配偶' : '')}{originBadge(pick) ? ` · ${originBadge(pick) === '嗣' ? '嗣子' : '养子女'}` : ''}</small></h4>
-              <p className="p-sub">{pick.birth}年生{pick.death ? `，${pick.death}年故` : pick.away ? '，在外' : ''} · {pick.alive ? `${ageOf(s, pick)}岁` : `享年${ageOf(s, pick)}`}</p>
-              <p className="p-sub">{pj ? pj.name : '无行当'} · {eduName(pick.edu)} · {pick.trait}{byId(s, pick.spouseId) ? ` · 配偶${byId(s, pick.spouseId)!.name}` : ''}</p>
+      {view === 'roll' ? <Roll s={s} world={world} rel={rel} onPick={choose} /> : (
+        <>
+          <div className="p-tree-tools" role="group" aria-label="看图工具">
+            <button type="button" onClick={() => centre(s.headId, 0.5, true)}>定位当家</button>
+            <button type="button" onClick={() => step(-1)} disabled={zoom <= 0.35} aria-label="缩小">－</button>
+            <button type="button" onClick={() => step(1)} disabled={zoom >= 1.5} aria-label="放大">＋</button>
+            <button type="button" onClick={fit}>看全貌</button>
+            {view === 'all' && (everyone.length > 0 || unfolded.size > 0) && (
+              <button type="button" onClick={() => { setUnfolded(everyone.length ? new Set(s.members.map((m) => m.id)) : new Set()); aim.current = { id: s.headId, at: 0.5 }; }}>{everyone.length ? '展开旁支' : '收起旁支'}</button>
+            )}
+          </div>
+          <div className="p-tree-view">
+            <div className="p-tree-wrap" ref={wrap} tabIndex={0} aria-label="家谱卷轴，可拖动" onPointerDown={down} onPointerMove={move} onPointerUp={() => setTimeout(() => { drag.current = null; }, 0)}>
+              <div className="p-tree-in" style={pick ? { paddingBottom: '65vh' } : undefined}>
+                <div className="p-world" aria-hidden="true">{zoom >= 0.5 && [...rowsY].map(([n, y]) => <i key={n} style={{ top: y * zoom }}>{cn(n)}世</i>)}</div>
+                <svg width={width * zoom} height={height * zoom} viewBox={`0 0 ${width} ${height}`} className="p-tree" role="group" aria-label="家谱树">
+                  {s.members.map((m) => <Lines key={m.id} s={s} m={m} pos={pos} chain={chain} />)}
+                  {s.members.map((m) => {
+                    const p = pos.get(m.id);
+                    if (!p) return null;
+                    const isHead = m.id === s.headId;
+                    const b = originBadge(m);
+                    const more = view === 'all' ? fold.folded.get(m.id) : undefined;
+                    const r = rel.get(m.id) || '族亲';
+                    return (
+                      <g key={m.id} transform={`translate(${p.x},${p.y})`} data-id={m.id} className={`p-tn ${m.sex} ${m.alive ? '' : 'dead'} ${chain.has(m.id) ? 'chain' : ''} ${isHead ? 'head' : ''} ${m.origin !== 'birth' ? 'adopt' : ''} ${m.id === pickId ? 'pick' : ''}`} onClick={() => click(() => choose(m.id))} tabIndex={0} role="button" aria-label={`${m.name}，${r}，${m.alive ? `${ageOf(s, m)}岁` : '已故'}`} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) choose(m.id); }}>
+                        <rect width={BW} height={BH} rx={6} ry={6} />
+                        <text x={5} y={16} className="n">{m.name}</text>
+                        <text x={5} y={30} className="s">{m.alive ? `${ageOf(s, m)}岁${m.away ? ' · 在外' : ''}` : `${m.birth}–${m.death}`}</text>
+                        <text x={5} y={43} className="s">{r}</text>
+                        {b && <text x={BW - 14} y={16} className="b">{b}</text>}
+                        {more && (
+                          <g className="f" transform={`translate(${BW - 34},${BH - 10})`} role="button" tabIndex={0} aria-label={`展开${m.name}名下 ${more} 人`} onClick={(e) => { e.stopPropagation(); click(() => toggle(m.id)); }} onKeyDown={(e) => { if (e.key === 'Enter') toggle(m.id); }}>
+                            <rect width={36} height={20} rx={8} ry={8} />
+                            <text x={18} y={14} textAnchor="middle">+{more}</text>
+                          </g>
+                        )}
+                      </g>
+                    );
+                  })}
+                </svg>
+              </div>
             </div>
           </div>
-          {pick.alive && <Bar label="健康" value={pick.health} max={100} text={`${Math.round(pick.health)}`} tone={pick.health >= 60 ? 'ok' : pick.health >= 30 ? 'warn' : 'bad'} />}
-          <div className="p-bars">{(Object.keys(TALENT_NAME) as TalentKey[]).map((k) => <Bar key={k} label={TALENT_NAME[k]} value={pick.talents[k]} max={10} />)}</div>
-          {pick.alive && pick.ill && <p className="p-flaw">病着：{pick.ill.name}</p>}
-          {pick.flaw && <p className="p-flaw">毛病：{pick.flaw}</p>}
-        </div>
+          <div className="p-hint"><i className="k head" />当家人一脉　<i className="k adopt" />领养　<i className="k dead" />已故　{view === 'all' && fold.folded.size > 0 ? '＋数字：点开看旁支' : ''}</div>
+        </>
       )}
+      {pick && <Person s={s} m={pick} world={world.get(pick.id) ?? 1} rel={rel} onPick={choose} onClose={() => setPickId(null)} open={open} onTree={view === 'roll' ? () => { setView('near'); setZoom((z) => Math.max(z, 0.85)); aim.current = { id: pick.id, at: PICK_TOP }; if (!near.has(pick.id)) { setUnfolded(new Set(s.members.map((x) => x.id))); setView('all'); } } : undefined} />}
+    </div>
+  );
+}
+
+/** 一个人的连线：夫妻之间一道横线；从父母中间引下一道线到他头上 */
+function Lines({ s, m, pos, chain }: { s: GameState; m: Member; pos: Map<string, { x: number; y: number }>; chain: Set<string> }): JSX.Element | null {
+  const me = pos.get(m.id);
+  if (!me) return null;
+  const mate = byId(s, m.spouseId);
+  const mp = mate && pos.get(mate.id);
+  const ps = m.parents.filter((p) => pos.has(p));
+  let line: JSX.Element | null = null;
+  if (ps.length) {
+    const at = ps.map((p) => pos.get(p)!);
+    const [l, r] = [Math.min(...at.map((p) => p.x)), Math.max(...at.map((p) => p.x))];
+    // 父母挨着就从两人中间的横线往下引；隔着别人就从血亲（或头一位）脚下引
+    const side = at.length === 2 && r - l < BW * 1.6 && at[0].y === at[1].y;
+    const from = pos.get(ps.find((p) => !byId(s, p)?.inLaw) ?? ps[0])!;
+    const x = side ? (l + r + BW) / 2 : from.x + BW / 2;
+    const y = side ? at[0].y + BH / 2 : from.y + BH;
+    const mid = me.y - 15;
+    const on = chain.has(m.id) && ps.some((p) => chain.has(p));
+    line = <path d={`M${x} ${y}V${mid}H${me.x + BW / 2}V${me.y}`} className={`p-tl ${on ? 'on' : ''} ${m.origin !== 'birth' ? 'adopt' : ''}`} />;
+  }
+  return (
+    <>
+      {mp && (mate!.spouseId !== m.id || m.id < mate!.id) && <line x1={Math.min(me.x, mp.x) + BW} y1={me.y + BH / 2} x2={Math.max(me.x, mp.x)} y2={mp.y + BH / 2} className="p-tl sp" />}
+      {line}
+    </>
+  );
+}
+
+/** 名册：按世排，可搜名字、只看在世 */
+function Roll({ s, world, rel, onPick }: { s: GameState; world: Map<string, number>; rel: Map<string, string>; onPick: (id: string) => void }): JSX.Element {
+  const [q, setQ] = useState('');
+  const [living, setLiving] = useState(false);
+  const key = q.trim();
+  const list = s.members.filter((m) => (!living || m.alive) && (!key || m.name.includes(key) || (rel.get(m.id) ?? '').includes(key)));
+  const gens = [...new Set(list.map((m) => world.get(m.id)!))].sort((a, b) => b - a);
+  return (
+    <>
+      <div className="p-roll-tools">
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜名字或称谓，如“孙女”" aria-label="搜名字或称谓" />
+        <label><input type="checkbox" checked={living} onChange={(e) => setLiving(e.target.checked)} /> 只看在世</label>
+      </div>
+      <div className="p-roll">
+        {!list.length && <p className="p-empty">没有找到。</p>}
+        {gens.map((g) => {
+          const row = list.filter((m) => world.get(m.id) === g).sort((a, b) => a.birth - b.birth);
+          return (
+            <section key={g}>
+              <h4>{cn(g)}世 · {row.length} 人</h4>
+              <ul>{row.map((m) => (
+                <li key={m.id}><button type="button" className={`${m.id === s.headId ? 'head' : ''} ${m.alive ? '' : 'dead'}`} onClick={() => onPick(m.id)}>
+                  <b>{m.name}{originBadge(m) && `（${originBadge(m)}）`}</b><span>{rel.get(m.id) || '族亲'} · {m.alive ? `${ageOf(s, m)}岁${m.away ? '，在外' : ''}` : `${m.birth}–${m.death}`}</span>
+                </button></li>
+              ))}</ul>
+            </section>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+/** 人物卡：身世、至亲（点了就跳过去）、传家簿里提到他的事 */
+function Person({ s, m, world, rel, onPick, onClose, open, onTree }: { s: GameState; m: Member; world: number; rel: Map<string, string>; onPick: (id: string) => void; onClose: () => void; open: (m: Modal) => void; onTree?: () => void }): JSX.Element {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { box.current?.scrollTo(0, 0); }, [m.id]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent): void => { if (e.key === 'Escape' && !document.querySelector('.m-overlay')) onClose(); };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
+  const age = ageOf(s, m);
+  const kin: [string, Member[]][] = [
+    ['父母', m.parents.map((p) => byId(s, p)).filter((x): x is Member => !!x)],
+    ['配偶', s.members.filter((x) => x.id === m.spouseId || x.spouseId === m.id)],
+    ['手足', s.members.filter((x) => x.id !== m.id && x.parents.some((p) => m.parents.includes(p)))],
+    ['儿女', s.members.filter((x) => x.parents.includes(m.id))],
+  ];
+  // 只取他在世那些年的记载，免得同名的后人混进来
+  const life = s.ledger.filter((l) => l.text.includes(m.name) && l.year >= m.birth && l.year <= (m.death ?? s.year));
+  const shown = [...life.filter((l) => l.big), ...life.filter((l) => !l.big)].slice(0, 6).sort((a, b) => a.year - b.year);
+  return (
+    <div className="p-pop" role="dialog" aria-label={`${m.name}的人物卡`} ref={box}>
+      <button type="button" className="p-x" onClick={onClose} aria-label="关闭">×</button>
+      <div className="p-pop-h">
+        <PortraitFrame sex={m.sex} age={age} year={s.year} name={m.name} size="md" dead={!m.alive} showBadge usePortrait={m.id === s.headId} seed={m.id} />
+        <div>
+          <h4 className="p-name">{m.name}<small>{cn(world)}世 · {rel.get(m.id) || '族亲'}</small></h4>
+          <p className="p-sub">{m.birth}年生{m.death ? `，${m.death}年故，享年${age}` : ` · ${age}岁${m.away ? ' · 在外' : ''}`}</p>
+          <p className="p-sub">{jobById(m.job)?.name ?? '无行当'} · {eduName(m.edu)} · {m.trait}{m.bornTo ? ` · 生家${m.bornTo}` : ''}</p>
+        </div>
+      </div>
+      <div className="p-row">
+        {m.alive && m.id !== s.headId && <button type="button" className="p-btn" onClick={() => open(`kin:${m.id}`)}>近况与安排</button>}
+        {onTree && <button type="button" className="p-btn ghost" onClick={onTree}>在图上看</button>}
+      </div>
+      <div className="p-kin">
+        {kin.filter(([, l]) => l.length).map(([t, l]) => [
+          <span key={t}>{t}</span>,
+          <div key={`${t}l`}>{l.map((x) => <button key={x.id} type="button" className={x.alive ? '' : 'dead'} onClick={() => onPick(x.id)}>{x.name}</button>)}</div>,
+        ])}
+      </div>
+      {m.alive && <Bar label="健康" value={m.health} max={100} text={`${Math.round(m.health)}`} tone={m.health >= 60 ? 'ok' : m.health >= 30 ? 'warn' : 'bad'} />}
+      <div className="p-bars">{(Object.keys(TALENT_NAME) as TalentKey[]).map((k) => <Bar key={k} label={TALENT_NAME[k]} value={m.talents[k]} max={10} />)}</div>
+      {m.alive && m.ill && <p className="p-flaw">病着：{m.ill.name}</p>}
+      {m.flaw && <p className="p-flaw">毛病：{m.flaw}</p>}
+      {shown.length > 0 && <ul className="p-life" aria-label="传家簿里的记载">{shown.map((l, i) => <li key={i}><b>{l.year}</b>{l.text}</li>)}</ul>}
     </div>
   );
 }

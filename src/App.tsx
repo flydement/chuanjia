@@ -200,7 +200,7 @@ export default function App() {
           {tab === 'home' && <HomeTab s={s} run={run} open={setModal} />}
           {tab === 'neighbors' && <Neighbors s={s} run={run} open={setModal} />}
           {tab === 'market' && <Market s={s} run={run} />}
-          {tab === 'tree' && <Tree s={s} />}
+          {tab === 'tree' && <Tree s={s} open={setModal} />}
           {tab === 'book' && <Book s={s} />}
           {tab === 'assets' && <Assets s={s} run={run} />}
         </aside>

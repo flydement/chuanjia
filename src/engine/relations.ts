@@ -99,6 +99,15 @@ export function relationLabel(s: GameState, m: Member): string {
     }
   }
 
+  // 曾祖以上的直系：顺着父母往上找
+  let row = parents.map((p) => ({ m: p, out: !male(p) }));
+  const seen = new Set(row.map((x) => x.m.id));
+  for (let up = 2; row.length; up++) {
+    row = row.flatMap((x) => par(x.m).map((g) => ({ m: g, out: x.out }))).filter((x) => !seen.has(x.m.id) && !!seen.add(x.m.id));
+    const hit = up >= 3 ? row.find((x) => x.m.id === m.id) : undefined;
+    if (hit) return up > 4 ? (male(m) ? '先祖' : '先祖母') : `${hit.out ? '外' : ''}${up === 3 ? '曾' : '高'}${male(m) ? '祖父' : '祖母'}`;
+  }
+
   // 配偶的父母、岳家公婆
   if (sp) {
     for (const g of par(sp)) {

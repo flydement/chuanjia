@@ -114,7 +114,7 @@
 .p-hint .k{display:inline-block;width:12px;height:12px;border:2px solid var(--c3);margin-left:8px}
 .p-hint .k.head{background:var(--c3)}
 .p-hint .k.adopt{border-style:dashed}
-.p-hint .k.dead{opacity:.5;background:var(--c2)}
+.p-hint .k.dead{background:color-mix(in srgb,var(--c4) 70%,var(--c0))}
 .p-tree-wrap{flex:1;overflow:auto;cursor:grab;background:var(--c4);color:var(--c0);border:2px solid var(--c0);margin:8px;box-shadow:inset 0 0 0 2px var(--c3);touch-action:pan-x pan-y;user-select:none}
 .p-tree-wrap:active{cursor:grabbing}
 .p-tn{cursor:pointer}
@@ -220,7 +220,7 @@
 .p-house{display:flex;gap:10px;align-items:center}
 .p-house-ops{display:flex;flex-direction:column;gap:4px;flex:none}
 .p-far summary{cursor:pointer;padding:8px 2px;color:var(--c3);font-size:13px}
-.p-tree-mode{grid-template-columns:1fr 1fr;margin:8px 8px 4px}
+.p-tree-mode{grid-template-columns:repeat(3,1fr);margin:8px 8px 4px}
 @media (max-width:900px){.p-tree-wrap{max-height:70vh}.right{scroll-margin-top:0}.p-tree-mode button,.p-far summary{min-height:44px}}
 
 /* ---- 结局走向 ---- */
@@ -228,3 +228,37 @@
 .p-ends ul{list-style:none;margin:0 0 6px;padding:0}
 .p-ends li{display:grid;grid-template-columns:5.5em 1fr;gap:8px;padding:4px 6px;font-size:13px;border-top:1px dotted var(--c2)}
 .p-ends li.on{background:var(--c3);color:var(--on3);border-radius:8px}
+
+/* ---- 族谱：缩放、世系、名册、人物卡 ---- */
+.p-tree-view{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+.p-tree-view .p-tree-wrap{position:relative}
+.p-tree{display:block;margin:0 auto}
+.p-tree-in{position:relative;min-width:100%;width:max-content;box-sizing:border-box;padding:0 26px}
+.p-world{position:sticky;left:0;margin-left:-26px;width:0;height:0;z-index:1;pointer-events:none}
+.p-world i{position:absolute;left:3px;font-style:normal;font-size:11px;line-height:1.15;width:1.35em;text-align:center;padding:3px 1px;border-radius:6px;background:var(--c1);color:var(--c4)}
+.p-tree-tools{display:flex;gap:5px;flex-wrap:wrap;padding:2px 8px}
+.p-tree-tools button{min-height:32px;min-width:38px;padding:3px 9px;font-size:12px;border-radius:9px;border:2px solid var(--c2);background:var(--c0);color:var(--c4);box-shadow:none}
+.p-tree-tools button:disabled{opacity:.45}
+.p-tn.pick rect:first-of-type{stroke:var(--c1);stroke-width:5;stroke-dasharray:none}
+.p-tree .p-tn .f.f rect{fill:var(--c1);stroke:var(--c0);stroke-width:1.5;stroke-dasharray:none}
+.p-tree .p-tn .f.f text{fill:var(--c4);font-size:11px;font-weight:700;pointer-events:none}
+.p-roll{flex:1;overflow:auto;padding:4px 10px 12px;min-height:0}
+.p-roll-tools{display:flex;gap:10px;align-items:center;padding:4px 10px;font-size:13px}
+.p-roll-tools input[type=search]{flex:1;min-width:0;min-height:38px;padding:4px 10px;font:inherit;border-radius:10px;border:2px solid var(--c2);background:var(--c0);color:var(--c4)}
+.p-roll-tools input[type=search]::placeholder{color:var(--c3);opacity:1}
+.p-roll h4{position:sticky;top:0;margin:0;padding:6px 2px;font-size:13px;color:var(--c3);background:var(--c1);z-index:1}
+.p-roll ul{list-style:none;margin:0 0 6px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.p-roll li button{width:100%;min-height:44px;padding:5px 9px;text-align:left;border-radius:10px;border:2px solid var(--c2);background:var(--c0);color:var(--c4);box-shadow:none}
+.p-roll li button b{display:block;font-size:14px}
+.p-roll li button span{font-size:12px;color:var(--c3)}
+.p-roll li button.head{border-color:var(--c4)}
+.p-roll li button.dead{border-style:dotted}
+.p-pop{max-height:58%;overflow:auto;overscroll-behavior:contain}
+.p-kin{display:grid;grid-template-columns:3em 1fr;gap:4px 8px;align-items:center;margin:8px 0;font-size:13px}
+.p-kin>span{color:var(--c3)}
+.p-kin>div{display:flex;flex-wrap:wrap;gap:5px}
+.p-kin button{min-height:32px;padding:3px 9px;font-size:13px;border-radius:9px;border:2px solid var(--c2);background:var(--c1);color:var(--c4);box-shadow:none}
+.p-kin button.dead{border-style:dotted}
+.p-life{list-style:none;margin:6px 0 0;padding:0;font-size:12px;line-height:1.7}
+.p-life b{margin-right:8px;color:var(--c3)}
+@media (max-width:900px){.p-tree-tools button{min-height:44px}.p-tree-view{min-height:56vh}.p-kin button{min-height:40px}.p-roll{max-height:70vh}}

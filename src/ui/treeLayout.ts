@@ -86,3 +86,53 @@ export function layoutTree(s: GameState, only?: Set<string>): TreeLayout {
   }
   return { pos, width: Math.max(300, x - GX * 2 + PAD), height: rows * (BH + GY) - GY + PAD * 2, rows };
 }
+
+/** 全族图里先收起的旁支：不在直系里的人，他的后代（连同配偶）先不画，数目记在他头上；open 里的展开 */
+export function foldBranches(s: GameState, near: Set<string>, open: Set<string>): { show: Set<string>; folded: Map<string, number> } {
+  const kidsOf = new Map<string, Member[]>();
+  for (const m of s.members) for (const p of m.parents) kidsOf.set(p, [...(kidsOf.get(p) ?? []), m]);
+  const mates = new Map<string, Member[]>();
+  for (const m of s.members) if (m.spouseId) for (const [a, b] of [[m.spouseId, m], [m.id, byId(s, m.spouseId)]] as const) if (b) mates.set(a, [...(mates.get(a) ?? []), b]);
+  /** 某人名下的后代，连同后代的配偶 */
+  const below = (id: string): Set<string> => {
+    const out = new Set<string>();
+    const walk = (x: string): void => {
+      for (const k of kidsOf.get(x) ?? []) {
+        if (out.has(k.id)) continue;
+        out.add(k.id);
+        for (const w of mates.get(k.id) ?? []) out.add(w.id);
+        walk(k.id);
+      }
+    };
+    walk(id);
+    return out;
+  };
+  const hide = new Set<string>();
+  const folded = new Map<string, number>();
+  for (const m of s.members) {
+    if (near.has(m.id) || m.inLaw || open.has(m.id)) continue;
+    const list = [...below(m.id)].filter((id) => !near.has(id));
+    if (!list.length) continue;
+    folded.set(m.id, list.length);
+    list.forEach((id) => hide.add(id));
+  }
+  const show = new Set(s.members.filter((m) => !hide.has(m.id)).map((m) => m.id));
+  for (const id of folded.keys()) if (!show.has(id)) folded.delete(id);
+  return { show, folded };
+}
+
+/** 每人是第几世（谱上最早的一辈为一世，配偶随本家） */
+export function worldOf(s: GameState): Map<string, number> {
+  const out = new Map<string, number>();
+  const calc = (m: Member, guard = 0): number => {
+    const done = out.get(m.id);
+    if (done) return done;
+    const ps = m.parents.map((p) => byId(s, p)).filter((p): p is Member => !!p);
+    const mate = byId(s, m.spouseId);
+    const n = guard > 60 ? 1 : ps.length ? Math.max(...ps.map((p) => calc(p, guard + 1))) + 1 : m.inLaw && mate && !mate.inLaw ? calc(mate, guard + 1) : 1;
+    out.set(m.id, n);
+    return n;
+  };
+  s.members.forEach((m) => calc(m));
+  return out;
+}
