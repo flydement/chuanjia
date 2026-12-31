@@ -218,7 +218,13 @@
 .p-todo>b{font-size:13px;color:var(--c3)}
 .p-todo .p-btn{font-size:13px}
 .p-house{display:flex;gap:10px;align-items:center}
-.p-house .p-btn{flex:none}
+.p-house-ops{display:flex;flex-direction:column;gap:4px;flex:none}
 .p-far summary{cursor:pointer;padding:8px 2px;color:var(--c3);font-size:13px}
 .p-tree-mode{grid-template-columns:1fr 1fr;margin:8px 8px 4px}
 @media (max-width:900px){.p-tree-wrap{max-height:70vh}.right{scroll-margin-top:0}.p-tree-mode button,.p-far summary{min-height:44px}}
+
+/* ---- 结局走向 ---- */
+.p-ends{padding:0 10px;border:2px solid var(--c2);border-radius:12px;background:var(--c0)}
+.p-ends ul{list-style:none;margin:0 0 6px;padding:0}
+.p-ends li{display:grid;grid-template-columns:5.5em 1fr;gap:8px;padding:4px 6px;font-size:13px;border-top:1px dotted var(--c2)}
+.p-ends li.on{background:var(--c3);color:var(--on3);border-radius:8px}

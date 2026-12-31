@@ -1,4 +1,5 @@
 import type { Card, Flag, Fx, GameState, Heirloom, Member, Neighbor, Opt, Orphan, Origin, Sex, Suitor, TalentKey, Talents } from './types';
+import { TALENT_NAME } from './types';
 import { chance, clamp, pick, ri, rnd, weighted } from './rng';
 import { CARDS, cardById } from './events';
 import {
@@ -159,10 +160,12 @@ export function livingCost(s: GameState): number {
 export const SHOP_LEVEL_NAME = ['', '小门面', '老字号', '大商行'] as const;
 export const SHOP_LEVEL_MULT = [0, 1, 1.45, 2.0] as const;
 
+/** 产业多了照看不过来：头 full 份收足租，再往后每添一份多收的越来越少 */
+export const effectiveUnits = (n: number, full: number): number => (n <= full ? n : full + Math.sqrt(n - full + 0.25) - 0.5);
 export function rentIncome(s: GameState): number {
   const f = factor(s);
   const lv = Math.max(1, Math.min(3, s.assets.shopLevel ?? 1));
-  return s.assets.land * 1.0 * f + (s.assets.shops ?? 0) * 3.2 * SHOP_LEVEL_MULT[lv] * f;
+  return effectiveUnits(s.assets.land, 12) * 1.0 * f + effectiveUnits(s.assets.shops ?? 0, 4) * 3.2 * SHOP_LEVEL_MULT[lv] * f;
 }
 
 // ——— 效果 ———
@@ -457,6 +460,94 @@ function leaveHome(s: GameState, m: Member): void {
   for (const k of s.members) if (k.alive && !k.away && k.parents.includes(m.id) && ageOf(s, k) < 18) k.away = true;
 }
 
+// ——— 安排家里人：教导、行当、分家、接回 ———
+function teachOne(s: GameState, k: Member, key: TalentKey): string {
+  k.talents[key] = clamp(k.talents[key] + 1, 1, 10);
+  k.edu += 1;
+  bumpStyle(s, 'study');
+  return `你教${k.name}学了一阵${TALENT_NAME[key]}。`;
+}
+/** 指定教哪个孩子、教哪一样；和“教孩子”算同一种行动 */
+export function teachKin(s: GameState, id: string, key: TalentKey): string {
+  const why = planWhy(s);
+  if (why) return why;
+  const k = minors(s).find((m) => m.id === id);
+  if (!k) return '只能教家里没成年的孩子';
+  if (k.talents[key] >= 10) return `${k.name}的${TALENT_NAME[key]}已经到顶了`;
+  const msg = teachOne(s, k, key) + festivalBonus(s, 'teach');
+  return spendMonth(s, 'teach', msg);
+}
+/** 家里成年人能改做的行当，按天赋合不合适排 */
+export function kinJobs(s: GameState, m: Member): { id: string; name: string; talent: TalentKey }[] {
+  return jobsFor(s.year, m.sex).filter((j) => j.id !== m.job)
+    .sort((a, b) => b.base * (0.7 + 0.06 * m.talents[b.talent]) - a.base * (0.7 + 0.06 * m.talents[a.talent]))
+    .slice(0, 6).map((j) => ({ id: j.id, name: j.name, talent: j.talent }));
+}
+/** 换行当要从头学起，对方也未必听你的：天赋越对路越肯去 */
+export const kinJobChance = (m: Member, talent: TalentKey): number => clamp(0.4 + m.talents[talent] * 0.06, 0.4, 0.95);
+export function setKinJob(s: GameState, id: string, jobId: string): string {
+  const why = planWhy(s);
+  if (why) return why;
+  const m = byId(s, id);
+  if (!m?.alive || m.away || ageOf(s, m) < 16 || m.id === actor(s).id) return '不能给这位安排行当';
+  const j = kinJobs(s, m).find((x) => x.id === jobId);
+  if (!j) return '眼下没有这个行当';
+  if (!chance(s, kinJobChance(m, j.talent))) return spendMonth(s, 'kinjob', `劝${m.name}改行做${j.name}，没说动。`);
+  m.job = j.id;
+  m.jobYears = 0;
+  return spendMonth(s, 'kinjob', `${m.name}改了行，去做${j.name}，从头学起。`);
+}
+/** 一家子：本人、同在一处的配偶、没成年的孩子 */
+function houseOf(s: GameState, m: Member): Member[] {
+  const sp = spouseOf(s, m);
+  return [m, ...(sp && sp.away === m.away ? [sp] : []), ...s.members.filter((k) => k.alive && k.away === m.away && ageOf(s, k) < 18 && (k.parents.includes(m.id) || (!!sp && k.parents.includes(sp.id))))];
+}
+export const settleCost = (s: GameState): number => 5 * factor(s);
+export function splitWhy(s: GameState, m: Member | undefined): string | null {
+  if (!m?.alive || m.away || m.inLaw) return '不能分出去';
+  if (m.id === s.headId || m.id === s.regentId || ageOf(s, m) < 18 || spouseOf(s, m)?.id === s.headId) return '不能分出去';
+  if (s.assets.cash < settleCost(s)) return `安家费不够，要备 ${moneyText(s, settleCost(s))}`;
+  return null;
+}
+/** 给一笔安家费，让成年家人带着小家分出去另过 */
+export function splitKin(s: GameState, id: string): string {
+  const m = byId(s, id);
+  const why = planWhy(s) ?? splitWhy(s, m);
+  if (why) return why;
+  s.assets.cash -= settleCost(s);
+  for (const x of houseOf(s, m!)) x.away = true;
+  if (s.kinMatch?.id === id) s.kinMatch = null;
+  s.favors.push({ who: `${m!.name}（分家）`, kind: '人欠我们', value: 1, year: s.year });
+  const text = `给了${m!.name}一笔安家费，分出去另立门户。`;
+  log(s, text);
+  return spendMonth(s, 'split', text);
+}
+export const HOME_CAP = 14;
+export function recallWhy(s: GameState, m: Member | undefined): string | null {
+  const h = head(s);
+  if (!m?.alive || !m.away || m.inLaw) return '不能接回来';
+  if (m.out) return '已经是别家的人了，逢年过节多走动';
+  const line = m.parents.includes(h.id) || m.parents.some((p) => h.parents.includes(p) || !!byId(s, p)?.parents.includes(h.id));
+  if (!line) return '隔得远了，只能走动';
+  if (home(s).length + houseOf(s, m).length > HOME_CAP) return '家里住不下了';
+  return null;
+}
+/** 劝在外的儿孙、兄弟姐妹搬回来住；名声好、家里没债更容易劝动 */
+export const recallChance = (s: GameState): number => clamp(0.55 + (s.rep - 35) / 200 - (s.assets.debt > 0 ? 0.2 : 0), 0.2, 0.9);
+export function recallKin(s: GameState, id: string): string {
+  const m = byId(s, id);
+  const why = planWhy(s) ?? recallWhy(s, m);
+  if (why) return why;
+  if (!chance(s, recallChance(s))) return spendMonth(s, 'recall', `去劝${m!.name}搬回来，没劝动，说在外头过惯了。`);
+  const group = houseOf(s, m!);
+  for (const x of group) x.away = false;
+  const sp = spouseOf(s, m!);
+  if (sp) m!.wed = sp.wed = s.year;
+  const text = `${m!.name}${group.length > 1 ? '一家' : ''}搬回来住了。`;
+  log(s, text);
+  return spendMonth(s, 'recall', text);
+}
+
 // ——— 生病与请大夫 ———
 const ILLS = (year: number): string[] => (year < 1950 ? ['风寒', '咳喘', '痢疾', '热病'] : year < 1990 ? ['肺炎', '胃病', '肝炎', '哮喘'] : ['肺炎', '高血压', '心脏病', '胃病']);
 /** 请大夫：花钱花一个月，能不能治好看运气，没治好也会减轻、今年更容易熬过去 */
@@ -654,12 +745,7 @@ export function act(s: GameState, id: ActionId, target?: string): string {
       break;
     }
     case 'teach': {
-      const k = pick(s, minors(s));
-      const key = pick(s, T_KEYS);
-      k.talents[key] = clamp(k.talents[key] + 1, 1, 10);
-      k.edu += 1;
-      bumpStyle(s, 'study');
-      msg = `你教${k.name}学了一阵。`;
+      msg = teachOne(s, pick(s, minors(s)), pick(s, T_KEYS));
       break;
     }
     case 'social': {
@@ -909,7 +995,11 @@ export function doCareer(s: GameState, how: 'inherit' | string): string {
 export function landPrice(s: GameState): number {
   return 6 * landMult(s.year) * factor(s);
 }
+/** 县城就这么大，田和铺面能买到的有限；事件送的、旧存档里超出的照样留着 */
+export const LAND_CAP = 50;
+export const SHOP_CAP = 12;
 export function buyLand(s: GameState): string {
+  if (s.assets.land >= LAND_CAP) return `附近能买的田都在你家名下了（${LAND_CAP} 亩）`;
   const cost = landPrice(s);
   if (s.assets.cash < cost) return `钱不够，置办一处地产需 ${moneyText(s, cost)}`;
   s.assets.cash -= cost;
@@ -1007,6 +1097,7 @@ export function shopPrice(s: GameState): number {
   return 16 * landMult(s.year) * factor(s);
 }
 export function buyShop(s: GameState): string {
+  if ((s.assets.shops ?? 0) >= SHOP_CAP) return `街上肯出手的门面都买下了（${SHOP_CAP} 间）`;
   const cost = shopPrice(s);
   if (s.assets.cash < cost) return `钱不够，购置一间门面商铺需 ${moneyText(s, cost)}`;
   s.assets.cash -= cost;
@@ -1291,6 +1382,29 @@ export function choose(s: GameState, idx: number): string {
 }
 
 // ——— 年终结算 ———
+/** 债过了 60 的线：变卖铺子、田、自购宅抵债；卖光了还超过 80，债主认赔一截。免得利滚利几十年永世不得翻身 */
+function settleHeavyDebt(s: GameState, lines: string[]): void {
+  const f = factor(s);
+  const pay = (v: number, what: string): void => {
+    const used = Math.min(v, s.assets.debt);
+    s.assets.debt -= used;
+    s.assets.cash += v - used;
+    lines.push(`债主上门，${what}抵了 ${moneyText(s, used)} 的债。`);
+  };
+  const unit = landMult(s.year) * f;
+  const need = (price: number, have: number): number => Math.min(have, Math.ceil((s.assets.debt - 60 * f) / price));
+  const shops = need(13 * unit, s.assets.shops ?? 0);
+  if (shops > 0) { s.assets.shops = (s.assets.shops ?? 0) - shops; pay(shops * 13 * unit, `${shops} 间门面`); }
+  const land = need(5 * unit, s.assets.land);
+  if (land > 0) { s.assets.land -= land; pay(land * 5 * unit, `${land} 亩田`); }
+  if (s.assets.debt > 60 * f && s.assets.houseOwned) { s.assets.houseOwned = false; pay(12 * unit, '自购的宅子'); }
+  if (s.assets.debt > 80 * f) {
+    s.assets.debt = 50 * f;
+    s.rep = clamp(s.rep - 12, 0, 100);
+    log(s, `${s.familyName}家破了产。债主们坐下来商量，认赔一截，剩下的 ${moneyText(s, s.assets.debt)} 慢慢还。`, true);
+    lines.push('家里破了产，债主认赔了一截，名声大跌。');
+  }
+}
 /** 现钱不够或还欠着债时，先从钱庄/银行存款里支，不让家里一边存钱一边背债 */
 function coverFromBank(s: GameState, lines: string[]): void {
   const short = s.assets.debt - s.assets.cash;
@@ -1335,7 +1449,7 @@ export function settleYear(s: GameState): void {
     s.rep = clamp(s.rep - 1, 0, 100);
     s.debtCrisis = true;
     lines.push('债压得全家抬不起头。');
-    if (s.assets.land > 0 && s.assets.debt > 60 * f) lines.push(sellLand(s));
+    if (s.assets.debt > 60 * f) settleHeavyDebt(s, lines);
   }
   lines.unshift(`进项 ${moneyText(s, inc)}，开销 ${moneyText(s, cost + interest)}。`);
   s.rep = clamp(s.rep + (rnd(s) < Math.abs(35 - s.rep) / 25 ? Math.sign(35 - s.rep) : 0), 0, 100);
@@ -1703,31 +1817,29 @@ export function toggleKids(s: GameState): void {
 }
 
 // ——— 结局 ———
+export const FUJIA_WEALTH = 4000;
+/** 照眼下的光景收场会是哪种结局；真正收场时也用它 */
+export function endingIdOf(s: GameState, extinct = false): string {
+  const living = alive(s);
+  const w = wealth(s);
+  if (extinct || !living.length) return 'duandai';
+  if (s.assets.debt > 30 * factor(s) && s.rep < 25) return 'piaoling';
+  if (s.debtCrisis && w > 1200) return 'dongshan';
+  if (w > FUJIA_WEALTH) return 'fujia';
+  if (living.length >= 36 && depthOf(s) >= 8) return 'xiangyan';
+  if (s.jobChain.length >= 4 && new Set(s.jobChain.slice(-4)).size === 1) return 'shouyi';
+  if (s.houseStyles.includes('书香门第') && living.filter((m) => m.edu >= 14).length >= 5) return 'shuxiang';
+  if ((hasFlag(s, 'house_kept') || hasFlag(s, 'house_guard')) && s.assets.land > 0) return 'laozhai';
+  if (s.adoptedCount >= 4 && living.filter((m) => m.origin !== 'birth').length >= 3) return 'xinzhi';
+  if (living.filter((m) => m.away).length >= 12) return 'sanluo';
+  if (s.rep >= 70 && w > 500) return 'yijin';
+  return 'pingfan';
+}
 export function finish(s: GameState, extinct = false): void {
   s.phase = 'over';
-  const aliveN = alive(s).length;
-  let id = 'pingfan';
-  const w = wealth(s);
-  const sameJob = new Set(s.jobChain.slice(-4)).size === 1 && s.jobChain.length >= 4;
-  const awayN = alive(s).filter((m) => m.away).length;
-  void awayN;
-  const adoptedAlive = alive(s).filter((m) => m.origin !== 'birth').length;
-  if (extinct || aliveN === 0 || candidatesExtinct(s)) id = 'duandai';
-  else if (s.assets.debt > 30 * factor(s) && s.rep < 25) id = 'piaoling';
-  else if (s.debtCrisis && w > 1200) id = 'dongshan';
-  else if (w > 3000) id = 'fujia';
-  else if (aliveN >= 36 && depthOf(s) >= 8) id = 'xiangyan';
-  else if (sameJob) id = 'shouyi';
-  else if (s.houseStyles.includes('书香门第') && alive(s).filter((m) => m.edu >= 14).length >= 5) id = 'shuxiang';
-  else if (hasFlag(s, 'house_kept') && s.assets.land > 0) id = 'laozhai';
-  else if (s.adoptedCount >= 4 && adoptedAlive >= 3) id = 'xinzhi';
-  else if (s.members.filter((m) => m.alive && m.away).length >= 12) id = 'sanluo';
-  else if (s.rep >= 70 && w > 500) id = 'yijin';
+  const id = endingIdOf(s, extinct);
   s.ending = { id, title: ENDING_DEFS.find((e) => e.id === id)!.title, text: endingText(s, id) };
   log(s, `结局：${s.ending.title}`, true);
-}
-function candidatesExtinct(s: GameState): boolean {
-  return !s.members.some((m) => m.alive && !m.inLaw) && !alive(s).length;
 }
 const cnNum = (n: number): string => {
   const d = '零一二三四五六七八九';

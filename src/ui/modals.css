@@ -80,7 +80,7 @@
 .m-tag{display:inline-block;font-size:11px;font-weight:700;padding:0 5px;margin-left:4px;border:2px solid var(--m-ink);vertical-align:middle}
 .m-flaw{color:var(--m-ink);font-size:13px;padding:2px 6px;border:2px dashed var(--m-ink)}
 .m-flaw.hide{border-color:var(--m-line);color:var(--m-muted)}
-.m-meter{display:grid;grid-template-columns:3em 1fr 1.6em;gap:6px;align-items:center;font-size:12px}
+.m-meter{display:grid;grid-template-columns:3em 1fr 2.2em;gap:6px;align-items:center;font-size:12px}
 .m-meter-b{display:flex;gap:2px}
 .m-meter-b i{display:block;height:8px;flex:1;border:1px solid var(--m-ink);background:transparent}
 .m-meter-b i.on{background:var(--m-ink)}
@@ -155,3 +155,4 @@ html.reduce .m-overlay,html.reduce .m-dialog,html.reduce .m-tour-box{animation:n
 .m-kin-meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 18px;margin:10px 0}
 .m-kin-ill{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 .m-kin-wed small{display:block;font-weight:400;font-size:12px}
+.m-kin-odds{margin-left:6px;font-size:11px;opacity:.75}

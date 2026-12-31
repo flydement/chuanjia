@@ -204,8 +204,18 @@ export const SPOUSE_SURNAMES = ['王', '李', '张', '刘', '杨', '赵', '孙',
 
 export const TRAITS = ['勤快', '精明', '倔强', '温厚', '爱热闹', '寡言', '好强', '胆小', '仗义', '心细'];
 
-export const ENDING_DEFS: { id: string; title: string }[] = [
-  { id: 'xiangyan', title: '香烟不绝' }, { id: 'shuxiang', title: '书香门第' }, { id: 'shouyi', title: '手艺传家' }, { id: 'yijin', title: '衣锦还乡' },
-  { id: 'fujia', title: '富甲一方' }, { id: 'sanluo', title: '散落四方' }, { id: 'dongshan', title: '东山再起' }, { id: 'pingfan', title: '平凡是福' },
-  { id: 'laozhai', title: '老宅春秋' }, { id: 'xinzhi', title: '新枝' }, { id: 'piaoling', title: '半世飘零' }, { id: 'duandai', title: '断了香火' },
+/** 十二种结局，按判定先后排列；hint 是给玩家看的条件，和 game.ts 的 endingIdOf 对应 */
+export const ENDING_DEFS: { id: string; title: string; hint: string }[] = [
+  { id: 'duandai', title: '断了香火', hint: '家里再没有人能接班' },
+  { id: 'piaoling', title: '半世飘零', hint: '收场时欠着重债，名声又低' },
+  { id: 'dongshan', title: '东山再起', hint: '曾被债压垮，后来又攒下厚实家业' },
+  { id: 'fujia', title: '富甲一方', hint: '家产做到全县数一数二' },
+  { id: 'xiangyan', title: '香烟不绝', hint: '在世 36 人以上，家谱传到 8 代' },
+  { id: 'shouyi', title: '手艺传家', hint: '接连四任当家人都做同一行' },
+  { id: 'shuxiang', title: '书香门第', hint: '有“书香门第”家风，在世的读书人不少于 5 位' },
+  { id: 'laozhai', title: '老宅春秋', hint: '修过祖宅、一直没卖，手里还有田' },
+  { id: 'xinzhi', title: '新枝', hint: '收养过 4 个以上的孩子，至少 3 位在世' },
+  { id: 'sanluo', title: '散落四方', hint: '在外的旁支达到 12 人' },
+  { id: 'yijin', title: '衣锦还乡', hint: '名声 70 以上，家底殷实' },
+  { id: 'pingfan', title: '平凡是福', hint: '平平安安过完该过的日子' },
 ];

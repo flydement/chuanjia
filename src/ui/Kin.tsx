@@ -1,7 +1,9 @@
 import type { JSX } from 'react';
 import type { GameState, Member } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
-import { askKin, callDoctor, currentMonth, doctorCost, kinChance, kinMatch, kinWedWhy, marriageStyle, marryKin, outGift, type KinMode } from '../engine/game';
+import { useState } from 'react';
+import { actor } from '../engine/state';
+import { askKin, callDoctor, currentMonth, doctorCost, kinChance, kinJobChance, kinJobs, kinMatch, kinWedWhy, marriageStyle, marryKin, outGift, recallChance, recallKin, recallWhy, setKinJob, settleCost, splitKin, splitWhy, teachKin, type KinMode } from '../engine/game';
 import { ageOf, byId, factor, kidsOf } from '../engine/state';
 import { relationLabel } from '../engine/relations';
 import { jobById } from '../engine/world';
@@ -18,6 +20,7 @@ const flow = (base: number, inWord: string, outWord: string, s: GameState): stri
 
 /** 家人卡：近况、看病、说亲 */
 export function KinModal({ s, id, run, close }: { s: GameState; id: string; run: Run; close: () => void }): JSX.Element | null {
+  const [askSplit, setAskSplit] = useState(false);
   const m = byId(s, id);
   if (!m) return null;
   const age = ageOf(s, m);
@@ -27,6 +30,11 @@ export function KinModal({ s, id, run, close }: { s: GameState; id: string; run:
   const noMonth = s.phase !== 'plan' ? '现在不能行动' : s.ap < 1 ? '今年的月份用完了' : null;
   const suitors = s.kinMatch?.id === id ? s.kinMatch.suitors : [];
   const lowCash = s.assets.cash < doctorCost(s);
+  const boss = ageOf(s, actor(s)) < 18 ? '代管期内只能休养' : noMonth;
+  const here = m.alive && !m.away;
+  const isActor = m.id === actor(s).id;
+  const noSplit = splitWhy(s, m);
+  const noRecall = recallWhy(s, m);
   const girl = m.sex === 'f';
   const wed = (sid: string, mode: KinMode): void => {
     run((g) => marryKin(g, sid, mode));
@@ -83,6 +91,41 @@ export function KinModal({ s, id, run, close }: { s: GameState; id: string; run:
               </div>
             ))}
           </div>
+        </section>
+      )}
+      {here && age < 18 && !isActor && (
+        <section>
+          <h3>亲自教一样</h3>
+          <div className="m-seg">
+            {TK.map((k) => <button key={k} type="button" disabled={!!boss || m.talents[k] >= 10} title={boss ?? ''} onClick={() => run((g) => teachKin(g, id, k))}>{TALENT_NAME[k]} +1</button>)}
+          </div>
+          <p className="m-muted">每教一回花一个月，学问也跟着长。</p>
+        </section>
+      )}
+      {here && age >= 18 && !isActor && (
+        <section>
+          <h3>换个行当</h3>
+          <div className="m-seg">
+            {kinJobs(s, m).map((j) => <button key={j.id} type="button" disabled={!!boss} title={boss ?? ''} onClick={() => run((g) => setKinJob(g, id, j.id))}>{j.name}<small className="m-kin-odds">{oddsWord(kinJobChance(m, j.talent))}</small></button>)}
+          </div>
+          <p className="m-muted">花一个月去劝，未必肯听；改了行要从头学起。</p>
+        </section>
+      )}
+      {here && !isActor && age >= 18 && (!noSplit || noSplit.startsWith('安家费')) && (
+        <section>
+          <h3>分家</h3>
+          {askSplit ? (
+            <div className="m-row"><span>给 {money(settleCost(s), s.year)} 安家费，让{m.name}{sp?.alive || kids.length ? '一家' : ''}搬出去？</span>
+              <button type="button" className="m-btn primary" disabled={!!boss || !!noSplit} onClick={() => { run((g) => splitKin(g, id)); setAskSplit(false); }}>分出去</button>
+              <button type="button" className="m-btn text" onClick={() => setAskSplit(false)}>算了</button></div>
+          ) : <button type="button" className="m-btn" disabled={!!boss || !!noSplit} title={boss ?? noSplit ?? ''} onClick={() => setAskSplit(true)}>分出去另过 · 1月</button>}
+          {noSplit && <p className="m-muted">{noSplit}</p>}
+        </section>
+      )}
+      {m.alive && m.away && !m.inLaw && (
+        <section>
+          <h3>接回来住</h3>
+          {noRecall ? <p className="m-muted">{noRecall}。</p> : <button type="button" className="m-btn" disabled={!!boss} title={boss ?? ''} onClick={() => run((g) => recallKin(g, id))}>劝他们搬回来 · 1月 · {oddsWord(recallChance(s))}</button>}
         </section>
       )}
       {m.alive && !m.away && !m.inLaw && !sp && age < 18 && <p className="m-muted">满 18 岁就可以说亲了。</p>}

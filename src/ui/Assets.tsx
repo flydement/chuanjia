@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { GameState } from '../engine/types';
-import { addWish, buyLand, buyShop, callAllFavors, callFavor, heirloomValue, landPrice, rentIncome, repayAllFavors, repayDebt, repayFavor, sellHeirloom, sellLand, shopPrice } from '../engine/game';
+import { LAND_CAP, SHOP_CAP, addWish, buyLand, buyShop, callAllFavors, callFavor, heirloomValue, landPrice, rentIncome, repayAllFavors, repayDebt, repayFavor, sellHeirloom, sellLand, shopPrice } from '../engine/game';
 import { byId, fixedAssetsValue } from '../engine/state';
 import { STYLES } from '../engine/world';
 import { money, num } from './format';
@@ -41,7 +41,7 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
         <button
           type="button"
           className="p-btn"
-          disabled={s.assets.cash < lp}
+          disabled={s.assets.cash < lp || s.assets.land >= LAND_CAP}
           title={`需备 ${money(lp, s.year)}`}
           onClick={() => run((g) => buyLand(g))}
         >
@@ -50,7 +50,7 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
         <button
           type="button"
           className="p-btn"
-          disabled={s.assets.cash < sp}
+          disabled={s.assets.cash < sp || (s.assets.shops ?? 0) >= SHOP_CAP}
           title={`需备 ${money(sp, s.year)}`}
           onClick={() => run((g) => buyShop(g))}
         >

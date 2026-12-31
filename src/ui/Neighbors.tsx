@@ -17,7 +17,7 @@ import { jobById } from '../engine/world';
 import { PortraitFrame } from './PortraitFrame';
 import { Bar } from './HomeTab';
 import { eduName, money } from './format';
-import type { Run } from './types';
+import type { Modal, Run } from './types';
 import './panel.css';
 
 function relTone(v: number): 'ok' | 'warn' | 'bad' {
@@ -33,7 +33,7 @@ function relWord(v: number): string {
   return '有些生分';
 }
 
-export function Neighbors({ s, run }: { s: GameState; run: Run }) {
+export function Neighbors({ s, run, open }: { s: GameState; run: Run; open: (m: Modal) => void }) {
   const nbs = ensureNeighbors(s);
   const branches = branchMembers(s);
   const noAp = s.phase !== 'plan' || s.ap < 1;
@@ -54,7 +54,10 @@ export function Neighbors({ s, run }: { s: GameState; run: Run }) {
         <span className="p-mcard-sub">{ageOf(s, m)}岁 · {jobById(m.job)?.name ?? '自过日子'} · {eduName(m.edu)}</span>
         {(spouse || kids.length > 0) && <span className="p-mcard-sub">{[spouse && `配偶${spouse.name}`, kids.length > 0 && `孩子${kids.map((k) => `${k.name}${ageOf(s, k)}岁`).join('、')}`].filter(Boolean).join('；')}</span>}
       </div>
-      <button type="button" className="p-btn" disabled={noAp} title="寄家书或登门走动，消耗 1 月" onClick={() => run((g) => visitBranch(g, m.id))}>走动 · 1月</button>
+      <div className="p-house-ops">
+        <button type="button" className="p-btn" disabled={noAp} title="寄家书或登门走动，消耗 1 月" onClick={() => run((g) => visitBranch(g, m.id))}>走动 · 1月</button>
+        <button type="button" className="p-btn ghost" onClick={() => open(`kin:${m.id}`)}>近况</button>
+      </div>
     </li>
   );
 

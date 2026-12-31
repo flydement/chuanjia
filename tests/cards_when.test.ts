@@ -31,10 +31,11 @@ function violations(s: GameState, pool: Card[]): string[] {
 }
 
 describe('卡片的出场条件与文案一致', () => {
-  it('随机 30 局，每年所有可抽到的卡：文案提到的人家里都有', () => {
+  // 共 30 局，分三组跑，免得机器忙时单条测试超时
+  it.each([0, 10, 20])('随机 30 局（第 %i 局起的 10 局），每年所有可抽到的卡：文案提到的人家里都有', (from) => {
     const bad = new Map<string, string>();
     let scanned = 0;
-    for (let i = 0; i < 30; i++) {
+    for (let i = from; i < from + 10; i++) {
       const st = STRATEGIES[i % STRATEGIES.length];
       const s = newGame(7000 + i, i % 2 ? 'f' : 'm');
       for (let g = 0; s.phase !== 'over' && g < 1000; g++) {
@@ -48,7 +49,7 @@ describe('卡片的出场条件与文案一致', () => {
         playYear(s, st);
       }
     }
-    expect(scanned).toBeGreaterThan(10000);
+    expect(scanned).toBeGreaterThan(10000 / 3);
     expect(Array.from(bad.values())).toEqual([]);
   });
 

@@ -282,7 +282,7 @@ echo('e_migrate', 'migrated', 50, 100, '南洋来信', '一封辗转多年的信
   O('请他们资助修祠堂', { cash: 12, rep: 2, unflag: 'migrated' }, '祠堂修好了。'),
 ]);
 echo('e_house', 'house_kept', 5, 60, '老宅又被人看中了', '有人想出高价买下祖宅，说要改成民宿。', [
-  O('不卖，留作传家', { rep: 3, style: 'family', unflag: 'house_kept' }, '你说祖宅不卖。'),
+  O('不卖，留作传家', { rep: 3, style: 'family', unflag: 'house_kept', flag: 'house_guard' }, '你说祖宅不卖。'),
   O('卖掉', { cash: 40, land: -1, unflag: 'house_kept' }, '你签了合同。'),
 ]);
 echo('e_photo', 'photo_family', 40, 120, '翻出的老照片', '你整理旧物，翻出了一张老照片。上面是五代人的合影，有一张脸你已经不认识了。', [

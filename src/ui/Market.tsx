@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { GameState } from '../engine/types';
 import {
   BANK_RATE,
+  LAND_CAP,
+  SHOP_CAP,
   SHOP_LEVEL_NAME,
   bankNameOf,
   buyHeirloom,
@@ -80,9 +82,9 @@ export function Market({ s, run }: { s: GameState; run: Run }) {
           <ul className="p-cards">
             <li className="p-item">
               <div className="p-item-h"><b>农田</b><span className="p-chip">现有 {num(s.assets.land)} 亩</span></div>
-              <p className="p-item-d">稳产田租，每亩年收约 {money(1.0 * f, s.year)}。</p>
+              <p className="p-item-d">稳产田租，头 12 亩每亩年收约 {money(1.0 * f, s.year)}，再多就照看不过来，越添收得越少。最多置办 {LAND_CAP} 亩。</p>
               <div className="p-row">
-                <button type="button" className="p-btn" disabled={s.assets.cash < lp} onClick={() => run((g) => buyLand(g))}>
+                <button type="button" className="p-btn" disabled={s.assets.cash < lp || s.assets.land >= LAND_CAP} onClick={() => run((g) => buyLand(g))}>
                   买一亩（{money(lp, s.year)}）
                 </button>
                 <button type="button" className="p-btn ghost" disabled={s.assets.land < 1} onClick={() => run((g) => sellLand(g))}>
@@ -95,9 +97,9 @@ export function Market({ s, run }: { s: GameState; run: Run }) {
                 <b>商铺门面 · {SHOP_LEVEL_NAME[shopLv]}</b>
                 <span className="p-chip">现有 {num(s.assets.shops ?? 0)} 间</span>
               </div>
-              <p className="p-item-d">临街铺面，当前等级可享更高铺租收益（小门面 → 老字号 → 大商行）。</p>
+              <p className="p-item-d">临街铺面，当前等级可享更高铺租收益（小门面 → 老字号 → 大商行）。头 4 间收足租，再多越添收得越少。最多 {SHOP_CAP} 间。</p>
               <div className="p-row">
-                <button type="button" className="p-btn" disabled={s.assets.cash < sp} onClick={() => run((g) => buyShop(g))}>
+                <button type="button" className="p-btn" disabled={s.assets.cash < sp || (s.assets.shops ?? 0) >= SHOP_CAP} onClick={() => run((g) => buyShop(g))}>
                   买一间（{money(sp, s.year)}）
                 </button>
                 {(s.assets.shops ?? 0) >= 1 && shopLv < 3 && (

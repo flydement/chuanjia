@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import type { GameState, LedgerEntry } from '../engine/types';
 import { eraBucketOf, familyAchievementsOf, familyMottoOf, familyStandingOf } from '../engine/life';
+import { endingIdOf } from '../engine/game';
+import { ENDING_DEFS } from '../engine/world';
 import './panel.css';
 
 interface Section { gen: number; name: string; from: number; entries: LedgerEntry[] }
@@ -27,6 +29,7 @@ export function Book({ s }: { s: GameState }) {
   const q = query.trim();
   const standing = familyStandingOf(s);
   const achs = familyAchievementsOf(s);
+  const heading = ENDING_DEFS.find((e) => e.id === endingIdOf(s))!;
   const doneCount = achs.filter((a) => a.done).length;
   return (
     <div className="tab p-tab p-book">
@@ -53,6 +56,13 @@ export function Book({ s }: { s: GameState }) {
             </li>
           ))}
         </ul>
+      )}
+      {!q && (
+        <details className="p-far p-ends">
+          <summary>照现在走下去：<b>{heading.title}</b>（看十二种结局的条件）</summary>
+          <ul>{ENDING_DEFS.map((e) => <li key={e.id} className={e.id === heading.id ? 'on' : ''}><b>{e.title}</b><span>{e.hint}</span></li>)}</ul>
+          <p className="p-empty">同时够上几种时，以排在前面的为准。</p>
+        </details>
       )}
       {s.ledger.length === 0 && <p className="p-empty">簿子还是空的。</p>}
       {shown.map((sec, si) => {
