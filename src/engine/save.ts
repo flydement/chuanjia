@@ -32,6 +32,7 @@ export function migrateSave(raw: unknown): GameState | null {
     ledger: Array.isArray(obj.ledger) ? obj.ledger : [],
     flags: Array.isArray(obj.flags) ? obj.flags : [],
     acted: Array.isArray(obj.acted) ? obj.acted : [],
+    lastActs: Array.isArray(obj.lastActs) ? obj.lastActs : [],
     queue: Array.isArray(obj.queue) ? obj.queue : [],
     seen: Array.isArray(obj.seen) ? obj.seen : [],
     suitors: Array.isArray(obj.suitors) ? obj.suitors : [],

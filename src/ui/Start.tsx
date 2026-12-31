@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { GameState, Sex } from '../engine/types';
 import {
   newGame } from '../engine/game';
-import { SURNAMES, START_YEAR, END_YEAR } from '../engine/world';
+import { ENDING_DEFS, SURNAMES, START_YEAR, END_YEAR } from '../engine/world';
 import { cardStats } from '../engine/events';
 import { PortraitFrame } from './PortraitFrame';
-import { readAutosaves } from './settings';
+import { readAutosaves, readEndings } from './settings';
+import { ImportSave } from './SaveFile';
 
 type Pal5 = readonly [string, string, string, string, string];
 const SW = 320;
@@ -48,6 +49,7 @@ export function Start({ onStart, saved }: { onStart: (g: GameState) => void; sav
   const [fam, setFam] = useState(SURNAMES[0]);
   const st = cardStats();
   const [autos] = useState(() => readAutosaves());
+  const [endings] = useState(() => readEndings().length);
   const [showAutos, setShowAutos] = useState(false);
   const bg = useRef<HTMLCanvasElement>(null);
   const pal: Pal5 = ['#241A14', '#5E3B22', '#A06A3C', '#D2B180', '#EFE2C4'];
@@ -90,16 +92,17 @@ export function Start({ onStart, saved }: { onStart: (g: GameState) => void; sav
         </div>
 
         <div className="st-go">
-          <button className="btn primary lg" onClick={() => onStart(newGame((Date.now() & 0x7fffffff) | 0, sex, fam))}>开始：{fam}家 ▶</button>
-          {saved && <button className="btn lg" onClick={() => onStart(saved)}>继续：{saved.familyName}家 · {saved.year} 年 · 第 {saved.gen} 代</button>}
+          {saved && <button className="btn primary lg" onClick={() => onStart(saved)}>继续：{saved.familyName}家 · {saved.year} 年 · 第 {saved.gen} 代</button>}
+          <button className={`btn lg ${saved ? '' : 'primary'}`} onClick={() => onStart(newGame((Date.now() & 0x7fffffff) | 0, sex, fam))}>开始：{fam}家 ▶</button>
           {autos.length > 0 && <button className="btn lg" aria-expanded={showAutos} onClick={() => setShowAutos(!showAutos)}>读档（{autos.length}）</button>}
+          <ImportSave className="btn lg" onLoad={onStart} />
         </div>
         {showAutos && (
           <ul className="st-autos" aria-label="自动存档与手动存档">
             {autos.map((a, i) => <li key={i}><span>{a.label}</span><button className="btn sm" onClick={() => onStart(a.state)}>读取</button></li>)}
           </ul>
         )}
-        <small className="foot muted">内容：{st.total} 张事件卡（时代大事 {st.epoch}、回响 {st.echo}、女性专属 {st.female}、男性专属 {st.male}、领养 {st.adopt}）。存档在本机浏览器。</small>
+        <small className="foot muted">内容：{st.total} 张事件卡（时代大事 {st.epoch}、回响 {st.echo}、女性专属 {st.female}、男性专属 {st.male}、领养 {st.adopt}）。存档在本机浏览器。{endings > 0 && ` 结局图鉴：见过 ${endings}/${ENDING_DEFS.length} 种。`}</small>
       </div>
     </div>
   );

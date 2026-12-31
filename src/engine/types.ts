@@ -148,6 +148,8 @@ export interface GameState {
   boost: number;
   /** 当年已做的行动 */
   acted: string[];
+  /** 最近一个有安排的年份里做过的日常行动，供“照去年安排”用 */
+  lastActs?: string[];
   /** 最近一次交班的传家簿页 */
   handover: { year: number; from: string; to: string; lines: string[] } | null;
   seen: string[];

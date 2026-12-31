@@ -19,6 +19,22 @@ export function saveSettings(s: Settings): void {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* 存储不可用 */ }
 }
 
+/** 历局见过的结局 id，跨局保留 */
+const END_KEY = 'chuanjia-endings-v1';
+export function readEndings(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(END_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+export function recordEnding(id: string): void {
+  const got = readEndings();
+  if (got.includes(id)) return;
+  try { localStorage.setItem(END_KEY, JSON.stringify([...got, id])); } catch { /* 存储不可用 */ }
+}
+
 export interface AutoSave { label: string; at: number; state: GameState }
 export function readAutosaves(): AutoSave[] {
   try {

@@ -8,12 +8,12 @@
 .yf-back{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto}
 .yf-card{background:var(--c4);color:var(--c0);border:4px solid var(--c0);box-shadow:6px 6px 0 var(--c3),inset 0 0 0 3px var(--c4),inset 0 0 0 5px var(--c3);max-width:480px;width:100%;padding:20px 22px;animation:yf-in .3s steps(5)}
 .yf-card.wide{max-width:560px}
-.yf-tag{font-size:12px;letter-spacing:4px;color:var(--c2)}
+.yf-tag{font-size:12px;letter-spacing:4px;color:var(--ink2)}
 .yf-year{font-size:48px;line-height:1;margin:4px 0 8px;letter-spacing:2px}
 .yf-year small{font-size:16px;margin-left:4px}
 .yf-money{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;margin:10px 0;font-size:14px}
 .yf-money div{display:flex;justify-content:space-between;border-bottom:1px dotted var(--c3);padding:2px 0}
-.yf-money span{color:var(--c2)}
+.yf-money span{color:var(--ink2)}
 .yf-up b{color:#1f6b2a}
 .yf-down b{color:#a02020}
 .yf-lines{font-size:13px;margin:6px 0}
@@ -25,7 +25,7 @@
 .yf-goal{margin:8px 0;font-size:14px;padding:4px 8px;border-left:4px solid var(--c3)}
 .yf-goal.ok{border-color:#1f6b2a;font-weight:bold}
 .yf-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;flex-wrap:wrap}
-.yf-next-goal{font-size:12px;color:var(--c2);flex:1;min-width:140px}
+.yf-next-goal{font-size:12px;color:var(--ink2);flex:1;min-width:140px}
 .yf-card .yf-next{background:var(--c0);color:var(--c4);border:2px solid var(--c0);padding:10px 20px;min-height:44px;font-size:16px;cursor:pointer}
 .yf-card .yf-next:hover{background:var(--c2);color:var(--c0)}
 .yf-card .yf-next:focus-visible{outline:3px solid var(--c2);outline-offset:2px}

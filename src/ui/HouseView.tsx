@@ -13,7 +13,7 @@ export default function HouseView(p: { house: string; year: number; pal: Pal; pe
     let frame = 0;
     const draw = (): void => drawHouse(g, p.house, { year: p.year, pal: p.pal, people: p.people, frame: frame++, festive: p.festive });
     draw();
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('reduce')) return;
     const t = setInterval(draw, 125);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps

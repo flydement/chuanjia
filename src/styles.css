@@ -257,6 +257,16 @@ button,.btn{border-radius:10px;border-width:2px;box-shadow:inset 0 -2px 0 rgba(0
 .yb-info b{border-radius:6px}
 .chip,.badge{border-radius:999px}
 .toast{border-radius:12px}
+/* 画面页签跟着画面走，画面收窄时左边仍对齐 */
+.stage-col{max-width:100%}
+.stage-col .viewtabs{margin-bottom:0;padding-left:var(--s2)}
+/* 窄屏底部操作栏，宽屏不出现 */
+.dock{display:none;position:fixed;left:0;right:0;bottom:0;z-index:8;gap:var(--s2);align-items:center;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--c1);border-top:3px solid var(--c0);box-shadow:inset 0 2px 0 var(--c3)}
+.dock-info{display:flex;flex-direction:column;line-height:1.25;flex:none;max-width:6rem}
+.dock-info b,.dock-info small{white-space:nowrap}
+.dock-info small{color:var(--mute1);font-size:var(--f0)}
+.dock .btn{flex:1;padding:.3rem .5rem;white-space:nowrap}
+.dock .btn.primary{flex:1.6}
 /* 整体页面质感与6标签栏自适应 */
 .main{gap:var(--s4);padding:var(--s4);max-width:1600px;width:100%;margin:0 auto}
 .right{max-height:calc(100vh - 110px);min-width:0}
@@ -267,9 +277,18 @@ button,.btn{border-radius:10px;border-width:2px;box-shadow:inset 0 -2px 0 rgba(0
 @media (max-width:900px){
   .right{position:static;max-height:none;overflow:visible;height:auto}
   .tab{overflow:visible;background:var(--c1)}
-  .tabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:6px}
-  .tabs button{border-radius:10px;border-width:2px;font-size:.88rem;padding:4px 2px}
-  .yr{min-width:auto}
-  .yr b{font-size:1.15rem}
+  .tabs{gap:3px;padding:5px;position:sticky;top:0;z-index:5}
+  .tabs button{border-radius:10px;border-width:2px;font-size:.86rem;padding:4px 0}
+  .top{gap:var(--s2)}
+  .top.top-clean{padding:var(--s2)}
+  .top-actions{gap:0}
+  .top-actions .btn{padding:.3rem .5rem}
+  .brand h1{font-size:1.6rem;letter-spacing:.15rem}
+  .yr{min-width:0;padding:var(--s1) var(--s2);justify-self:center}
+  .yr b{font-size:1.05rem;letter-spacing:0;white-space:nowrap}
+  .in-bar{display:none}
+  .dock{display:flex}
+  .app{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+  .app:has(.start-page){padding-bottom:0}
   .main{padding:var(--s2)}
 }

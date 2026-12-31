@@ -1,5 +1,5 @@
 import type { GameState, Member } from './types';
-import { ageOf, head } from './state';
+import { ageOf, factor, head } from './state';
 import { eraOf } from './world';
 
 export type LifeStageId = 'childhood' | 'youth' | 'prime' | 'steward' | 'twilight';
@@ -123,13 +123,23 @@ export function eraBucketOf(year: number): EraBucketInfo {
   return ERA_BUCKETS[3];
 }
 
+/** 家风 → 家训，键与 world.ts 的 STYLES 一一对应 */
 const STYLE_MOTTO: Record<string, string> = {
-  '书香门第': '诗书继世长',
-  '勤俭持家': '一粥一饭念来处',
-  '商贾传家': '诚信行万里',
-  '仁厚济人': '德厚自能载物',
-  '耕读传家': '晴耕雨读守本心',
-  '自立自强': '风浪里自撑船',
+  耕读传家: '晴耕雨读守本心',
+  精打细算: '算盘打得响，日子过得长',
+  和气生财: '和气迎人，生意自来',
+  乐善好施: '德厚自能载物',
+  敢闯敢拼: '风浪里自撑船',
+  手艺传家: '一艺在身，走遍天下',
+  勤俭持家: '一粥一饭念来处',
+  诚信为本: '诚信行万里',
+  重情重义: '守望相助暖',
+  书香门第: '诗书继世长',
+};
+/** 还没凝成家风时，按做得最多的一类事给家训；键是 styleCount 里的计数名 */
+const COUNT_MOTTO: Record<string, string> = {
+  study: '诗书继世长', thrift: '勤俭持家久', work: '勤俭持家久', social: '和气待人宽', charity: '守望相助暖',
+  risk: '敢为人先闯', craft: '手艺不负人', honest: '诚信经营稳', family: '一家和气万事兴',
 };
 
 /** 依据家风与世代提炼家训 */
@@ -137,14 +147,8 @@ export function familyMottoOf(s: GameState): string {
   for (const st of s.houseStyles) {
     if (STYLE_MOTTO[st]) return STYLE_MOTTO[st];
   }
-  const counts = Object.entries(s.styleCount ?? {}).sort((a, b) => b[1] - a[1]);
-  if (counts.length && counts[0][1] >= 2) {
-    const k = counts[0][0];
-    if (/读|书|学/.test(k)) return '诗书继世长';
-    if (/勤|省|俭|攒/.test(k)) return '勤俭持家久';
-    if (/商|算|财|买卖/.test(k)) return '诚信经营稳';
-    if (/善|帮|仁|义/.test(k)) return '守望相助暖';
-  }
+  const top = Object.entries(s.styleCount ?? {}).sort((a, b) => b[1] - a[1])[0];
+  if (top && top[1] >= 2 && COUNT_MOTTO[top[0]]) return COUNT_MOTTO[top[0]];
   if (s.gen >= 4) return '代代相传不断火';
   if (s.gen >= 2) return '承前启后守家风';
   return '慢慢过日子，把根留住';
@@ -167,9 +171,9 @@ export function legacySpanOf(s: GameState): { startYear: number; currentYear: nu
   };
 }
 
-/** 家族门楣评级 */
+/** 家族门楣评级；钱按当年物价折回 1840 年算，不让通胀白送“百年世家” */
 export function familyStandingOf(s: GameState): { title: string; score: number } {
-  const net = (s.assets.cash + (s.assets.bank ?? 0) - s.assets.debt) / 10
+  const net = (s.assets.cash + (s.assets.bank ?? 0) - s.assets.debt) / factor(s) / 10
     + s.assets.land * 3
     + (s.assets.shops ?? 0) * 8 * (s.assets.shopLevel ?? 1)
     + (s.assets.houseOwned ? 15 : 0);
@@ -190,7 +194,7 @@ export function familyAchievementsOf(s: GameState): AchievementItem[] {
     { id: 'land', title: '有产人家', desc: '农田达到 5 亩', done: s.assets.land >= 5 },
     { id: 'shop', title: '临街掌柜', desc: '拥有商铺门面', done: (s.assets.shops ?? 0) >= 1 },
     { id: 'shop_lv', title: '老字号东家', desc: '商铺扩建至「老字号」或以上', done: (s.assets.shopLevel ?? 1) >= 2 },
-    { id: 'bank', title: '钱庄大户', desc: '存款有盈余（≥ 100）', done: (s.assets.bank ?? 0) >= 100 },
+    { id: 'bank', title: '钱庄大户', desc: '存款够一家人吃用好几年（折 1840 年 100 两）', done: (s.assets.bank ?? 0) / factor(s) >= 100 },
     { id: 'heirloom', title: '传世宝物', desc: '传家宝达到 3 件', done: s.heirlooms.length >= 3 },
     { id: 'gen4', title: '四世同堂', desc: '传至第 4 代当家', done: s.gen >= 4 },
     { id: 'neighbor', title: '邻里交好', desc: '街坊平均好感 ≥ 65', done: avgRel >= 65 },

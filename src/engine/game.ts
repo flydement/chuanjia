@@ -223,6 +223,7 @@ export function applyFx(s: GameState, fx: Fx, who?: Member): void {
   if (fx.style) bumpStyle(s, fx.style);
   if (fx.migrate) {
     s.assets.house = '异乡租屋';
+    s.assets.houseOwned = false;
     a.job = pickNewJob(s, a);
     a.jobYears = 0;
   }
@@ -465,6 +466,35 @@ export function canAct(s: GameState, id: ActionId): string | null {
   return null;
 }
 
+/** 当月节令加成：行动对得上节令就加名声、气色和小进项，返回要附在手记后面的话 */
+function festivalBonus(s: GameState, id: string): string {
+  const fest = festivalOfMonth(currentMonth(s));
+  if (!fest || !fest.bonusActs.includes(id)) return '';
+  s.rep = clamp(s.rep + 1, 0, 100);
+  s.assets.cash += 0.8 * factor(s);
+  for (const m of home(s)) m.health = clampHealth(m.health + 1);
+  return `（应季 · ${fest.name}：名声、气色与小进项皆有加成！）`;
+}
+
+/** 可以“照去年安排”重复的日常行动；说媒、领养、立业、记心愿要玩家自己拿主意 */
+const ROUTINE: readonly ActionId[] = ['work', 'learn', 'teach', 'social', 'rest', 'market', 'temple', 'letter'];
+/** 去年做过、今年还能照做的日常行动 */
+export const routineOf = (s: GameState): ActionId[] => (s.lastActs ?? []).filter((id): id is ActionId => ROUTINE.includes(id as ActionId));
+/** 按去年的顺序把日常行动再做一遍，做不了的跳过，月份用完为止 */
+export function repeatLastYear(s: GameState): string {
+  if (s.phase !== 'plan') return '现在不能行动';
+  const list = routineOf(s);
+  if (!list.length) return '去年没有可以照做的安排';
+  let done = 0;
+  for (const id of list) {
+    if (s.ap < 1) break;
+    if (canAct(s, id)) continue;
+    act(s, id);
+    done += 1;
+  }
+  return done ? `照去年的安排忙了 ${done} 个月，还余 ${s.ap} 个月。` : '去年的安排今年都做不了';
+}
+
 /** target：打听时指定第几位对象的 id；不传则打听第一位没打听过的 */
 export function act(s: GameState, id: ActionId, target?: string): string {
   const why = canAct(s, id);
@@ -575,14 +605,7 @@ export function act(s: GameState, id: ActionId, target?: string): string {
     }
   }
   const m = currentMonth(s);
-  const fest = festivalOfMonth(m);
-  if (fest && fest.bonusActs.includes(id)) {
-    const f = factor(s);
-    s.rep = clamp(s.rep + 1, 0, 100);
-    s.assets.cash += 0.8 * f;
-    for (const mem of home(s)) mem.health = clampHealth(mem.health + 1);
-    msg += `（应季 · ${fest.name}：名声、气色与小进项皆有加成！）`;
-  }
+  msg += festivalBonus(s, id);
   consumeMonth(s);
   s.acted.push(id);
   pushMonthLog(s, msg, m);
@@ -607,6 +630,7 @@ export function visitNeighbor(s: GameState, id: string): string {
   nb.relation = clamp(nb.relation + ri(s, 7, 13), 0, 100);
   s.rep = clamp(s.rep + 1, 0, 100);
   const mon = currentMonth(s);
+  const bonus = festivalBonus(s, 'neighbor');
   consumeMonth(s);
   s.acted.push('neighbor');
   let msg = `带着点心去${nb.name}家坐了坐，相谈甚欢（好感 ${nb.relation}）。`;
@@ -615,6 +639,7 @@ export function visitNeighbor(s: GameState, id: string): string {
     s.assets.cash += gift;
     msg = `去${nb.name}家串门，临走塞回一包干粮和谢礼（值 ${moneyText(s, gift)}）。`;
   }
+  msg += bonus;
   pushMonthLog(s, msg, mon);
   return msg;
 }
@@ -674,6 +699,7 @@ export function visitBranch(s: GameState, memberId: string): string {
   const f = factor(s);
   s.rep = clamp(s.rep + 2, 0, 100);
   const mon = currentMonth(s);
+  const bonus = festivalBonus(s, 'branch');
   consumeMonth(s);
   s.acted.push('branch');
   let msg = '';
@@ -685,6 +711,7 @@ export function visitBranch(s: GameState, memberId: string): string {
     s.assets.cash += gift;
     msg = `去看了${m.name}一家，带回些特产与心意（值 ${moneyText(s, gift)}）。`;
   }
+  msg += bonus;
   pushMonthLog(s, msg, mon);
   return msg;
 }
@@ -963,12 +990,16 @@ export function redeemHeirloom(s: GameState, id: string): string {
   return msg;
 }
 
+/** 滋补药材、体面礼盒每年各限一份，免得花钱无限刷健康和名声 */
+export const marketItemBought = (s: GameState, kind: 'tonic' | 'gift'): boolean => s.acted.includes(`buy:${kind}`);
 export function buyMarketItem(s: GameState, kind: 'tonic' | 'gift'): string {
+  if (marketItemBought(s, kind)) return '今年已经买过了，明年再来';
   const f = factor(s);
   if (kind === 'tonic') {
     const cost = Math.max(1, Math.round(3 * f));
     if (s.assets.cash < cost) return `现钱不够，买补品需 ${moneyText(s, cost)}`;
     s.assets.cash -= cost;
+    s.acted.push('buy:tonic');
     for (const m of home(s)) m.health = clampHealth(m.health + 8);
     const msg = `买了滋补药材（花 ${moneyText(s, cost)}），全家健康 +8。`;
     pushMonthLog(s, msg);
@@ -977,6 +1008,7 @@ export function buyMarketItem(s: GameState, kind: 'tonic' | 'gift'): string {
   const cost = Math.max(1, Math.round(2.5 * f));
   if (s.assets.cash < cost) return `现钱不够，买礼盒需 ${moneyText(s, cost)}`;
   s.assets.cash -= cost;
+  s.acted.push('buy:gift');
   s.rep = clamp(s.rep + 3, 0, 100);
   for (const n of ensureNeighbors(s)) n.relation = clamp(n.relation + 5, 0, 100);
   const msg = `备了体面礼盒（花 ${moneyText(s, cost)}），名声 +3、邻里好感 +5。`;
@@ -1009,17 +1041,18 @@ export function sellHeirloom(s: GameState, id: string): string {
   const i = s.heirlooms.findIndex((h) => h.id === id);
   if (i < 0) return '没有这件东西';
   const h = s.heirlooms[i];
-  const def = HEIRLOOMS.find((x) => x.id === id.replace(/_\d+$/, '').replace(/^h_/, ''));
-  const v = (def?.base ?? 3) * factor(s) * (s.year - h.year >= 40 ? 1.5 : 1);
+  const v = heirloomValue(s, h);
   s.heirlooms.splice(i, 1);
   s.assets.cash += v;
   s.rep = clamp(s.rep - 3, 0, 100);
   log(s, `当掉了传家宝“${h.name}”，换得${moneyText(s, v)}。`);
   return `当掉了“${h.name}”。`;
 }
+/** 传家宝估价：在家里传满 40 年加五成。界面标价、典当、变卖都用这一个数 */
 export const heirloomValue = (s: GameState, h: Heirloom): number => {
-  const def = HEIRLOOMS.find((x) => h.id.includes(x.id));
-  return Math.round((def?.base ?? 3) * factor(s));
+  const key = h.id.replace(/^h_/, '');
+  const def = HEIRLOOMS.find((x) => x.id === key) ?? HEIRLOOMS.find((x) => x.id === key.replace(/_\d+$/, ''));
+  return Math.round((def?.base ?? 3) * factor(s) * (s.year - h.year >= 40 ? 1.5 : 1));
 };
 
 // ——— 回合：抽卡 ———
@@ -1072,6 +1105,15 @@ export function choose(s: GameState, idx: number): string {
 }
 
 // ——— 年终结算 ———
+/** 现钱不够或还欠着债时，先从钱庄/银行存款里支，不让家里一边存钱一边背债 */
+function coverFromBank(s: GameState, lines: string[]): void {
+  const short = s.assets.debt - s.assets.cash;
+  const take = Math.min(s.assets.bank ?? 0, Math.max(0, short));
+  if (take <= 0) return;
+  s.assets.bank = (s.assets.bank ?? 0) - take;
+  s.assets.cash += take;
+  lines.push(`从${bankNameOf(s.year)}支了 ${moneyText(s, take)} 填亏空。`);
+}
 export function settleYear(s: GameState): void {
   const f = factor(s);
   const lines: string[] = [];
@@ -1093,6 +1135,7 @@ export function settleYear(s: GameState): void {
   const cost = livingCost(s);
   const interest = s.assets.debt * 0.06;
   s.assets.cash += inc - cost - interest;
+  coverFromBank(s, lines);
   if (s.assets.cash < 0) {
     s.assets.debt += -s.assets.cash;
     s.assets.cash = 0;
@@ -1139,7 +1182,7 @@ export function settleYear(s: GameState): void {
     const heirFam = s.heirlooms.reduce((x, h) => x + (h.effect.fam ?? 0), 0);
     m.health = clampHealth(m.health + adj + (s.assets.cash > 5 * f ? 1 : 0) + (m.away ? 0 : Math.min(2, heirFam)) + (age < 15 ? 1 : 0));
     if (m.flaw === '身体有隐疾') m.health = clampHealth(m.health - 2);
-    if (m.flaw === '嗜赌' && chance(s, 0.3)) s.assets.cash -= 2 * f;
+    if (m.flaw === '嗜赌' && chance(s, 0.3)) s.assets.cash = Math.max(0, s.assets.cash - 2 * f);
     if (m.flaw === '脾气差' && chance(s, 0.12)) {
       s.rep = clamp(s.rep - 1, 0, 100);
       lines.push(`${m.name}的坏脾气又惹了事。`);
@@ -1264,9 +1307,14 @@ export function settleYear(s: GameState): void {
   if (Math.abs(newF / oldF - 1) > 0.5) {
     s.assets.cash *= newF / oldF;
     s.assets.debt *= newF / oldF;
+    s.assets.bank = (s.assets.bank ?? 0) * (newF / oldF);
+    for (const p of s.pawned ?? []) p.redeemPrice = Math.max(1, Math.round(p.redeemPrice * (newF / oldF)));
     log(s, `${s.year}年币制换了，家里的存款和欠账都按新钱折了一遍。`, true);
   }
   s.boost = 0;
+  // 什么日常都没做的年份（快进、自动过年）不冲掉上一次的安排
+  const routine = s.acted.filter((id) => ROUTINE.includes(id as ActionId));
+  if (routine.length) s.lastActs = routine;
   s.acted = [];
   s.suitors = [];
   s.orphans = [];

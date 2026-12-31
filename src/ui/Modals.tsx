@@ -15,6 +15,7 @@ import { askSuitor } from '../engine/flow';
 import { sfx } from './sound';
 import { Dialog, Meter, type Stamp } from './modalkit';
 import { PortraitFrame } from './PortraitFrame';
+import { readEndings } from './settings';
 import type { Run } from './types';
 
 const TK = Object.keys(TALENT_NAME) as (keyof typeof TALENT_NAME)[];
@@ -104,13 +105,13 @@ function CardScene({ s, card }: { s: GameState; card: Card }): JSX.Element {
   return <div className="m-scene"><canvas ref={ref} width={480} height={270} role="img" aria-label={`${s.year}年场景`} /></div>;
 }
 
-function OptionButton({ s, o, picked, locked, onPick }: { s: GameState; o: Opt; picked: boolean; locked: boolean; onPick: () => void }): JSX.Element {
+function OptionButton({ s, o, n, picked, locked, onPick }: { s: GameState; o: Opt; n: number; picked: boolean; locked: boolean; onPick: () => void }): JSX.Element {
   const need = o.need ? o.need * factor(s) : 0;
   const lack = need > 0 && need > s.assets.cash;
   const hints = hintsOf(o.fx);
   return (
     <button type="button" className={`m-opt ${picked ? 'pending' : ''}`} disabled={lack} aria-disabled={lack || locked} onClick={onPick}>
-      <span className="m-opt-l">{o.label}</span>
+      <span className="m-opt-l"><kbd className="m-key" aria-hidden="true">{n}</kbd>{o.label}</span>
       {(hints.length > 0 || need > 0) && (
         <span className="m-opt-h">
           {hints.map((h) => <span key={h.t}><b>{h.t}</b></span>)}
@@ -134,6 +135,18 @@ export function CardModal({ s, run }: { s: GameState; run: Run }): JSX.Element |
     lockUntil.current = Date.now() + 300;
   }
   useEffect(() => { setPicked(-1); }, [key]);
+  // 数字键 1–3 直接选；钱不够的选项按了不算
+  const pickRef = useRef<(i: number) => void>(() => {});
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !/^[1-9]$/.test(e.key)) return;
+      // 事件卡上面还叠着别的弹窗（如设置）时不响应
+      if (document.querySelectorAll('.m-overlay').length !== 1) return;
+      pickRef.current(Number(e.key) - 1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   if (!card) return null;
   const echo = echoLine(s, card);
   const pick = (i: number): void => {
@@ -144,9 +157,13 @@ export function CardModal({ s, run }: { s: GameState; run: Run }): JSX.Element |
     sfx('click', s.year);
     run((g) => { choose(g, i); });
   };
+  pickRef.current = (i) => {
+    const o = card.options[i];
+    if (o && !(o.need && s.assets.cash < o.need * factor(s))) pick(i);
+  };
   return (
     <Dialog key={key} label={card.title} title={card.title} year={s.year} stamp={STAMP_OF(card)} size="md" className={card.big ? 'm-big' : ''}
-      footer={<div className="m-opts" role="group" aria-label="选项">{card.options.map((o, i) => <OptionButton key={i} s={s} o={o} picked={picked === i} locked={picked >= 0} onPick={() => pick(i)} />)}</div>}>
+      footer={<div className="m-opts" role="group" aria-label="选项">{card.options.map((o, i) => <OptionButton key={i} n={i + 1} s={s} o={o} picked={picked === i} locked={picked >= 0} onPick={() => pick(i)} />)}</div>}>
       {echo && <p className="m-echo">{echo}</p>}
       <div className="m-event">
         <CardScene s={s} card={card} />
@@ -343,6 +360,7 @@ export function Ending({ s, onRestart }: { s: GameState; onRestart: () => void }
   const e = s.ending!;
   const endY = Math.min(s.year, END_YEAR);
   const heads = headNames(s);
+  const got = new Set([...readEndings(), e.id]);
   return (
     <Dialog label="结局" year={endY} stamp="尾声" size="lg" title={e.title} className="m-illust"
       footer={<div className="m-row end"><button type="button" className="m-btn primary" data-autofocus onClick={onRestart}>再开一局，换一种活法</button></div>}>
@@ -361,8 +379,8 @@ export function Ending({ s, onRestart }: { s: GameState; onRestart: () => void }
       {s.heirlooms.length ? <ul className="m-chips">{s.heirlooms.map((h) => <li key={h.id} title={h.desc}>{h.name}</li>)}</ul> : <p className="m-muted">没有留下什么。</p>}
       <h3>家风</h3>
       {s.houseStyles.length ? <ul className="m-chips">{s.houseStyles.map((h) => <li key={h}>{h}</li>)}</ul> : <p className="m-muted">还没有立下什么家风。</p>}
-      <h3>十二种结局</h3>
-      <ul className="m-chips">{ENDING_DEFS.map((d) => <li key={d.id} className={d.id === e.id ? 'on' : ''}>{d.title}</li>)}</ul>
+      <h3>结局图鉴（见过 {got.size}/{ENDING_DEFS.length}）</h3>
+      <ul className="m-chips">{ENDING_DEFS.map((d) => <li key={d.id} className={d.id === e.id ? 'on' : got.has(d.id) ? '' : 'locked'}>{got.has(d.id) ? d.title : `？${d.title}`}</li>)}</ul>
     </Dialog>
   );
 }

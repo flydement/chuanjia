@@ -27,13 +27,15 @@ const cls = (n: number): string => (n > 0 ? 'yf-up' : n < 0 ? 'yf-down' : '');
 
 function useDialog(onClose: () => void) {
   const ref = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     ref.current?.querySelector<HTMLElement>('button.yf-next')?.focus();
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        closeRef.current();
       }
     };
     window.addEventListener('keydown', key);
@@ -41,7 +43,7 @@ function useDialog(onClose: () => void) {
       window.removeEventListener('keydown', key);
       prev?.focus?.();
     };
-  }, [onClose]);
+  }, []);
   return ref;
 }
 

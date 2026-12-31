@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { curCard, currentMonth, retire, toggleKids, marriageStyle } from './engine/game';
+import { curCard, currentMonth, repeatLastYear, retire, toggleKids, marriageStyle } from './engine/game';
 import { ageOf, alive, fixedAssetsValue, head, home } from './engine/state';
 import { END_YEAR, NEWS, START_YEAR, eraOf, paletteOf } from './engine/world';
 import { monthNameOf } from './engine/life';
@@ -27,7 +27,7 @@ function Stat({ icon, label, value, bad }: { icon: IconName; label: string; valu
 }
 
 /** 画面区：自适应容器宽度，避免重开/二次进入时宽度为 0 导致地图不显示 */
-function Stage({ children }: { children: React.ReactNode }) {
+function Stage({ tabs, children }: { tabs: React.ReactNode; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(() => (typeof window !== 'undefined' ? Math.min(Math.max(320, window.innerWidth - 40), 960) : 480));
   useEffect(() => {
@@ -35,7 +35,9 @@ function Stage({ children }: { children: React.ReactNode }) {
     if (!el) return;
     const fit = (): void => {
       const dpr = window.devicePixelRatio || 1;
-      const avail = el.clientWidth || Math.max(320, window.innerWidth - 32);
+      const full = el.clientWidth || Math.max(320, window.innerWidth - 32);
+      // 宽屏按视口高度封顶，给下面的数字栏和“下一月”留出位置，不用滚动就能操作
+      const avail = window.innerWidth > 900 ? Math.min(full, Math.max(480, ((window.innerHeight - 385) * 16) / 9)) : full;
       const k = Math.max(1, Math.floor((avail * dpr) / 480));
       const cssW = (480 * k) / dpr;
       setW(Math.max(300, cssW > avail || cssW < avail * 0.85 ? Math.min(avail, 1440) : Math.min(cssW, 1440)));
@@ -43,10 +45,13 @@ function Stage({ children }: { children: React.ReactNode }) {
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
-    return () => ro.disconnect();
+    window.addEventListener('resize', fit);
+    return () => { ro.disconnect(); window.removeEventListener('resize', fit); };
   }, []);
-  return <div className="stage-wrap" ref={ref}><div className="stage" data-tour="scene" style={{ width: w }}>{children}</div></div>;
+  return <div className="stage-wrap" ref={ref}><div className="stage-col" style={{ width: w }}>{tabs}<div className="stage" data-tour="scene">{children}</div></div></div>;
 }
+
+const TABS: [Tab, string][] = [['home', '当家'], ['neighbors', '街坊'], ['market', '商街'], ['tree', '家谱'], ['book', '传家簿'], ['assets', '家产']];
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('home');
@@ -61,6 +66,36 @@ export default function App() {
   const festive = !!s && s.phase === 'plan' && s.acted.length === 0 && !yearSummary;
   const pal = useMemo(() => paletteOf(s?.year ?? START_YEAR), [s?.year]);
   const style = useMemo(() => themeVars(pal.c), [pal]);
+
+  const aside = useRef<HTMLElement>(null);
+  const goTab = (k: Tab): void => {
+    setTab(k);
+    // 窄屏页签吸顶：在长页中途切换时，回到新页的开头
+    const el = aside.current;
+    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' });
+  };
+
+  // 快捷键：有弹窗、引导或正在输入时不响应
+  const keys = useRef<(k: string) => void>(() => {});
+  keys.current = (k) => {
+    if (!s) return;
+    if (/^[1-6]$/.test(k)) return goTab(TABS[Number(k) - 1][0]);
+    if (s.phase !== 'plan') return;
+    if (k === 'n') advanceMonth();
+    else if (k === 'y') advance();
+    else if (k === 'f') fastForward();
+    else if (k === 'r') run((g) => repeatLastYear(g));
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if ((e.target as HTMLElement).closest?.('input:not([type=checkbox]),textarea,select')) return;
+      if (document.querySelector('.m-overlay,.yf-back,.m-tour-tip')) return;
+      keys.current(e.key.toLowerCase());
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const handleStart = (g: NonNullable<typeof s>): void => {
     setTab('home');
@@ -93,6 +128,7 @@ export default function App() {
   const news = NEWS[s.year];
   const busy = s.phase !== 'plan' || !!yearSummary || !!digest;
   const month = currentMonth(s);
+  const nextLabel = s.ap > 1 ? `下一月（${Math.min(12, month + 1)}月）▶` : '结岁进入今年大事 ▶';
 
   return (
     <div className={`app ${cfg.contrast ? 'hc' : ''}`} style={style}>
@@ -115,20 +151,22 @@ export default function App() {
 
       <main className="main">
         <section className="left">
+          <Stage key={`stage-${s.seed}`} tabs={(
           <div className="viewtabs" role="tablist" aria-label="画面">
             <button role="tab" aria-selected={view === 'street'} className={view === 'street' ? 'on' : ''} onClick={() => setView('street')}>主街</button>
             <button role="tab" aria-selected={view === 'house'} className={view === 'house' ? 'on' : ''} onClick={() => setView('house')}>家里 · {s.assets.house}</button>
           </div>
-          <Stage key={`stage-${s.seed}`}>
+          )}>
             {view === 'street'
               ? <Street key={`street-${s.seed}`} s={s} festive={festive} />
               : <HouseView key={`house-${s.seed}`} festive={festive} house={s.assets.house} year={s.year} pal={pal.c} people={home(s).slice(0, 8).map((m) => ({ sex: m.sex, age: ageOf(s, m), seed: Number(m.id.slice(1)) || 1 }))} />}
           </Stage>
           <div className="stats panel" data-tour="stats">
             <Stat icon="coin" label="现钱" value={money(s.assets.cash, s.year)} />
+            {(s.assets.bank ?? 0) >= 1 && <Stat icon="bank" label="存款" value={money(s.assets.bank ?? 0, s.year)} />}
             <Stat icon="house" label="固定资产" value={money(fixedAssetsValue(s), s.year)} />
-            <Stat icon="house" label="农田" value={`${s.assets.land}亩`} />
-            <Stat icon="house" label="门面" value={`${s.assets.shops ?? 0}间`} />
+            <Stat icon="field" label="农田" value={`${s.assets.land}亩`} />
+            <Stat icon="shop" label="门面" value={`${s.assets.shops ?? 0}间`} />
             {s.assets.debt > 0 && <Stat icon="debt" label="债" value={<>▼ {money(s.assets.debt, s.year)}</>} bad />}
             <Stat icon="star" label="名声" value={Math.round(s.rep)} />
             <Stat icon="people" label="在世" value={`${alive(s).length} 人`} />
@@ -137,11 +175,11 @@ export default function App() {
             <YearStrip s={s} summaryOpen={!!yearSummary} />
             {pausedWhy && <div className="auto-paused" role="alert"><b>⏸ 自动已暂停</b>{pausedWhy}</div>}
             <div className="bar">
-              <button className="btn primary lg" data-tour="endyear" disabled={busy} onClick={advanceMonth}>
-                {s.ap > 1 ? `下一月（${Math.min(12, month + 1)}月）▶` : '结岁进入今年大事 ▶'}
+              <button className="btn primary lg in-bar" data-tour="endyear" title="快捷键 N" disabled={busy} onClick={advanceMonth}>
+                {nextLabel}
               </button>
-              <button className="btn" disabled={busy} onClick={advance} title="直接跳过剩余月份，进入本年事件与结算">过这一年</button>
-              <button className="btn" disabled={busy} onClick={fastForward} title="快进到下一件大事，最多 5 年">快进 ⏩</button>
+              <button className="btn in-bar" disabled={busy} onClick={advance} title="直接跳过剩余月份，进入本年事件与结算（快捷键 Y）">过这一年</button>
+              <button className="btn" disabled={busy} onClick={fastForward} title="快进到下一件大事，最多 5 年（快捷键 F）">快进 ⏩</button>
               <button className="btn" data-tour="retire" disabled={busy || ageOf(s, h) < 60} onClick={() => run((g) => retire(g))} title="六十岁后可主动交班">交班</button>
               <span className="bar-sep" />
               <label className="chk"><input type="checkbox" checked={s.wantKids} onChange={() => run((g) => toggleKids(g))} />要孩子</label>
@@ -152,10 +190,10 @@ export default function App() {
           </div>
         </section>
 
-        <aside className="right panel" data-tour="tabs">
+        <aside className="right panel" ref={aside} data-tour="tabs">
           <nav className="tabs" role="tablist">
-            {([['home', '当家'], ['neighbors', '街坊'], ['market', '商街'], ['tree', '家谱'], ['book', '传家簿'], ['assets', '家产']] as [Tab, string][]).map(([k, n]) => (
-              <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{n}</button>
+            {TABS.map(([k, n]) => (
+              <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => goTab(k)}>{n}</button>
             ))}
           </nav>
           {tab === 'home' && <HomeTab s={s} run={run} open={setModal} />}
@@ -167,11 +205,18 @@ export default function App() {
         </aside>
       </main>
 
+      {/* 窄屏：过日子的按钮固定在底部，翻到哪一页都够得着 */}
+      <div className="dock">
+        <span className="dock-info"><b>{monthNameOf(month)}</b><small>{money(s.assets.cash, s.year)}</small></span>
+        <button className="btn primary" data-tour="endyear" disabled={busy} onClick={advanceMonth}>{nextLabel}</button>
+        <button className="btn" disabled={busy} onClick={advance}>过这一年</button>
+      </div>
+
       {toast && <div className="toast" role="status">{toast}</div>}
 
       {askRestart && <ConfirmRestart close={() => setAskRestart(false)} ok={handleRestart} />}
 
-      {showCfg && <SettingsModal cfg={cfg} setCfg={setCfg} close={() => setShowCfg(false)} run={run} onLoad={(g) => { handleStart(g); setToast(`读取了 ${g.year} 年的存档`); }} />}
+      {showCfg && <SettingsModal cfg={cfg} setCfg={setCfg} close={() => setShowCfg(false)} s={s} run={run} onLoad={(g) => { handleStart(g); setToast(`读取了 ${g.year} 年的存档`); }} />}
 
       {tip > 0 && s.phase === 'plan' && <Tutorial step={tip} next={() => setTip(tip >= TIPS.length ? 0 : tip + 1)} close={() => setTip(0)} />}
 

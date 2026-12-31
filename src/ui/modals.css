@@ -34,7 +34,7 @@
 .m-btn:focus-visible,.m-x:focus-visible,.m-opt:focus-visible,.m-seg button:focus-visible{outline:3px solid var(--m-ink);outline-offset:2px}
 .m-btn.primary{background:var(--m-ink);color:var(--m-paper)}
 .m-btn.primary:hover:not(:disabled){background:var(--m-ink);filter:brightness(1.25)}
-.m-dialog .m-btn.text,.m-dialog button.m-btn.text{color:var(--m-ink);background:transparent}
+.m-tour-tip button.m-btn.text,.m-dialog .m-btn.text,.m-dialog button.m-btn.text{color:var(--m-ink);background:transparent}
 .m-btn.text{border-color:transparent;box-shadow:none;background:transparent;text-decoration:underline;min-width:44px}
 .m-btn:disabled{cursor:not-allowed;color:var(--m-muted);border-style:dashed;box-shadow:none;background:var(--m-soft)}
 .m-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
@@ -144,3 +144,8 @@ html.reduce .m-overlay,html.reduce .m-dialog,html.reduce .m-tour-box{animation:n
 .m-frame::before{display:none}
 .m-btn,.m-opt,.m-seg button,.m-person,.m-note,.m-scene,.m-sum div,.m-tour-tip{border-radius:12px}
 .m-stamp,.m-tag,.m-chips li,.m-x{border-radius:8px}
+
+/* ---- 快捷键标记；触屏设备不显示选项编号 ---- */
+.m-key{display:inline-block;min-width:1.5em;margin-right:6px;padding:0 4px;text-align:center;font:700 12px/1.5 ui-monospace,Menlo,Consolas,monospace;border:1.5px solid currentColor;border-radius:5px}
+@media (hover:none){.m-opt .m-key{display:none}}
+.m-chips li.locked{border-style:dashed;color:var(--m-muted);background:transparent}

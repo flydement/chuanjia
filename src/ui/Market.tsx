@@ -13,6 +13,7 @@ import {
   depositBank,
   heirloomBuyPrice,
   heirloomValue,
+  marketItemBought,
   houseCatalog,
   landPrice,
   pawnHeirloom,
@@ -142,20 +143,20 @@ export function Market({ s, run }: { s: GameState; run: Run }) {
 
       {sub === 'shop' && (
         <>
-          <h3 className="p-h3">日常百货</h3>
+          <h3 className="p-h3">日常百货（每年各限一份）</h3>
           <ul className="p-cards two">
             <li className="p-item">
               <div className="p-item-h"><b>滋补药材</b></div>
               <p className="p-item-d">全家健康立即 +8</p>
-              <button type="button" className="p-btn" disabled={s.assets.cash < tonicCost} onClick={() => run((g) => buyMarketItem(g, 'tonic'))}>
-                购买（{money(tonicCost, s.year)}）
+              <button type="button" className="p-btn" disabled={s.assets.cash < tonicCost || marketItemBought(s, 'tonic')} onClick={() => run((g) => buyMarketItem(g, 'tonic'))}>
+                {marketItemBought(s, 'tonic') ? '今年已买' : `购买（${money(tonicCost, s.year)}）`}
               </button>
             </li>
             <li className="p-item">
               <div className="p-item-h"><b>体面礼盒</b></div>
               <p className="p-item-d">名声 +3 · 邻里好感 +5</p>
-              <button type="button" className="p-btn" disabled={s.assets.cash < giftCost} onClick={() => run((g) => buyMarketItem(g, 'gift'))}>
-                购买（{money(giftCost, s.year)}）
+              <button type="button" className="p-btn" disabled={s.assets.cash < giftCost || marketItemBought(s, 'gift')} onClick={() => run((g) => buyMarketItem(g, 'gift'))}>
+                {marketItemBought(s, 'gift') ? '今年已买' : `购买（${money(giftCost, s.year)}）`}
               </button>
             </li>
           </ul>
@@ -237,7 +238,7 @@ export function Market({ s, run }: { s: GameState; run: Run }) {
       {sub === 'bank' && (
         <>
           <h3 className="p-h3">{bankLabel}存款（年息 {Math.round(BANK_RATE * 100)}%）</h3>
-          <p className="p-empty">把闲钱存进{bankLabel}，每年结算自动生息；急用时随时取出，不耗行动点。</p>
+          <p className="p-empty">把闲钱存进{bankLabel}，每年结算自动生息；急用时随时取出，不耗行动点。年底钱不够或还欠着债，会先从存款里支。</p>
           <div className="p-item">
             <div className="p-item-h">
               <b>当前存款</b>

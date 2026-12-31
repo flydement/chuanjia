@@ -1,7 +1,7 @@
 import type { GameState, Member } from './types';
 import { act, choose, curCard, endPlan } from './game';
 import { pickOption } from './bot';
-import { ageOf, byId, factor, wealth } from './state';
+import { ageOf, byId, factor, formatMoney, wealth } from './state';
 import { END_YEAR, JOBS, NEWS, eraOf } from './world';
 
 /** 快进一次最多走几年 */
@@ -163,7 +163,7 @@ const digestLine = (sm: YearSummary): string => {
     if (ns.length) bits.push(`${t}：${ns.join('、')}`);
   }
   const d = Math.round(sm.dCash);
-  bits.unshift(`现金${d >= 0 ? '▲' : '▼'}${Math.abs(d)}`);
+  bits.unshift(`现金${d >= 0 ? '▲' : '▼'}${formatMoney(Math.abs(d), sm.year)}`);
   if (sm.dRep) bits.push(`名声${sm.dRep > 0 ? "▲" : "▼"}${Math.abs(sm.dRep)}`);
   if (sm.goal?.done) bits.push('小目标达成');
   return bits.join('；');

@@ -3,15 +3,7 @@ import { ageOf } from '../engine/state';
 import { TALENT_NAME } from '../engine/types';
 import type { TalentKey } from '../engine/types';
 
-/** 钱的单位按年代：清末按“两”，民国按“银元”，之后“元” */
-export const unit = (year: number): string => (year < 1912 ? '两' : year < 1935 ? '银元' : '元');
-export const money = (n: number, year: number): string => {
-  const v = Math.round(n);
-  const sign = v < 0 ? '-' : '';
-  const a = Math.abs(v);
-  const body = a >= 100000000 ? `${(a / 100000000).toFixed(1)}亿` : a >= 100000 ? `${(a / 10000).toFixed(1)}万` : a.toLocaleString('zh-CN');
-  return `${sign}${body}${unit(year)}`;
-};
+export { moneyUnit as unit, formatMoney as money } from '../engine/state';
 export const num = (n: number): string => Math.round(n).toLocaleString('zh-CN');
 export const yearText = (y: number): string => `${y}年`;
 export const pct = (v: number, max: number): number => Math.max(0, Math.min(100, Math.round((v / max) * 100)));

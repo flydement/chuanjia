@@ -75,8 +75,16 @@ export function genName(s: GameState, sex: Sex, surname: string, year = s.year):
   const free = pool.filter((g) => !used.some((m) => m.name.endsWith(g)));
   return surname + pick(s, free.length ? free : pool);
 }
-/** 钱的单位按年代：清末“两”，民国“银元”，之后“元”（同 ui/format.ts） */
-export const moneyText = (s: GameState, n: number): string => `${Math.round(n)}${s.year < 1912 ? '两' : s.year < 1935 ? '银元' : '元'}`;
+/** 钱的单位按年代：清末按“两”，民国按“银元”，之后“元” */
+export const moneyUnit = (year: number): string => (year < 1912 ? '两' : year < 1935 ? '银元' : '元');
+/** 引擎文案和界面共用的金额写法：大数折成万、亿 */
+export const formatMoney = (n: number, year: number): string => {
+  const v = Math.round(n);
+  const a = Math.abs(v);
+  const body = a >= 1e8 ? `${(a / 1e8).toFixed(1)}亿` : a >= 1e5 ? `${(a / 1e4).toFixed(1)}万` : a.toLocaleString('zh-CN');
+  return `${v < 0 ? '-' : ''}${body}${moneyUnit(year)}`;
+};
+export const moneyText = (s: GameState, n: number): string => formatMoney(n, s.year);
 
 export function makeMember(s: GameState, o: Partial<Member> & { sex: Sex; name: string; birth: number }): Member {
   return {

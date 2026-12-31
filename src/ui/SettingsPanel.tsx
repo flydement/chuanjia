@@ -4,6 +4,9 @@ import { setMuted, sfx } from './sound';
 import { readAutosaves } from './settings';
 import type { Settings } from './settings';
 import { Dialog, useTheme } from './modalkit';
+import { exportSave, ImportSave } from './SaveFile';
+import { cheatAddAp, cheatAddCash, cheatHealAll } from '../engine/game';
+import type { Run } from './types';
 
 /** 引导每一步指向哪里：按顺序试选择器（可带按钮文字），都找不到就居中显示。
  *  App 里给元素加 data-tour="endyear|scene|actions|retire|auto" 最稳。 */
@@ -82,10 +85,7 @@ function Toggle({ on, label, onClick, disabled }: { on: boolean; label: string; 
   return <button type="button" aria-pressed={on} disabled={disabled} onClick={onClick}>{label}：{on ? '开' : '关'}</button>;
 }
 
-import { cheatAddAp, cheatAddCash, cheatHealAll } from '../engine/game';
-import type { Run } from './types';
-
-export function SettingsModal({ cfg, setCfg, close, onLoad, run }: { cfg: Settings; setCfg: (c: Settings) => void; close: () => void; onLoad: (g: GameState) => void; run?: Run }): JSX.Element {
+export function SettingsModal({ cfg, setCfg, close, onLoad, run, s }: { s: GameState; cfg: Settings; setCfg: (c: Settings) => void; close: () => void; onLoad: (g: GameState) => void; run?: Run }): JSX.Element {
   const autos = readAutosaves();
   const set = (p: Partial<Settings>): void => setCfg({ ...cfg, ...p });
   return (
@@ -121,6 +121,16 @@ export function SettingsModal({ cfg, setCfg, close, onLoad, run }: { cfg: Settin
           <span className="m-muted">加钱会按当前年代物价自动换算。</span>
         </div>
       )}
+      <div className="m-field"><span className="m-lab">快捷键</span>
+        <span className="m-muted"><kbd className="m-key">N</kbd>下一月　<kbd className="m-key">Y</kbd>过这一年　<kbd className="m-key">R</kbd>照去年安排　<kbd className="m-key">F</kbd>快进　<kbd className="m-key">1</kbd>–<kbd className="m-key">6</kbd>切换右侧页签；事件卡上按数字直接选</span>
+      </div>
+      <div className="m-field"><span className="m-lab">存档文件</span>
+        <div className="m-seg">
+          <button type="button" onClick={() => exportSave(s)}>导出这一局</button>
+          <ImportSave className="" onLoad={onLoad} />
+        </div>
+        <span className="m-muted">浏览器清缓存会丢存档；导出成文件，换设备也能接着玩。</span>
+      </div>
       <h3>存档（交班年、大事年自动存）</h3>
       {autos.length === 0 ? <p className="m-muted">还没有存档。</p> : (
         <ul className="m-list">{autos.map((a, i) => (

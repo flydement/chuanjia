@@ -1,7 +1,7 @@
 import type { GameState, Member } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import type { TalentKey } from '../engine/types';
-import { ACTIONS, act, canAct } from '../engine/game';
+import { ACTIONS, act, canAct, repeatLastYear, routineOf } from '../engine/game';
 import type { ActionId } from '../engine/game';
 import { actor, ageOf, byId, head, home, spouseOf } from '../engine/state';
 import { relationLabel } from '../engine/relations';
@@ -34,9 +34,8 @@ export function MemberCard({ s, m, onPick }: { s: GameState; m: Member; onPick?:
   const age = ageOf(s, m);
   const b = originBadge(m);
   const rel = relOf(s, m);
-  return (
-    <li className={`p-mcard ${m.id === s.headId ? 'is-head' : ''}`}>
-      <button type="button" className="p-mcard-btn" onClick={() => onPick?.(m)} disabled={!onPick}>
+  const body = (
+    <>
         <PortraitFrame sex={m.sex} age={age} year={s.year} name={m.name} size="sm" dead={!m.alive} usePortrait={m.id === s.headId} seed={m.id} />
         <span className="p-mcard-body">
           <span className="p-mcard-name"><b>{m.name}</b>{rel && <i className="p-rel">{rel}</i>}{b && <i className="p-seal" title={b === '嗣' ? '过继的嗣子' : '领养的孩子'}>{b}</i>}</span>
@@ -44,7 +43,12 @@ export function MemberCard({ s, m, onPick }: { s: GameState; m: Member; onPick?:
           <span className="p-bar p-bar-mini"><span className={`p-bar-t ${healthTone(m.health)}`} role="progressbar" aria-label="健康" aria-valuenow={m.health} aria-valuemin={0} aria-valuemax={100}><em style={{ width: `${pct(m.health, 100)}%` }} /></span><span className="p-bar-v">健康 {Math.round(m.health)}</span></span>
           {m.flaw && <span className="p-flaw">毛病：{m.flaw}</span>}
         </span>
-      </button>
+    </>
+  );
+  // 没有点击动作时不用 disabled 按钮，否则整张卡会被压灰看不清
+  return (
+    <li className={`p-mcard ${m.id === s.headId ? 'is-head' : ''}`}>
+      {onPick ? <button type="button" className="p-mcard-btn" onClick={() => onPick(m)}>{body}</button> : <div className="p-mcard-btn">{body}</div>}
     </li>
   );
 }
@@ -87,6 +91,11 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
   const lv = jobLevel(a.jobYears);
   const curM = Math.max(1, Math.min(12, s.month ?? 1));
   const fest = festivalOfMonth(curM);
+  const routine = routineOf(s);
+  const routineText = [...new Set(routine)].map((id) => {
+    const n = routine.filter((x) => x === id).length;
+    return `${ACTIONS.find((x) => x.id === id)?.name}${n > 1 ? `×${n}` : ''}`;
+  }).join('、');
   const doAct = (id: ActionId): void => {
     if (id === 'match') {
       // 对象还在就直接打开，不再扣行动点；关掉弹窗不花行动
@@ -141,6 +150,11 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
           })}
         </div>
         {fest && <div className="p-fest-tip">节令加成：{fest.hint}</div>}
+        {routine.length > 0 && (
+          <button type="button" className="p-btn p-routine" disabled={s.phase !== 'plan' || s.ap < 1} onClick={() => run((g) => repeatLastYear(g))}>
+            <b>照去年安排</b><small>{routineText}</small>
+          </button>
+        )}
       </div>
       {s.monthLog && s.monthLog.length > 0 && (
         <section className="p-mlog" aria-label="今年手记">

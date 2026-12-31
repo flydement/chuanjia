@@ -7,7 +7,7 @@ import { pickOption } from '../engine/bot';
 import { deserializeSave, serializeSave } from '../engine/save';
 import { SAVE_KEY } from './format';
 import { setMuted, sfx, startMusic, stopMusic } from './sound';
-import { loadSettings, saveSettings, pushAutosave } from './settings';
+import { loadSettings, saveSettings, pushAutosave, recordEnding } from './settings';
 import type { Settings } from './settings';
 import type { Modal } from './types';
 
@@ -98,6 +98,10 @@ export function useGame(modal: Modal) {
       }
     }
   }, [s]);
+
+  useEffect(() => {
+    if (s?.phase === 'over' && s.ending) recordEnding(s.ending.id);
+  }, [s?.phase, s?.ending]);
 
   // 年终小结：这一年开始时记一份快照，年份 +1 时对比出“这一年”
   useEffect(() => {
