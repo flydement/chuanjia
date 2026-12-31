@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GameState, Member } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import type { TalentKey } from '../engine/types';
@@ -8,70 +8,15 @@ import { jobById } from '../engine/world';
 import { eduName, originBadge } from './format';
 import { Bar } from './HomeTab';
 import { PortraitFrame } from './PortraitFrame';
+import { BH, BW, chainOf, layoutTree, nearKin } from './treeLayout';
 import './panel.css';
 
-function levels(s: GameState): Map<string, number> {
-  const lv = new Map<string, number>();
-  const get = (m: Member): number => {
-    if (lv.has(m.id)) return lv.get(m.id)!;
-    lv.set(m.id, 0);
-    const ps = m.parents.map((p) => byId(s, p)).filter(Boolean) as Member[];
-    let v: number;
-    if (ps.length) v = 1 + Math.max(...ps.map(get));
-    else if (m.inLaw && m.spouseId) {
-      const sp = byId(s, m.spouseId)!;
-      v = sp.parents.length || sp.inLaw ? get(sp) : 0;
-      lv.set(m.id, v);
-      v = lv.get(sp.id) ?? 0;
-    } else v = 0;
-    lv.set(m.id, v);
-    return v;
-  };
-  for (const m of s.members) get(m);
-  return lv;
-}
-
 export default function Tree({ s }: { s: GameState }) {
-  const lv = levels(s);
-  const rows: Member[][] = [];
-  for (const m of s.members) (rows[lv.get(m.id) ?? 0] ??= []).push(m);
-  const pos = new Map<string, { x: number; y: number }>();
-  const BW = 78;
-  const BH = 48;
-  let maxX = 0;
-  rows.forEach((r, y) => {
-    const seen = new Set<string>();
-    const ordered: Member[] = [];
-    const parentX = (m: Member): number => {
-      const p = byId(s, m.parents[0]);
-      return p ? pos.get(p.id)?.x ?? 0 : 0;
-    };
-    const sorted = [...(r ?? [])].sort((a, b) => parentX(a) - parentX(b) || a.birth - b.birth);
-    for (const m of sorted) {
-      if (seen.has(m.id)) continue;
-      seen.add(m.id);
-      ordered.push(m);
-      const sp = byId(s, m.spouseId);
-      if (sp && r.includes(sp) && !seen.has(sp.id)) {
-        seen.add(sp.id);
-        ordered.push(sp);
-      }
-    }
-    ordered.forEach((m, i) => {
-      pos.set(m.id, { x: i * (BW + 8) + 6, y: y * (BH + 28) + 6 });
-      maxX = Math.max(maxX, i * (BW + 8) + 6 + BW);
-    });
-  });
-  const width = Math.max(maxX + 12, 300);
-  const height = rows.length * (BH + 28) + 12;
-  // 当家人链：从现任往上数的祖先
-  const chain = new Set<string>();
-  const climb = (id: string): void => {
-    if (chain.has(id)) return;
-    chain.add(id);
-    byId(s, id)?.parents.forEach(climb);
-  };
-  climb(s.headId);
+  // 人多了默认只看本房直系，随时可以切到全族
+  const [all, setAll] = useState(() => s.members.length <= 30);
+  const near = useMemo(() => nearKin(s), [s]);
+  const { pos, width, height } = useMemo(() => layoutTree(s, all ? undefined : near), [s, all, near]);
+  const chain = useMemo(() => chainOf(s), [s]);
 
   const [pick, setPick] = useState<Member | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -79,8 +24,10 @@ export default function Tree({ s }: { s: GameState }) {
   const hp = pos.get(s.headId);
   useEffect(() => {
     const w = wrap.current;
-    if (w && hp) w.scrollLeft = Math.max(0, hp.x - w.clientWidth / 2 + BW / 2);
-  }, [s.headId]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!w || !hp) return;
+    w.scrollLeft = Math.max(0, hp.x - w.clientWidth / 2 + BW / 2);
+    w.scrollTop = Math.max(0, hp.y - w.clientHeight / 2 + BH / 2);
+  }, [s.headId, all]); // eslint-disable-line react-hooks/exhaustive-deps
   const down = (e: React.PointerEvent): void => {
     const w = wrap.current!;
     drag.current = { x: e.clientX, y: e.clientY, sl: w.scrollLeft, st: w.scrollTop, moved: false };
@@ -109,8 +56,12 @@ export default function Tree({ s }: { s: GameState }) {
   return (
     <div className="p-treebox">
       <div className="p-tree-bar">
-        <span className="p-tree-stat">共 {s.members.length} 人 · 在世 {aliveCount} · 旁支 {branchCount} · 第 {rows.length} 代</span>
+        <span className="p-tree-stat">共 {s.members.length} 人 · 在世 {aliveCount} · 旁支 {branchCount} · 第 {s.gen} 代当家</span>
         <button type="button" className="p-btn ghost" style={{ minHeight: 28, padding: '2px 8px', fontSize: 12 }} onClick={focusHead}>定位当家</button>
+      </div>
+      <div className="p-subtabs p-tree-mode" role="group" aria-label="家谱范围">
+        <button type="button" aria-pressed={!all} className={all ? '' : 'on'} onClick={() => setAll(false)}>本房直系（{near.size}）</button>
+        <button type="button" aria-pressed={all} className={all ? 'on' : ''} onClick={() => setAll(true)}>全族（{s.members.length}）</button>
       </div>
       <div className="p-hint">按住拖动 · 点人看详情　<i className="k head" />当家人链　<i className="k adopt" />领养　<i className="k dead" />已故</div>
       <div className="p-tree-wrap" ref={wrap} tabIndex={0} aria-label="家谱卷轴，可左右拖动" onPointerDown={down} onPointerMove={move} onPointerUp={() => setTimeout(() => { drag.current = null; }, 0)}>
@@ -129,7 +80,7 @@ export default function Tree({ s }: { s: GameState }) {
             const sp = byId(s, m.spouseId);
             const a = pos.get(m.id);
             const b = sp ? pos.get(sp.id) : undefined;
-            return sp && a && b && m.id < sp.id ? <line key={'sp' + m.id} x1={a.x + BW} y1={a.y + BH / 2} x2={b.x} y2={b.y + BH / 2} className="p-tl sp" /> : null;
+            return sp && a && b && (sp.spouseId !== m.id || m.id < sp.id) ? <line key={'sp' + m.id} x1={Math.min(a.x, b.x) + BW} y1={a.y + BH / 2} x2={Math.max(a.x, b.x)} y2={b.y + BH / 2} className="p-tl sp" /> : null;
           })}
           {s.members.map((m) => {
             const p = pos.get(m.id);

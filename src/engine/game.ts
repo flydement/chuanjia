@@ -752,6 +752,26 @@ export function branchMembers(s: GameState): Member[] {
   return s.members.filter((m) => m.alive && m.away);
 }
 
+/** 旁支按户归拢：一对夫妻带未成年孩子算一户，走动时找 rep */
+export interface BranchHouse { rep: Member; spouse?: Member; kids: Member[] }
+export function branchHouses(s: GameState): BranchHouse[] {
+  const list = branchMembers(s);
+  const used = new Set<string>();
+  const out: BranchHouse[] = [];
+  const adult = (m: Member): boolean => ageOf(s, m) >= 18;
+  for (const m of [...list.filter((x) => adult(x) && !x.inLaw), ...list.filter((x) => adult(x) && x.inLaw), ...list.filter((x) => !adult(x))]) {
+    if (used.has(m.id)) continue;
+    used.add(m.id);
+    const sp = spouseOf(s, m);
+    const spouse = sp && sp.away && !used.has(sp.id) ? sp : undefined;
+    if (spouse) used.add(spouse.id);
+    const kids = adult(m) ? list.filter((k) => !adult(k) && !used.has(k.id) && k.parents.some((p) => p === m.id || p === spouse?.id)) : [];
+    kids.forEach((k) => used.add(k.id));
+    out.push({ rep: m, spouse, kids });
+  }
+  return out;
+}
+
 /** 左邻右舍互动：串门送礼 */
 export function visitNeighbor(s: GameState, id: string): string {
   if (s.phase !== 'plan') return '现在不能行动';
@@ -928,6 +948,37 @@ export function repayFavor(s: GameState, idx: number): string {
   s.rep = clamp(s.rep + 2, 0, 100);
   s.favors.splice(idx, 1);
   const msg = `还清了「${fav.who}」的人情（花 ${moneyText(s, cost)}），名声更好了。`;
+  pushMonthLog(s, msg);
+  return msg;
+}
+/** 把“人欠我们”的人情一次兑现；手记只记一条 */
+export function callAllFavors(s: GameState): string {
+  const list = s.favors.filter((x) => x.kind === '人欠我们');
+  if (!list.length) return '没有可兑现的人情';
+  const gain = list.reduce((n, x) => n + Math.max(1.5, x.value * 2.5), 0) * factor(s);
+  s.assets.cash += gain;
+  s.rep = clamp(s.rep + list.length, 0, 100);
+  s.favors = s.favors.filter((x) => x.kind !== '人欠我们');
+  const msg = `一并兑现了 ${list.length} 笔人情，得回 ${moneyText(s, gain)}。`;
+  pushMonthLog(s, msg);
+  return msg;
+}
+/** 从最早的一笔起还人情，手头的钱够还几笔就还几笔 */
+export function repayAllFavors(s: GameState): string {
+  let paid = 0;
+  let cost = 0;
+  s.favors = s.favors.filter((x) => {
+    const c = Math.max(1.2, x.value * 2) * factor(s);
+    if (x.kind !== '欠人情' || s.assets.cash < c) return true;
+    s.assets.cash -= c;
+    cost += c;
+    paid += 1;
+    return false;
+  });
+  if (!paid) return '没有能还的人情，或手头现钱不够';
+  s.rep = clamp(s.rep + paid * 2, 0, 100);
+  const left = s.favors.filter((x) => x.kind === '欠人情').length;
+  const msg = `还了 ${paid} 笔人情（花 ${moneyText(s, cost)}）${left ? `，还剩 ${left} 笔` : '，都还清了'}。`;
   pushMonthLog(s, msg);
   return msg;
 }
@@ -1480,6 +1531,8 @@ export function settleYear(s: GameState): void {
     const nb = nbs[i];
     nb.helped = false;
     nb.age += 1;
+    // “后生”“闺女”上了年纪就改口
+    if (nb.age >= 45) nb.name = nb.name.replace(/家后生$/, '大伯').replace(/家闺女$/, '婶子');
     if (nb.age > 82) {
       const tpl = templates[i % templates.length];
       nb.age = ri(s, 26, 40);

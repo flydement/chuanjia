@@ -1,7 +1,10 @@
+import type { JSX } from 'react';
 import type { GameState } from '../engine/types';
 import {
   borrowNeighbor,
+  branchHouses,
   branchMembers,
+  type BranchHouse,
   currentMonth,
   ensureNeighbors,
   tradeNeighbor,
@@ -38,6 +41,22 @@ export function Neighbors({ s, run }: { s: GameState; run: Run }) {
   const month = currentMonth(s);
   const avgRel = nbs.length ? Math.round(nbs.reduce((sum, x) => sum + x.relation, 0) / nbs.length) : 0;
   const closeCount = nbs.filter((x) => x.relation >= 60).length;
+
+  const houses = branchHouses(s);
+  const isFar = (b: BranchHouse): boolean => ['族亲', ''].includes(relationLabel(s, b.rep));
+  const near = houses.filter((b) => !isFar(b));
+  const far = houses.filter(isFar);
+  const house = ({ rep: m, spouse, kids }: BranchHouse): JSX.Element => (
+    <li key={m.id} className="p-item p-house">
+      <PortraitFrame sex={m.sex} age={ageOf(s, m)} year={s.year} name={m.name} size="sm" usePortrait={false} seed={m.id} />
+      <div className="p-mcard-body">
+        <div className="p-mcard-name"><b>{m.name}</b><i className="p-rel">{relationLabel(s, m) || '族亲'}</i></div>
+        <span className="p-mcard-sub">{ageOf(s, m)}岁 · {jobById(m.job)?.name ?? '自过日子'} · {eduName(m.edu)}</span>
+        {(spouse || kids.length > 0) && <span className="p-mcard-sub">{[spouse && `配偶${spouse.name}`, kids.length > 0 && `孩子${kids.map((k) => `${k.name}${ageOf(s, k)}岁`).join('、')}`].filter(Boolean).join('；')}</span>}
+      </div>
+      <button type="button" className="p-btn" disabled={noAp} title="寄家书或登门走动，消耗 1 月" onClick={() => run((g) => visitBranch(g, m.id))}>走动 · 1月</button>
+    </li>
+  );
 
   return (
     <div className="tab p-tab">
@@ -100,46 +119,19 @@ export function Neighbors({ s, run }: { s: GameState; run: Run }) {
         ))}
       </ul>
 
-      <h3 className="p-h3">家族旁支<small style={{ marginLeft: 8, fontSize: 12, opacity: 0.8 }}>{branches.length} 人在外</small></h3>
+      <h3 className="p-h3">家族旁支<small style={{ marginLeft: 8, fontSize: 12, opacity: 0.8 }}>{houses.length} 户，{branches.length} 人在外</small></h3>
       {branches.length === 0 ? (
         <p className="p-empty">眼下家人都在本宅住着。等兄弟姐妹或子女成家外迁、出嫁另过后，会在这里记作旁支，逢年过节可寄信走动。</p>
       ) : (
-        <ul className="p-cards">
-          {branches.map((m) => {
-            const age = ageOf(s, m);
-            const rel = relationLabel(s, m) || '族亲';
-            const job = jobById(m.job);
-            return (
-              <li key={m.id} className="p-item p-nbcard">
-                <div className="p-mcard-btn" style={{ border: 0, padding: 0, background: 'transparent' }}>
-                  <PortraitFrame sex={m.sex} age={age} year={s.year} name={m.name} size="sm" dead={!m.alive} usePortrait={false} seed={m.id} />
-                  <div className="p-mcard-body">
-                    <div className="p-mcard-name">
-                      <b>{m.name}</b>
-                      <i className="p-rel">{rel}</i>
-                      <i className="p-seal">旁支</i>
-                    </div>
-                    <span className="p-mcard-sub">
-                      {age}岁 · {m.sex === 'm' ? '男' : '女'} · {job ? job.name : '自过日子'} · {eduName(m.edu)}
-                    </span>
-                    <span className="p-mcard-sub">在外另立门户，常联系能攒人情与名声。</span>
-                  </div>
-                </div>
-                <div className="p-row">
-                  <button
-                    type="button"
-                    className="p-btn"
-                    disabled={noAp}
-                    title="寄家书或登门走动，消耗 1 月"
-                    onClick={() => run((g) => visitBranch(g, m.id))}
-                  >
-                    走动 / 寄家书 · 1月
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <ul className="p-cards">{near.map(house)}</ul>
+          {far.length > 0 && (
+            <details className="p-far">
+              <summary>远房族亲（{far.length} 户）</summary>
+              <ul className="p-cards">{far.map(house)}</ul>
+            </details>
+          )}
+        </>
       )}
     </div>
   );

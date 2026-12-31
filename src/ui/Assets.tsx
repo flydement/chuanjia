@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { GameState } from '../engine/types';
-import { addWish, buyLand, buyShop, callFavor, heirloomValue, landPrice, rentIncome, repayDebt, repayFavor, sellHeirloom, sellLand, shopPrice } from '../engine/game';
+import { addWish, buyLand, buyShop, callAllFavors, callFavor, heirloomValue, landPrice, rentIncome, repayAllFavors, repayDebt, repayFavor, sellHeirloom, sellLand, shopPrice } from '../engine/game';
 import { byId, fixedAssetsValue } from '../engine/state';
 import { STYLES } from '../engine/world';
 import { money, num } from './format';
@@ -13,6 +13,8 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
   const [confirm, setConfirm] = useState<string | null>(null);
   const owe = s.favors.map((f, idx) => ({ f, idx })).filter((x) => x.f.kind === '欠人情').slice(-8);
   const owed = s.favors.map((f, idx) => ({ f, idx })).filter((x) => x.f.kind === '人欠我们').slice(-8);
+  const oweN = s.favors.filter((f) => f.kind === '欠人情').length;
+  const owedN = s.favors.length - oweN;
   const lp = landPrice(s);
   const sp = shopPrice(s);
   const activeWishes = s.wishes.filter((w) => !w.done).length;
@@ -104,7 +106,8 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
       {s.favors.length === 0 ? <p className="p-empty">暂无。往来邻里或旁支后可在这里还人情或兑现人情。</p> : (
         <div className="p-ledger2">
           <div>
-            <h4 className="p-h4">我们欠人</h4>
+            <h4 className="p-h4">我们欠人<small>{oweN}笔</small></h4>
+            {oweN > 1 && <button type="button" className="p-btn" onClick={() => run((g) => repayAllFavors(g))}>一并还情</button>}
             {owe.length ? (
               <ul>{owe.map(({ f, idx }) => (
                 <li key={`${idx}-${f.who}`}>
@@ -115,7 +118,8 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
             ) : <p className="p-empty">没有</p>}
           </div>
           <div>
-            <h4 className="p-h4">人欠我们</h4>
+            <h4 className="p-h4">人欠我们<small>{owedN}笔</small></h4>
+            {owedN > 1 && <button type="button" className="p-btn" onClick={() => run((g) => callAllFavors(g))}>一并兑现</button>}
             {owed.length ? (
               <ul>{owed.map(({ f, idx }) => (
                 <li key={`${idx}-${f.who}`}>

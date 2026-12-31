@@ -34,3 +34,5 @@ npm test         # 单测 + 自动模拟
 npm run sim -- 100
 npm run build
 ```
+
+像素字体只打包游戏用到的字。文案里加了新字、`tests/font.test.ts` 报缺字时，先 `pip install fonttools brotli`，再运行 `scripts/subset-font.sh`；完整字体在 `assets-src/`。

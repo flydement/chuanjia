@@ -122,8 +122,7 @@
 .p-tn.chain rect{fill:var(--c3);stroke-width:3}
 .p-tn.head rect{fill:var(--c0);stroke:var(--c0);stroke-width:4}
 .p-tn.adopt rect{stroke-dasharray:5 3}
-.p-tn.dead{opacity:.55}
-.p-tn.dead rect{fill:var(--c3);stroke:var(--c2)}
+.p-tn.dead:not(.chain) rect{fill:color-mix(in srgb,var(--c4) 82%,var(--c0));stroke:color-mix(in srgb,var(--c4) 45%,var(--c0))}
 .p-tn text{fill:var(--c0);pointer-events:none}
 .p-tn .n{font-size:13px;font-weight:700}
 .p-tn .s{font-size:10px}
@@ -213,4 +212,13 @@
 
 /* ---- 家人生病 ---- */
 .p-ill{background:var(--c4);color:var(--c0);border-color:var(--c4)}
-.p-headill{margin-bottom:4px;font-size:12px}
+
+/* ---- 要操心的事 / 旁支按户 / 家谱范围 ---- */
+.p-todo{padding:8px 10px;border:2px dashed var(--c3);border-radius:12px}
+.p-todo>b{font-size:13px;color:var(--c3)}
+.p-todo .p-btn{font-size:13px}
+.p-house{display:flex;gap:10px;align-items:center}
+.p-house .p-btn{flex:none}
+.p-far summary{cursor:pointer;padding:8px 2px;color:var(--c3);font-size:13px}
+.p-tree-mode{grid-template-columns:1fr 1fr;margin:8px 8px 4px}
+@media (max-width:900px){.p-tree-wrap{max-height:70vh}.right{scroll-margin-top:0}.p-tree-mode button,.p-far summary{min-height:44px}}

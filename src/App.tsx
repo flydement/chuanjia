@@ -71,9 +71,9 @@ export default function App() {
   const aside = useRef<HTMLElement>(null);
   const goTab = (k: Tab): void => {
     setTab(k);
-    // 窄屏页签吸顶：在长页中途切换时，回到新页的开头
+    // 窄屏上内容在画面下方：切页时直接带到新页开头
     const el = aside.current;
-    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' });
+    if (el && (window.innerWidth <= 900 || el.getBoundingClientRect().top < 0)) el.scrollIntoView({ block: 'start' });
   };
 
   // 快捷键：有弹窗、引导或正在输入时不响应

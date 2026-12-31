@@ -99,6 +99,11 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
     const n = routine.filter((x) => x === id).length;
     return `${ACTIONS.find((x) => x.id === id)?.name}${n > 1 ? `×${n}` : ''}`;
   }).join('、');
+  const here = home(s);
+  const todo = [
+    ...here.filter((m) => m.ill).map((m) => ({ m, text: `${m.id === h.id ? '当家人' : m.name}病了：${m.ill!.name}` })),
+    ...here.filter((m) => !kinWedWhy(s, m) && ageOf(s, m) <= 40).map((m) => ({ m, text: `${m.name} ${ageOf(s, m)}岁，可以说亲` })),
+  ];
   const doAct = (id: ActionId): void => {
     if (id === 'match') {
       // 对象还在就直接打开，不再扣行动点；关掉弹窗不花行动
@@ -116,7 +121,6 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
       <section className="p-person">
         <PortraitFrame sex={h.sex} age={ageOf(s, h)} year={s.year} name={h.name} size="md" showBadge />
         <div className="p-person-main">
-          {h.ill && <button type="button" className="p-btn p-headill" onClick={() => open(`kin:${h.id}`)}>当家人病了：{h.ill.name}，去看看</button>}
           <h2 className="p-name">{h.name}<small>{h.sex === 'm' ? '男当家' : '女当家'} · 第{s.gen}代</small></h2>
           {s.regentId && <p className="p-note">年幼，由{byId(s, s.regentId)?.name}代管</p>}
           <p className="p-sub">{roleName(s, a)} · {eduName(a.edu)} · {a.trait}{sp ? ` · 配偶${sp.name}${s.marriage !== 'none' ? `（${s.marriage}）` : ''}` : ' · 未婚'}</p>
@@ -128,6 +132,14 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
           <p className="p-motto"><b>家训</b>{familyMottoOf(s)}</p>
         </div>
       </section>
+      {todo.length > 0 && (
+        <section className="p-todo" aria-label="家里要操心的事">
+          <b>家里要操心的事</b>
+          <div className="p-row">
+            {todo.map(({ m, text }) => <button key={m.id + text} type="button" className="p-btn" onClick={() => open(`kin:${m.id}`)}>{text}</button>)}
+          </div>
+        </section>
+      )}
       <div className="p-bars">
         <Bar label="年龄" value={ageOf(s, h)} max={90} text={`${ageOf(s, h)}岁`} />
         <Bar label="健康" value={h.health} max={100} text={`${Math.round(h.health)}`} tone={healthTone(h.health)} />
