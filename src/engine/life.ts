@@ -51,11 +51,30 @@ export const SEASON_BEATS: readonly SeasonBeat[] = [
   { id: 'winter', label: '冬·结岁', short: '结岁', whisper: '围炉夜话，盘算一年的得失' },
 ];
 
-export function seasonWhisperOf(year: number, phase: 'plan' | 'cards' | 'summary'): string {
+export const MONTH_NAMES: readonly string[] = [
+  '正月', '二月', '三月', '四月', '五月', '六月',
+  '七月', '八月', '九月', '十月', '冬月', '腊月',
+];
+
+export function monthNameOf(month: number): string {
+  const m = Math.max(1, Math.min(12, Math.round(month)));
+  return MONTH_NAMES[m - 1];
+}
+
+export function seasonOfMonth(month: number): { id: SeasonBeat['id']; name: string; tip: string } {
+  const m = Math.max(1, Math.min(12, Math.round(month)));
+  if (m <= 3) return { id: 'spring', name: '春', tip: '春回大地，宜谋生计、走动邻里' };
+  if (m <= 6) return { id: 'summer', name: '夏', tip: '日长夏暖，宜钻研手艺、教导孩子' };
+  if (m <= 9) return { id: 'autumn', name: '秋', tip: '秋高气爽，宜置办田产、寄信旁支' };
+  return { id: 'winter', name: '冬', tip: '岁暮天寒，宜休养身心、备年结岁' };
+}
+
+export function seasonWhisperOf(year: number, phase: 'plan' | 'cards' | 'summary', month = 1): string {
   const e = eraOf(year);
-  if (phase === 'cards') return `秋风吹过清溪县，${e.tag}，一桩世事等着你定夺。`;
+  if (phase === 'cards') return `风吹过清溪县，${e.tag}，一桩世事等着你定夺。`;
   if (phase === 'summary') return `岁末围炉，${year}年的光阴落进传家簿里。`;
-  return `又是一年开春，${e.tag}，不必匆忙，慢慢安排。`;
+  const se = seasonOfMonth(month);
+  return `${monthNameOf(month)}（${se.name}）· ${se.tip}。`;
 }
 
 /** 时代浪潮分区（用于角色立绘与家族年表分期） */

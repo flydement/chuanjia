@@ -280,9 +280,10 @@ describe('第四轮：引擎细节', () => {
     s.members[0].birth = s.year - 40;
     s.cur = card.id;
     s.phase = 'cards';
+    const y = s.year;
     choose(s, 0);
     const k = s.members.find((m) => m.origin !== 'birth')!;
-    expect(ageOf(s, k)).toBeLessThanOrEqual(1);
+    expect(y - k.birth).toBeLessThanOrEqual(1);
     expect(card.options[pickOption(s, card.options)].fx.adopt).toBeUndefined();
     expect(pickOption(s, card.options, false)).toBeGreaterThanOrEqual(0);
   });

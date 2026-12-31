@@ -157,3 +157,19 @@
 .p-book-meta{display:flex;flex-wrap:wrap;gap:6px 10px;padding:6px 10px;border:2px solid var(--c2);background:var(--c0);font-size:12px}
 .p-book-meta b{color:var(--c3);font-weight:400;margin-right:3px;font-family:var(--px)}
 .p-book-motto{flex:1 1 100%;border-top:1px dotted var(--c2);padding-top:4px;margin-top:2px}
+
+/* ---- 按月行动日历条 & 卡通圆角卡片 ---- */
+.p-months{flex-direction:column;align-items:stretch;gap:6px;padding:8px 10px;background:var(--c0);border:2px solid var(--c3);border-radius:12px}
+.p-ap-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.p-ap-head b{font-family:var(--px);font-size:16px;color:var(--c3)}
+.p-ap-head small{margin-left:0;font-size:12px;opacity:.85}
+.p-month-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.p-month-grid i{width:auto;height:24px;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:11px;font-family:var(--px);border-radius:7px;border:1.5px solid var(--c2);background:var(--c1);color:var(--c4);opacity:.75}
+.p-month-grid i.done{background:var(--c0);border-color:var(--c2);opacity:.4;text-decoration:line-through}
+.p-month-grid i.cur{background:var(--c3);border-color:var(--c4);color:var(--c0);opacity:1;font-weight:700;box-shadow:0 2px 0 var(--c0)}
+.p-person,.p-goal,.p-act,.p-item,.p-page,.p-stats>div,.p-mcard-btn,.p-book-meta,.p-btn,.p-pop,.p-tree-wrap{border-radius:12px}
+.p-rel,.p-seal,.p-chip,.p-act b i{border-radius:6px}
+.p-bar-t{border-radius:999px;overflow:hidden}
+.p-bar-t em{border-radius:999px}
+.p-nbcard .p-row{margin-top:8px;padding-top:6px;border-top:1px dashed var(--c2)}
+.p-nbcard .p-mcard-btn{cursor:default}

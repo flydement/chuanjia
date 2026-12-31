@@ -98,12 +98,26 @@ export type Phase = 'plan' | 'cards' | 'settle' | 'succession' | 'over';
 
 export interface YearReport { year: number; income: number; cost: number; lines: string[]; births: string[]; deaths: string[] }
 
+export interface Neighbor {
+  id: string;
+  name: string;
+  familyName: string;
+  role: string;
+  sex: Sex;
+  age: number;
+  relation: number; // 0-100 邻里好感
+  desc: string;
+  helped?: boolean; // 当年是否已互助/周转
+}
+
 export interface GameState {
   v: 1;
   seed: number;
   rng: number;
   familyName: string;
   year: number;
+  /** 当前月份 1–12（按月行动） */
+  month?: number;
   phase: Phase;
   headId: string;
   regentId: string | null;
@@ -111,6 +125,8 @@ export interface GameState {
   prevHeadId?: string;
   gen: number;
   members: Member[];
+  /** 左邻右舍 */
+  neighbors?: Neighbor[];
   assets: { cash: number; land: number; house: string; debt: number };
   rep: number;
   heirlooms: Heirloom[];

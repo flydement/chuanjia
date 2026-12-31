@@ -50,7 +50,7 @@ const roleName = (s: GameState, m: Member): string => {
 };
 export const relOf = (s: GameState, m: Member): string => relationLabel(s, m) || (m.inLaw ? '配偶' : '');
 
-/** 家里人小卡 */
+/** 家里人小卡：与当家保持同一立绘风格 */
 export function MemberCard({ s, m, onPick }: { s: GameState; m: Member; onPick?: (m: Member) => void }) {
   const age = ageOf(s, m);
   const b = originBadge(m);
@@ -58,7 +58,7 @@ export function MemberCard({ s, m, onPick }: { s: GameState; m: Member; onPick?:
   return (
     <li className={`p-mcard ${m.id === s.headId ? 'is-head' : ''}`}>
       <button type="button" className="p-mcard-btn" onClick={() => onPick?.(m)} disabled={!onPick}>
-        <Avatar s={s} m={m} />
+        <PortraitFrame sex={m.sex} age={age} year={s.year} name={m.name} size="sm" dead={!m.alive} />
         <span className="p-mcard-body">
           <span className="p-mcard-name"><b>{m.name}</b>{rel && <i className="p-rel">{rel}</i>}{b && <i className="p-seal" title={b === '嗣' ? '过继的嗣子' : '领养的孩子'}>{b}</i>}</span>
           <span className="p-mcard-sub">{age}岁 · {m.sex === 'm' ? '男' : '女'} · {roleName(s, m)} · {eduName(m.edu)}</span>
@@ -95,8 +95,8 @@ export function MemberGroups({ s, onPick }: { s: GameState; onPick?: (m: Member)
 }
 
 const GROUPS: { name: string; ids: ActionId[] }[] = [
-  { name: '营生', ids: ['work', 'learn', 'social', 'write'] },
-  { name: '家人', ids: ['teach', 'rest'] },
+  { name: '营生', ids: ['work', 'learn', 'market', 'write'] },
+  { name: '家人与往来', ids: ['teach', 'rest', 'social', 'letter', 'temple'] },
   { name: '婚育', ids: ['match', 'ask', 'adopt'] },
   { name: '立业', ids: ['career'] },
 ];
@@ -106,7 +106,7 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
   const h = head(s);
   const sp = spouseOf(s, a);
   const lv = jobLevel(a.jobYears);
-  const maxAp = Math.max(2, s.ap);
+  const curM = Math.max(1, Math.min(12, s.month ?? 1));
   const doAct = (id: ActionId): void => {
     if (id === 'match') {
       // 对象还在就直接打开，不再扣行动点；关掉弹窗不花行动
@@ -147,22 +147,31 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
           <span>{s.goal.text}</span>
         </div>
       )}
-      <div className="p-ap" aria-label={`行动点 ${s.ap}`}>
-        <b>行动点</b>
-        {Array.from({ length: maxAp }, (_, i) => <i key={i} className={i < s.ap ? 'on' : ''} />)}
-        <small>每个行动耗 1 点</small>
+      <div className="p-ap p-months" aria-label={`当前第 ${curM} 月，剩余 ${s.ap} 个月`}>
+        <div className="p-ap-head">
+          <b>{curM}月</b>
+          <small>本月可执行 1 件事 · 今年还剩 {s.ap} 个月</small>
+        </div>
+        <div className="p-month-grid" aria-hidden="true">
+          {Array.from({ length: 12 }, (_, i) => {
+            const m = i + 1;
+            const done = m < curM || s.ap === 0;
+            const cur = s.ap > 0 && m === curM;
+            return <i key={m} className={cur ? 'cur' : done ? 'done' : ''}>{m}</i>;
+          })}
+        </div>
       </div>
       {GROUPS.map((g) => (
         <section key={g.name} className="p-group">
           <h4 className="p-h4">{g.name}</h4>
-          <div className="p-acts">
+          <div className="p-acts" data-tour={g.name === '营生' ? 'actions' : undefined}>
             {g.ids.map((id) => {
               const x = ACTIONS.find((y) => y.id === id)!;
               const reopen = id === 'match' && s.suitors.length > 0 && s.phase === 'plan' && !spouseOf(s, a);
               const why = reopen ? null : canAct(s, id);
               return (
                 <button key={id} type="button" className="p-act" disabled={!!why} title={why ?? x.desc} onClick={() => doAct(id)}>
-                  <b>{reopen ? '再看看对象' : x.name}<i>{reopen ? '不花点' : '1点'}</i></b>
+                  <b>{reopen ? '再看看对象' : x.name}<i>{reopen ? '不耗月' : '1月'}</i></b>
                   <small>{reopen ? '今年媒人带来的三位还在' : x.desc}</small>
                   {why && <em>{why}</em>}
                 </button>

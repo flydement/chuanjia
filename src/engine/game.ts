@@ -1,4 +1,4 @@
-import type { Card, Flag, Fx, GameState, Heirloom, Member, Opt, Orphan, Origin, Sex, Suitor, TalentKey, Talents } from './types';
+import type { Card, Flag, Fx, GameState, Heirloom, Member, Neighbor, Opt, Orphan, Origin, Sex, Suitor, TalentKey, Talents } from './types';
 import { chance, clamp, pick, ri, rnd, weighted } from './rng';
 import { CARDS, cardById } from './events';
 import {
@@ -12,13 +12,78 @@ const T_KEYS: TalentKey[] = ['read', 'calc', 'craft', 'social', 'body'];
 const LVL_MULT = [0, 0.7, 1, 1.4];
 /** 家里未成年孩子到这个数，就不再出领养的事 */
 export const ADOPT_CAP = 4;
+/** 按月份行动：一年 12 个月，每月 1 点行动 */
+export const MONTH_AP = 12;
 const hasAdoptOpt = (c: Card): boolean => c.options.some((o) => !!o.fx.adopt);
+
+function neighborRolesFor(year: number): { role: string; desc: string }[] {
+  if (year < 1912) return [
+    { role: '豆腐坊', desc: '天不亮就磨豆子，街坊都买他家热浆。' },
+    { role: '木匠铺', desc: '手艺稳当，常帮邻里修门窗桌椅。' },
+    { role: '私塾先生', desc: '知书达理，巷口孩子识字多靠他。' },
+    { role: '裁缝铺', desc: '针脚细密，逢年过节门庭若市。' },
+    { role: '郎中家', desc: '家里备着草药，谁家头疼脑热都爱敲门。' },
+  ];
+  if (year < 1950) return [
+    { role: '杂货铺', desc: '柴米油盐样样齐，消息也最灵通。' },
+    { role: '修车摊', desc: '会修黄包车和洋车，为人爽快。' },
+    { role: '西医诊所', desc: '巷尾新开的诊所，邻里信得过。' },
+    { role: '教书先生', desc: '新学堂老师，常带着旧书来串门。' },
+    { role: '点心铺', desc: '桂花糕出炉香气飘半条街。' },
+  ];
+  if (year < 1980) return [
+    { role: '厂里工人', desc: '勤快热心，谁家搬重物都搭把手。' },
+    { role: '居委会大妈', desc: '嗓门亮心眼好，哪家有难事她第一个到。' },
+    { role: '赤脚医生', desc: '背着药箱走街串巷，人缘极好。' },
+    { role: '供销社售货员', desc: '消息灵，常帮街坊留意紧俏货。' },
+    { role: '小学教师', desc: '最爱督促院里孩子按时写作业。' },
+  ];
+  return [
+    { role: '早餐店老板', desc: '包子豆浆热乎，上班路上总能打个照面。' },
+    { role: '维修师傅', desc: '水电家电样样通，随叫随到。' },
+    { role: '社区阿姨', desc: '热心肠，常帮着照看孩子收快递。' },
+    { role: '开小店邻居', desc: '人活络，常分享点进货和赚钱门道。' },
+    { role: '退休教师', desc: '爱下棋养花，乐意给孩子辅导功课。' },
+  ];
+}
+
+export function genNeighbors(s: GameState): Neighbor[] {
+  const templates = neighborRolesFor(s.year);
+  const used = new Set<string>([s.familyName]);
+  const out: Neighbor[] = [];
+  for (let i = 0; i < 4; i++) {
+    let sur = randomSurname(s);
+    let tries = 0;
+    while (used.has(sur) && tries++ < 12) sur = randomSurname(s);
+    used.add(sur);
+    const sex: Sex = i % 2 === 0 ? 'm' : 'f';
+    const tpl = templates[i % templates.length];
+    const call = sex === 'm' ? (i === 0 ? '大伯' : '师傅') : (i === 1 ? '婶子' : '大姐');
+    out.push({
+      id: `nb_${s.nextId++}`,
+      name: `${sur}${call}`,
+      familyName: sur,
+      role: tpl.role,
+      sex,
+      age: ri(s, 28, 62),
+      relation: ri(s, 42, 62),
+      desc: tpl.desc,
+      helped: false,
+    });
+  }
+  return out;
+}
+
+export function ensureNeighbors(s: GameState): Neighbor[] {
+  if (!s.neighbors || s.neighbors.length === 0) s.neighbors = genNeighbors(s);
+  return s.neighbors;
+}
 
 export function newGame(seed: number, sex: Sex, familyName?: string): GameState {
   const s = {
-    v: 1, seed, rng: seed | 0, familyName: familyName ?? '', year: START_YEAR, phase: 'plan', headId: '', regentId: null, gen: 1, members: [],
+    v: 1, seed, rng: seed | 0, familyName: familyName ?? '', year: START_YEAR, month: 1, phase: 'plan', headId: '', regentId: null, gen: 1, members: [], neighbors: [],
     assets: { cash: 12, land: 2, house: '祖宅三间', debt: 0 }, rep: 10, heirlooms: [], houseStyles: [], styleCount: {}, favors: [], secrets: [], wishes: [], ledger: [], flags: [],
-    ap: 2, wantKids: true, queue: [], cur: null, boost: 0, acted: [], handover: null, seen: [], suitors: [], orphans: [], report: null, jobChain: [], nextId: 1,
+    ap: MONTH_AP, wantKids: true, queue: [], cur: null, boost: 0, acted: [], handover: null, seen: [], suitors: [], orphans: [], report: null, jobChain: [], nextId: 1,
     marriage: 'none', everMarried: false, debtCrisis: false, adoptedCount: 0, headStartYear: START_YEAR, heirNote: '', ending: null,
     stats: { yearsPlayed: 0, handovers: 0, echoes: 0, cards: 0 },
   } as GameState;
@@ -31,6 +96,7 @@ export function newGame(seed: number, sex: Sex, familyName?: string): GameState 
   const sibSex: Sex = rnd(s) < 0.5 ? 'm' : 'f';
   const sib = makeMember(s, { sex: sibSex, name: genName(s, sibSex, s.familyName, START_YEAR - 12), birth: START_YEAR - ri(s, 9, 13) });
   s.members.push(sib);
+  s.neighbors = genNeighbors(s);
   s.secrets.push({ id: 'sec0', text: '祖宅地契少了一角，老人说另外一半在邻居家手里。', revealYear: ri(s, 1862, 1880), revealed: false, gain: { cash: 12, rep: 2 } });
   s.heirlooms.push({ id: 'h_zupu', name: '族谱抄本', from: '祖上', gen: 0, year: START_YEAR, desc: '一页一页，记着谁是谁的谁。', effect: { rep: 3 } });
   s.goal = rollGoal(s);
@@ -321,20 +387,45 @@ export function takeOrphan(s: GameState, o: Orphan): Member {
   return k;
 }
 
-// ——— 行动 ———
-export type ActionId = 'work' | 'learn' | 'teach' | 'social' | 'rest' | 'match' | 'ask' | 'adopt' | 'career' | 'write';
+// ——— 行动（按月度） ———
+export type ActionId = 'work' | 'learn' | 'teach' | 'social' | 'rest' | 'match' | 'ask' | 'adopt' | 'career' | 'write' | 'market' | 'temple' | 'letter';
 export const ACTIONS: { id: ActionId; name: string; desc: string }[] = [
-  { id: 'work', name: '打理营生', desc: '这一年多出点力，收入加三成半' },
+  { id: 'work', name: '打理营生', desc: '这个月多出点力，年内收入 +8%' },
   { id: 'learn', name: '钻研手艺', desc: '有机会涨一项天赋，行当更熟' },
   { id: 'teach', name: '教孩子', desc: '给未成年的孩子添一项天赋' },
-  { id: 'social', name: '走动人情', desc: '花点钱，涨名声，攒人情' },
+  { id: 'social', name: '走动人情', desc: '花点钱，涨名声、拉近邻里' },
   { id: 'rest', name: '休养', desc: '全家恢复一点健康' },
+  { id: 'market', name: '赶集置办', desc: '小做买卖或淘换些便宜物件' },
+  { id: 'temple', name: '祭祖祈福', desc: '安抚家心，略涨名声与气色' },
+  { id: 'letter', name: '寄家书', desc: '给旁支亲眷写信报平安' },
   { id: 'match', name: '托人说媒', desc: '按当年行情推出 3 位对象' },
   { id: 'ask', name: '打听', desc: '翻出一位对象的隐藏信息' },
   { id: 'adopt', name: '过继/领养', desc: '想领养一个孩子，出 3 位候选' },
   { id: 'career', name: '立业', desc: '承家业或闯新行（每代一次）' },
   { id: 'write', name: '记《传家簿》', desc: '把家里的事写下来，完成心愿' },
 ];
+
+export const currentMonth = (s: GameState): number => Math.max(1, Math.min(12, s.month ?? 1));
+
+function consumeMonth(s: GameState): void {
+  s.ap = Math.max(0, s.ap - 1);
+  const cur = currentMonth(s);
+  s.month = s.ap > 0 ? Math.min(12, cur + 1) : 12;
+}
+
+/** 推进一个月；若已是腊月/本月无行动点，直接进入年度事件与结算 */
+export function nextMonth(s: GameState): string {
+  if (s.phase !== 'plan') return '';
+  if (s.ap <= 1 || currentMonth(s) >= 12) {
+    s.ap = 0;
+    s.month = 12;
+    endPlan(s);
+    return '一年的月份走完了，且看今年世事。';
+  }
+  consumeMonth(s);
+  for (const m of home(s)) m.health = clampHealth(m.health + 1);
+  return `光阴一晃，到了 ${s.month} 月。`;
+}
 
 /** 钱不够时成亲会赊欠：返回要赊的数额（0 表示够用） */
 export function dowryShortfall(s: GameState, su: Suitor): number {
@@ -344,7 +435,7 @@ export function dowryShortfall(s: GameState, su: Suitor): number {
 export function canAct(s: GameState, id: ActionId): string | null {
   const a = actor(s);
   if (s.phase !== 'plan') return '现在不能行动';
-  if (s.ap < 1) return '这一年行动点用完了';
+  if (s.ap < 1) return '这一年的 12 个月已用完，请结岁';
   if (ageOf(s, a) < 18 && id !== 'rest') return '代管期内只能休养';
   switch (id) {
     case 'teach': if (!minors(s).length) return '家里没有未成年的孩子'; break;
@@ -365,15 +456,20 @@ export function act(s: GameState, id: ActionId, target?: string): string {
   const a = actor(s);
   let msg = '';
   switch (id) {
-    case 'work': s.boost += 0.35; bumpStyle(s, 'work'); msg = '你起早贪黑，把营生多做了一些。'; break;
+    case 'work':
+      s.boost = Math.min(0.8, s.boost + 0.08);
+      bumpStyle(s, 'work');
+      msg = `这个月起早贪黑，营生多做了一些（年内加成 ${Math.round(s.boost * 100)}%）。`;
+      break;
     case 'learn': {
       const j = jobById(a.job);
       const key = j && chance(s, 0.6) ? j.talent : pick(s, T_KEYS);
-      a.talents[key] = clamp(a.talents[key] + (chance(s, 0.5) ? 1 : 0), 1, 10);
-      a.jobYears += 1;
+      const up = chance(s, 0.35);
+      if (up) a.talents[key] = clamp(a.talents[key] + 1, 1, 10);
+      a.jobYears += 0.25;
       bumpStyle(s, 'craft');
       bumpStyle(s, 'study');
-      msg = '你下了苦功，手上更熟了。';
+      msg = up ? `下了苦功，${key === 'read' ? '读书' : key === 'calc' ? '算账' : key === 'craft' ? '手艺' : key === 'social' ? '交际' : '体质'}长进了一分。` : '你下了苦功，手上更熟了。';
       break;
     }
     case 'teach': {
@@ -385,8 +481,64 @@ export function act(s: GameState, id: ActionId, target?: string): string {
       msg = `你教${k.name}学了一阵。`;
       break;
     }
-    case 'social': applyFx(s, { cash: -1.5 }); s.rep = clamp(s.rep + 2, 0, 100); bumpStyle(s, 'social'); bumpStyle(s, 'honest', 0); msg = '你走了几户人家，聊了不少。'; break;
-    case 'rest': for (const m of home(s)) m.health = clampHealth(m.health + 6); msg = '一家人好好歇了一年，气色好多了。'; break;
+    case 'social': {
+      applyFx(s, { cash: -0.8 });
+      s.rep = clamp(s.rep + 1, 0, 100);
+      const nbs = ensureNeighbors(s);
+      if (nbs.length) {
+        const n = pick(s, nbs);
+        n.relation = clamp(n.relation + ri(s, 3, 7), 0, 100);
+      }
+      bumpStyle(s, 'social');
+      msg = '你走了几户人家，聊了不少，邻里更亲近了。';
+      break;
+    }
+    case 'rest':
+      for (const m of home(s)) m.health = clampHealth(m.health + 3);
+      msg = '一家人好好歇了这个月，气色好多了。';
+      break;
+    case 'market': {
+      const f = factor(s);
+      if (chance(s, 0.65)) {
+        const gain = ri(s, 1, 3) * 0.8 * f;
+        s.assets.cash += gain;
+        msg = `赶集顺手倒腾点小货，净赚 ${moneyText(s, gain)}。`;
+      } else {
+        s.rep = clamp(s.rep + 1, 0, 100);
+        for (const m of home(s)) m.health = clampHealth(m.health + 1);
+        msg = '逛了趟集市，买了些时令菜果，一家人欢喜。';
+      }
+      bumpStyle(s, 'risk', 0.5);
+      break;
+    }
+    case 'temple': {
+      applyFx(s, { cash: -0.4 });
+      s.rep = clamp(s.rep + 1, 0, 100);
+      for (const m of home(s)) m.health = clampHealth(m.health + 2);
+      bumpStyle(s, 'family');
+      msg = '点一炷香，向祖宗报个平安，心里踏实多了。';
+      break;
+    }
+    case 'letter': {
+      const f = factor(s);
+      s.rep = clamp(s.rep + 1, 0, 100);
+      const br = branchMembers(s);
+      if (br.length) {
+        const t = pick(s, br);
+        if (chance(s, 0.4)) {
+          s.favors.push({ who: `${t.name}（旁支）`, kind: '人欠我们', value: 1, year: s.year });
+          msg = `你给${t.name}写了封家书，对方回信感念，记着你这份情。`;
+        } else {
+          const gift = 0.8 * f;
+          s.assets.cash += gift;
+          msg = `你给${t.name}寄去家书，捎回一点土仪（约 ${moneyText(s, gift)}）。`;
+        }
+      } else {
+        msg = '你写了几封信寄给远房亲眷，打听着外头的光景。';
+      }
+      bumpStyle(s, 'family');
+      break;
+    }
     case 'match': s.suitors = genSuitors(s); msg = `媒人带来了 3 位对象（${marriageStyle(s)}）。`; break;
     case 'ask': {
       const t = s.suitors.find((x) => !x.revealed && (!target || x.id === target));
@@ -406,9 +558,95 @@ export function act(s: GameState, id: ActionId, target?: string): string {
       break;
     }
   }
-  s.ap -= 1;
+  consumeMonth(s);
   s.acted.push(id);
   return msg;
+}
+
+/** 家族旁支：外迁、出嫁、分出去的在世血亲或姻亲 */
+export function branchMembers(s: GameState): Member[] {
+  return s.members.filter((m) => m.alive && m.away);
+}
+
+/** 左邻右舍互动：串门送礼 */
+export function visitNeighbor(s: GameState, id: string): string {
+  if (s.phase !== 'plan') return '现在不能行动';
+  if (s.ap < 1) return '这一年的 12 个月已用完，请结岁';
+  if (ageOf(s, actor(s)) < 18) return '代管期内暂不便串门';
+  const nb = ensureNeighbors(s).find((x) => x.id === id);
+  if (!nb) return '没找到这位邻居';
+  const f = factor(s);
+  const cost = 0.6 * f;
+  if (s.assets.cash >= cost) s.assets.cash -= cost;
+  nb.relation = clamp(nb.relation + ri(s, 7, 13), 0, 100);
+  s.rep = clamp(s.rep + 1, 0, 100);
+  consumeMonth(s);
+  s.acted.push('neighbor');
+  if (nb.relation >= 75 && chance(s, 0.35)) {
+    const gift = 1.2 * f;
+    s.assets.cash += gift;
+    return `去${nb.name}家串门，临走塞回一包干粮和谢礼（值 ${moneyText(s, gift)}）。`;
+  }
+  return `带着点心去${nb.name}家坐了坐，相谈甚欢（好感 ${nb.relation}）。`;
+}
+
+/** 左邻右舍互动：搭伙帮衬（好感 >= 50） */
+export function tradeNeighbor(s: GameState, id: string): string {
+  if (s.phase !== 'plan') return '现在不能行动';
+  if (s.ap < 1) return '这一年的 12 个月已用完，请结岁';
+  if (ageOf(s, actor(s)) < 18) return '代管期内暂不便搭伙';
+  const nb = ensureNeighbors(s).find((x) => x.id === id);
+  if (!nb) return '没找到这位邻居';
+  if (nb.relation < 50) return '交情还浅，好感需到 50';
+  const f = factor(s);
+  const gain = (1.5 + nb.relation / 60) * f;
+  s.assets.cash += gain;
+  nb.relation = clamp(nb.relation + 3, 0, 100);
+  const a = actor(s);
+  if (chance(s, 0.3)) a.talents.social = clamp(a.talents.social + 1, 1, 10);
+  consumeMonth(s);
+  s.acted.push('neighbor');
+  return `与${nb.name}（${nb.role}）搭伙忙活了一阵，分得 ${moneyText(s, gain)}。`;
+}
+
+/** 左邻右舍互动：周转借钱（好感 >= 60，每年限一次，记人情不计息） */
+export function borrowNeighbor(s: GameState, id: string): string {
+  if (s.phase !== 'plan') return '现在不能行动';
+  if (s.ap < 1) return '这一年的 12 个月已用完，请结岁';
+  if (ageOf(s, actor(s)) < 18) return '代管期内暂不便周转';
+  const nb = ensureNeighbors(s).find((x) => x.id === id);
+  if (!nb) return '没找到这位邻居';
+  if (nb.relation < 60) return '交情不够，好感需到 60';
+  if (nb.helped) return '今年已经找他家周转过了';
+  const f = factor(s);
+  const loan = 4 * f;
+  s.assets.cash += loan;
+  nb.helped = true;
+  nb.relation = clamp(nb.relation - 5, 0, 100);
+  s.favors.push({ who: `${nb.name}（邻里）`, kind: '欠人情', value: 1, year: s.year });
+  consumeMonth(s);
+  s.acted.push('neighbor');
+  return `向${nb.name}周转了 ${moneyText(s, loan)}，记下人情，不计利息。`;
+}
+
+/** 家族旁支互动：走动/寄家书 */
+export function visitBranch(s: GameState, memberId: string): string {
+  if (s.phase !== 'plan') return '现在不能行动';
+  if (s.ap < 1) return '这一年的 12 个月已用完，请结岁';
+  if (ageOf(s, actor(s)) < 18) return '代管期内暂不便走动';
+  const m = byId(s, memberId);
+  if (!m || !m.alive || !m.away) return '这位亲眷不在旁支名单里';
+  const f = factor(s);
+  s.rep = clamp(s.rep + 2, 0, 100);
+  consumeMonth(s);
+  s.acted.push('branch');
+  if (chance(s, 0.45)) {
+    s.favors.push({ who: `${m.name}（旁支）`, kind: '人欠我们', value: 1, year: s.year });
+    return `走动了${m.name}一家，帮着照应了些难处，他们记着这份情。`;
+  }
+  const gift = 1.1 * f;
+  s.assets.cash += gift;
+  return `去看了${m.name}一家，带回些特产与心意（值 ${moneyText(s, gift)}）。`;
 }
 
 export function careerOptions(s: GameState): { inherit: string | null; fresh: { id: string; name: string }[] } {
@@ -441,11 +679,31 @@ export function doCareer(s: GameState, how: 'inherit' | string): string {
     log(s, `${a.name}闯进新行当：${j.name}，家里有人不以为然。`);
   }
   setFlag(s, `career_gen_${s.gen}`);
-  s.ap -= 1;
+  consumeMonth(s);
   s.acted.push('career');
   return '立业成了。';
 }
 
+export function landPrice(s: GameState): number {
+  return 6 * landMult(s.year) * factor(s);
+}
+export function buyLand(s: GameState): string {
+  const cost = landPrice(s);
+  if (s.assets.cash < cost) return `钱不够，置办一处地产需 ${moneyText(s, cost)}`;
+  s.assets.cash -= cost;
+  s.assets.land += 1;
+  s.rep = clamp(s.rep + 1, 0, 100);
+  log(s, `置办了一处地产，花去 ${moneyText(s, cost)}。`);
+  return `置办了一处地产，花去 ${moneyText(s, cost)}。`;
+}
+export function repayDebt(s: GameState): string {
+  if (s.assets.debt <= 0) return '目前没有欠债';
+  if (s.assets.cash <= 0) return '手头没有现钱可还';
+  const pay = Math.min(s.assets.cash, s.assets.debt);
+  s.assets.cash -= pay;
+  s.assets.debt -= pay;
+  return s.assets.debt <= 0 ? `还清了 ${moneyText(s, pay)} 欠债，一身轻松！` : `先还了 ${moneyText(s, pay)}，还余 ${moneyText(s, s.assets.debt)}。`;
+}
 export function sellLand(s: GameState): string {
   if (s.assets.land < 1) return '没有地可卖';
   const v = 5 * landMult(s.year) * factor(s);
@@ -710,7 +968,24 @@ export function settleYear(s: GameState): void {
   s.acted = [];
   s.suitors = [];
   s.orphans = [];
-  s.ap = 2;
+  s.month = 1;
+  s.ap = MONTH_AP;
+  // 左邻右舍：随年份增长年龄，年事太高则由后辈接手邻屋
+  const nbs = ensureNeighbors(s);
+  const templates = neighborRolesFor(s.year);
+  for (let i = 0; i < nbs.length; i++) {
+    const nb = nbs[i];
+    nb.helped = false;
+    nb.age += 1;
+    if (nb.age > 82) {
+      const tpl = templates[i % templates.length];
+      nb.age = ri(s, 26, 40);
+      nb.role = tpl.role;
+      nb.desc = tpl.desc;
+      nb.name = `${nb.familyName}${nb.sex === 'm' ? '家后生' : '家闺女'}`;
+      nb.relation = Math.max(35, Math.round(nb.relation * 0.7));
+    }
+  }
   s.goal = rollGoal(s);
   s.phase = 'plan';
   s.seen = s.seen.slice(-40);

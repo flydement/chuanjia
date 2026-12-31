@@ -13,7 +13,7 @@ import { ground, hills, rect, type Pal } from './art/pixel';
 import { eduName, money, originBadge } from './format';
 import { askSuitor } from '../engine/flow';
 import { sfx } from './sound';
-import { Dialog, Meter, Portrait, type Stamp } from './modalkit';
+import { Dialog, Meter, type Stamp } from './modalkit';
 import { PortraitFrame } from './PortraitFrame';
 import type { Run } from './types';
 
@@ -222,7 +222,6 @@ export function Match({ s, run, close }: { s: GameState; run: Run; close: () => 
 export function Adopt({ s, run, close }: { s: GameState; run: Run; close: () => void }): JSX.Element {
   const kind = s.year >= 1992 ? '领养' : s.year >= 1900 ? '抱养' : '过继';
   const y = s.year;
-  const pal = paletteOf(y).c as Pal;
   const a = actor(s);
   const minors = home(s).filter((m) => ageOf(s, m) < 18).length;
   const kindWord = (k: string): string => (k === 'kin' ? '本家族里的孩子，过继' : k === 'foster' ? '外头的孩子，抱来养' : '办了手续的领养');
@@ -234,7 +233,7 @@ export function Adopt({ s, run, close }: { s: GameState; run: Run; close: () => 
         {s.orphans.map((o) => (
           <div key={o.id} className="m-person pick">
             <div className="m-p-top">
-              <Portrait sex={o.sex} age={o.age} year={y} seed={seedOf(o.id)} pal={pal} scale={3} />
+              <PortraitFrame sex={o.sex} age={o.age} year={y} name={o.name} size="sm" />
               <div>
                 <div className="m-p-name">{o.name}</div>
                 <div className="m-muted">{o.age} 岁 · {o.sex === 'm' ? '男孩' : '女孩'}</div>

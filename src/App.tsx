@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { curCard, retire, toggleKids, marriageStyle } from './engine/game';
+import { curCard, currentMonth, retire, toggleKids, marriageStyle } from './engine/game';
 import { ageOf, alive, factor, head, home, wealth } from './engine/state';
-import { ERAS, END_YEAR, NEWS, PALETTES, START_YEAR, eraOf, paletteOf } from './engine/world';
+import { END_YEAR, NEWS, START_YEAR, eraOf, paletteOf } from './engine/world';
+import { monthNameOf } from './engine/life';
 import Street from './ui/Street';
 import Tree from './ui/Tree';
 import HouseView from './ui/HouseView';
-import { SAVE_KEY, money } from './ui/format';
+import { money } from './ui/format';
 import { pushAutosave } from './ui/settings';
 import { Start } from './ui/Start';
 import { YearFlow, YearStrip } from './ui/YearFlow';
-import { midOf, themeVars } from './ui/theme';
+import { themeVars } from './ui/theme';
 import { Icon, type IconName } from './ui/icons';
 import { HomeTab } from './ui/HomeTab';
+import { Neighbors } from './ui/Neighbors';
 import { Match, Adopt, Career, Succession, Ending, CardModal, PicModal, HandoverModal, ConfirmRestart } from './ui/Modals';
 import { Book } from './ui/Book';
 import { Assets } from './ui/Assets';
@@ -19,51 +21,23 @@ import { TIPS, Tutorial, SettingsModal } from './ui/SettingsPanel';
 import type { Modal, Tab } from './ui/types';
 import { useGame } from './ui/useGame';
 
-
-const SPAN = END_YEAR - START_YEAR;
-const pct = (y: number): number => (Math.min(Math.max(y, START_YEAR), END_YEAR) - START_YEAR) / SPAN * 100;
-
-/** 186 年卷轴：色带 = 各年代色板，十年一档刻度，已走过的亮、没走到的压暗 */
-function Scroll({ year }: { year: number }) {
-  const cur = Math.min(year, END_YEAR);
-  return (
-    <div className="scroll" data-tour="scroll" role="img" aria-label={`${START_YEAR} 到 ${END_YEAR} 年的卷轴，现在是 ${cur} 年`}>
-      <span className="sc-cap l" />
-      <div className="sc-track">
-        {PALETTES.map((p) => {
-          const m = midOf(p.c);
-          return <i key={p.name} className="sc-band" title={`${p.from}–${p.to} ${p.name}`} style={{ left: `${pct(p.from)}%`, width: `${pct(p.to + 1) - pct(p.from)}%`, background: m, boxShadow: `inset 0 -4px 0 ${p.c[1]}` }} />;
-        })}
-        <i className="sc-future" style={{ left: `${pct(cur)}%` }} />
-        {ERAS.map((e, i) => <i key={e.y} className={`sc-tick ${e.y % 50 === 0 ? 'big' : ''}`} style={{ left: `${pct(e.y)}%` }} title={`${e.y}年代 ${e.tag}`} data-i={i} />)}
-        <i className="sc-ptr" style={{ left: `${pct(cur)}%` }} />
-      </div>
-      <span className="sc-cap r" />
-      <div className="sc-labels" aria-hidden="true">
-        {[1840, 1900, 1950, 2000, 2026].map((y) => <span key={y} style={{ left: `${pct(y)}%` }}>{y}</span>)}
-      </div>
-    </div>
-  );
-}
-
 function Stat({ icon, label, value, bad }: { icon: IconName; label: string; value: React.ReactNode; bad?: boolean }) {
   return <span className={`stat ${bad ? 'bad' : ''}`}><Icon n={icon} /><small>{label}</small><b>{value}</b></span>;
 }
 
-/** 画面区：按设备像素的整数倍缩放 480×270，居中 */
+/** 画面区：自适应容器宽度，避免重开/二次进入时宽度为 0 导致地图不显示 */
 function Stage({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [w, setW] = useState(480);
+  const [w, setW] = useState(() => (typeof window !== 'undefined' ? Math.min(Math.max(320, window.innerWidth - 40), 960) : 480));
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const fit = (): void => {
       const dpr = window.devicePixelRatio || 1;
-      const avail = el.clientWidth;
+      const avail = el.clientWidth || Math.max(320, window.innerWidth - 32);
       const k = Math.max(1, Math.floor((avail * dpr) / 480));
       const cssW = (480 * k) / dpr;
-      // shortcut: 窄屏上整数倍会缩得太小，改为铺满可用宽度（像素不再严格整数），宽屏仍按设备像素整数倍
-      setW(cssW > avail || cssW < avail * 0.85 ? Math.min(avail, 1440) : Math.min(cssW, 1440));
+      setW(Math.max(300, cssW > avail || cssW < avail * 0.85 ? Math.min(avail, 1440) : Math.min(cssW, 1440)));
     };
     fit();
     const ro = new ResizeObserver(fit);
@@ -81,27 +55,53 @@ export default function App() {
   const [askRestart, setAskRestart] = useState(false);
   const [tip, setTip] = useState(0);
   const [view, setView] = useState<'street' | 'house'>('street');
-  const { s, setS, pausedWhy, run, toast, setToast, cfg, setCfg, saved, fastForward, advance, yearSummary, digest, closeSummary, closeDigest } = useGame(modal);
+  const { s, startGame, resetGame, pausedWhy, run, toast, setToast, cfg, setCfg, saved, fastForward, advanceMonth, advance, yearSummary, digest, closeSummary, closeDigest } = useGame(modal);
   const layerFree = !!s && !(s.pics?.length) && !(s.handover && s.handover.year === s.year && s.phase === 'plan') && s.phase !== 'succession';
   const festive = !!s && s.phase === 'plan' && s.acted.length === 0 && !yearSummary;
   const pal = useMemo(() => paletteOf(s?.year ?? START_YEAR), [s?.year]);
   const style = useMemo(() => themeVars(pal.c), [pal]);
 
-  if (!s) return <div className="app" style={style}><Start saved={saved} onStart={(g) => { setS(g); if (g.year === START_YEAR && g.stats.yearsPlayed === 0) setTip(1); }} /></div>;
+  const handleStart = (g: NonNullable<typeof s>): void => {
+    setTab('home');
+    setModal(null);
+    setShare(0);
+    setShowCfg(false);
+    setAskRestart(false);
+    setView('street');
+    startGame(g);
+    if (g.year === START_YEAR && g.stats.yearsPlayed === 0) setTip(1);
+    else setTip(0);
+  };
+
+  const handleRestart = (): void => {
+    setAskRestart(false);
+    setShowCfg(false);
+    setModal(null);
+    setTip(0);
+    setTab('home');
+    setView('street');
+    setShare(0);
+    resetGame();
+  };
+
+  if (!s) return <div className="app" style={style}><Start saved={saved} onStart={handleStart} /></div>;
 
   const h = head(s);
   const era = eraOf(s.year);
   const card = curCard(s);
   const news = NEWS[s.year];
   const busy = s.phase !== 'plan' || !!yearSummary || !!digest;
+  const month = currentMonth(s);
 
   return (
     <div className={`app ${cfg.contrast ? 'hc' : ''}`} style={style}>
-      <header className="top">
+      <header className="top top-clean">
         <div className="brand"><h1>传家</h1><small>{s.familyName}家 · 第 {s.gen} 代</small></div>
-        <div className="yr" aria-label={`年份 ${s.year}`}><b>{Math.min(s.year, END_YEAR)}</b><span>{era.tag}</span></div>
+        <div className="yr" aria-label={`时间 ${s.year} 年 ${monthNameOf(month)}`}>
+          <b>{Math.min(s.year, END_YEAR)}年 · {monthNameOf(month)}</b>
+          <span>{era.tag}</span>
+        </div>
         <div className="yearbar">
-          <Scroll year={s.year} />
           <div className="yb-info" title={`${news ?? era.news} · 婚俗：${marriageStyle(s)}`}>
             <b>{news ? '今年' : '世道'}</b>{news ?? era.news}<em>·</em><b>物件</b>{era.thing}<em>·</em><b>婚俗</b>{marriageStyle(s)}
           </div>
@@ -118,8 +118,10 @@ export default function App() {
             <button role="tab" aria-selected={view === 'street'} className={view === 'street' ? 'on' : ''} onClick={() => setView('street')}>主街</button>
             <button role="tab" aria-selected={view === 'house'} className={view === 'house' ? 'on' : ''} onClick={() => setView('house')}>家里 · {s.assets.house}</button>
           </div>
-          <Stage>
-            {view === 'street' ? <Street s={s} festive={festive} /> : <HouseView festive={festive} house={s.assets.house} year={s.year} pal={pal.c} people={home(s).slice(0, 8).map((m) => ({ sex: m.sex, age: ageOf(s, m), seed: Number(m.id.slice(1)) || 1 }))} />}
+          <Stage key={`stage-${s.seed}`}>
+            {view === 'street'
+              ? <Street key={`street-${s.seed}`} s={s} festive={festive} />
+              : <HouseView key={`house-${s.seed}`} festive={festive} house={s.assets.house} year={s.year} pal={pal.c} people={home(s).slice(0, 8).map((m) => ({ sex: m.sex, age: ageOf(s, m), seed: Number(m.id.slice(1)) || 1 }))} />}
           </Stage>
           <div className="stats panel" data-tour="stats">
             <Stat icon="house" label="家产" value={money(wealth(s) * factor(s), s.year)} />
@@ -133,7 +135,10 @@ export default function App() {
             <YearStrip s={s} summaryOpen={!!yearSummary} />
             {pausedWhy && <div className="auto-paused" role="alert"><b>⏸ 自动已暂停</b>{pausedWhy}</div>}
             <div className="bar">
-              <button className="btn primary lg" data-tour="endyear" disabled={busy} onClick={advance}>过这一年 ▶</button>
+              <button className="btn primary lg" data-tour="endyear" disabled={busy} onClick={advanceMonth}>
+                {s.ap > 1 ? `下一月（${Math.min(12, month + 1)}月）▶` : '结岁进入今年大事 ▶'}
+              </button>
+              <button className="btn" disabled={busy} onClick={advance} title="直接跳过剩余月份，进入本年事件与结算">过这一年</button>
               <button className="btn" disabled={busy} onClick={fastForward} title="快进到下一件大事，最多 5 年">快进 ⏩</button>
               <button className="btn" data-tour="retire" disabled={busy || ageOf(s, h) < 60} onClick={() => run((g) => retire(g))} title="六十岁后可主动交班">交班</button>
               <span className="bar-sep" />
@@ -147,11 +152,12 @@ export default function App() {
 
         <aside className="right panel" data-tour="tabs">
           <nav className="tabs" role="tablist">
-            {([['home', '当家'], ['tree', '家谱'], ['book', '传家簿'], ['assets', '家产']] as [Tab, string][]).map(([k, n]) => (
+            {([['home', '当家'], ['neighbors', '街坊'], ['tree', '家谱'], ['book', '传家簿'], ['assets', '家产']] as [Tab, string][]).map(([k, n]) => (
               <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{n}</button>
             ))}
           </nav>
           {tab === 'home' && <HomeTab s={s} run={run} open={setModal} />}
+          {tab === 'neighbors' && <Neighbors s={s} run={run} />}
           {tab === 'tree' && <Tree s={s} />}
           {tab === 'book' && <Book s={s} />}
           {tab === 'assets' && <Assets s={s} run={run} />}
@@ -160,9 +166,9 @@ export default function App() {
 
       {toast && <div className="toast" role="status">{toast}</div>}
 
-      {askRestart && <ConfirmRestart close={() => setAskRestart(false)} ok={() => { setAskRestart(false); localStorage.removeItem(SAVE_KEY); setS(null); }} />}
+      {askRestart && <ConfirmRestart close={() => setAskRestart(false)} ok={handleRestart} />}
 
-      {showCfg && <SettingsModal cfg={cfg} setCfg={setCfg} close={() => setShowCfg(false)} onLoad={(g) => { setS(g); setShowCfg(false); setToast(`读取了 ${g.year} 年的存档`); }} />}
+      {showCfg && <SettingsModal cfg={cfg} setCfg={setCfg} close={() => setShowCfg(false)} onLoad={(g) => { handleStart(g); setToast(`读取了 ${g.year} 年的存档`); }} />}
 
       {tip > 0 && s.phase === 'plan' && <Tutorial step={tip} next={() => setTip(tip >= TIPS.length ? 0 : tip + 1)} close={() => setTip(0)} />}
 
@@ -178,7 +184,7 @@ export default function App() {
       <HandoverModal s={s} run={run} />
       <YearFlow s={s} summary={layerFree ? yearSummary : null} digest={layerFree ? digest : null} onNext={closeSummary} onCloseDigest={closeDigest} />
 
-      {s.phase === 'over' && s.ending && <Ending s={s} onRestart={() => { localStorage.removeItem(SAVE_KEY); setS(null); }} />}
+      {s.phase === 'over' && s.ending && <Ending s={s} onRestart={handleRestart} />}
     </div>
   );
 }

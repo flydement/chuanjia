@@ -1,4 +1,4 @@
 import type { GameState } from '../engine/types';
 export type Run = (fn: (g: GameState) => string | void) => void;
 export type Modal = null | 'match' | 'adopt' | 'career';
-export type Tab = 'home' | 'tree' | 'book' | 'assets';
+export type Tab = 'home' | 'neighbors' | 'tree' | 'book' | 'assets';

@@ -120,3 +120,60 @@ describe('界面流程辅助', () => {
     expect(trimPics(s)).toHaveLength(0);
   });
 });
+
+import { MONTH_AP, borrowNeighbor, branchMembers, buyLand, currentMonth, ensureNeighbors, landPrice, nextMonth, repayDebt, tradeNeighbor, visitBranch, visitNeighbor } from '../src/engine/game';
+
+describe('月度行动与邻里旁支', () => {
+  it('一年按月份推进，初始 12 点行动点', () => {
+    const s = newGame(11, 'm');
+    expect(s.ap).toBe(MONTH_AP);
+    expect(MONTH_AP).toBe(12);
+    expect(currentMonth(s)).toBe(1);
+    act(s, 'work');
+    expect(s.ap).toBe(11);
+    expect(currentMonth(s)).toBe(2);
+    nextMonth(s);
+    expect(s.ap).toBe(10);
+    expect(currentMonth(s)).toBe(3);
+  });
+
+  it('左邻右舍可串门、搭伙、周转，家族旁支可走动', () => {
+    const s = newGame(12, 'f');
+    const nbs = ensureNeighbors(s);
+    expect(nbs.length).toBe(4);
+    const nb = nbs[0];
+    const r0 = nb.relation;
+    visitNeighbor(s, nb.id);
+    expect(nb.relation).toBeGreaterThan(r0);
+    nb.relation = 70;
+    const c0 = s.assets.cash;
+    tradeNeighbor(s, nb.id);
+    expect(s.assets.cash).toBeGreaterThan(c0);
+    const c1 = s.assets.cash;
+    borrowNeighbor(s, nb.id);
+    expect(s.assets.cash).toBeGreaterThan(c1);
+    expect(nb.helped).toBe(true);
+
+    // 模拟一位旁支亲眷在外
+    const sib = s.members.find((m) => m.id !== s.headId)!;
+    sib.away = true;
+    expect(branchMembers(s).map((m) => m.id)).toContain(sib.id);
+    const ap = s.ap;
+    visitBranch(s, sib.id);
+    expect(s.ap).toBe(ap - 1);
+  });
+
+  it('家产支持置办地产与主动还债', () => {
+    const s = newGame(13, 'm');
+    const price = landPrice(s);
+    s.assets.cash = price + 2;
+    const land0 = s.assets.land;
+    buyLand(s);
+    expect(s.assets.land).toBe(land0 + 1);
+    s.assets.debt = 5;
+    s.assets.cash = 10;
+    repayDebt(s);
+    expect(s.assets.debt).toBe(0);
+    expect(s.assets.cash).toBe(5);
+  });
+});

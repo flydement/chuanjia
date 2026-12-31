@@ -42,3 +42,6 @@ html.reduce .yf-card,html.reduce .yf-flip{animation:none!important}
 @media (max-width:600px){.yf-year{font-size:38px}.yf-money{grid-template-columns:1fr}}
 
 .yf-whisper{margin:3px 0 0;font-size:12px;color:var(--mute1);font-style:italic;line-height:1.45}
+.yf-time-pill{display:inline-block;margin-right:8px;padding:1px 8px;border-radius:999px;background:var(--c3);color:var(--on3);font-family:var(--px);font-weight:400}
+.yf-card{border-radius:16px}
+.yf-card .yf-next{border-radius:10px}

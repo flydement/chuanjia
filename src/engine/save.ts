@@ -45,6 +45,8 @@ export function migrateSave(raw: unknown): GameState | null {
     ending: obj.ending ?? null,
     prevHeadId: typeof obj.prevHeadId === 'string' ? obj.prevHeadId : undefined,
     adoptedCount: typeof obj.adoptedCount === 'number' ? obj.adoptedCount : 0,
+    month: typeof obj.month === 'number' && obj.month >= 1 && obj.month <= 12 ? obj.month : 1,
+    neighbors: Array.isArray(obj.neighbors) ? obj.neighbors : [],
     stats: {
       yearsPlayed: typeof baseStats.yearsPlayed === 'number' ? baseStats.yearsPlayed : 0,
       handovers: typeof baseStats.handovers === 'number' ? baseStats.handovers : 0,

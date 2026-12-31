@@ -138,3 +138,9 @@ html.reduce .m-overlay,html.reduce .m-dialog,html.reduce .m-tour-box{animation:n
   .m-year{font-size:22px}
   .m-frame{padding:10px 12px 10px}
 }
+
+/* ---- 卡通清爽风格微调（人物立绘风格不变） ---- */
+.m-frame{border-radius:16px}
+.m-frame::before{display:none}
+.m-btn,.m-opt,.m-seg button,.m-person,.m-note,.m-scene,.m-sum div,.m-tour-tip{border-radius:12px}
+.m-stamp,.m-tag,.m-chips li,.m-x{border-radius:8px}

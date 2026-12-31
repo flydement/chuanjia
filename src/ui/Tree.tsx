@@ -6,7 +6,8 @@ import { ageOf, byId } from '../engine/state';
 import { relationLabel } from '../engine/relations';
 import { jobById } from '../engine/world';
 import { eduName, originBadge } from './format';
-import { Avatar, Bar } from './HomeTab';
+import { Bar } from './HomeTab';
+import { PortraitFrame } from './PortraitFrame';
 import './panel.css';
 
 function levels(s: GameState): Map<string, number> {
@@ -141,7 +142,7 @@ export default function Tree({ s }: { s: GameState }) {
         <div className="p-pop" role="dialog" aria-label={`${pick.name}的人物卡`}>
           <button type="button" className="p-x" onClick={() => setPick(null)} aria-label="关闭">×</button>
           <div className="p-pop-h">
-            <Avatar s={s} m={pick} scale={3} />
+            <PortraitFrame sex={pick.sex} age={ageOf(s, pick)} year={s.year} name={pick.name} size="md" dead={!pick.alive} showBadge />
             <div>
               <h4 className="p-name">{pick.name}<small>{relationLabel(s, pick) || (pick.inLaw ? '配偶' : '')}{originBadge(pick) ? ` · ${originBadge(pick) === '嗣' ? '嗣子' : '养子女'}` : ''}</small></h4>
               <p className="p-sub">{pick.birth}年生{pick.death ? `，${pick.death}年故` : pick.away ? '，在外' : ''} · {pick.alive ? `${ageOf(s, pick)}岁` : `享年${ageOf(s, pick)}`}</p>

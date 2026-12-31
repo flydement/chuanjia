@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GameState } from '../engine/types';
-import { choose, curCard, endPlan } from '../engine/game';
+import { choose, curCard, endPlan, nextMonth } from '../engine/game';
 import { AUTO_MS, autoPickable, buildSummary, fastForwardBig, trimPics } from '../engine/flow';
 import type { Digest, YearSummary } from '../engine/flow';
 import { pickOption } from '../engine/bot';
@@ -23,7 +23,7 @@ function load(): GameState | null {
 export function useGame(modal: Modal) {
   const [s, setS] = useState<GameState | null>(null);
   const [toast, setToast] = useState('');
-  const [saved] = useState(() => load());
+  const [saved, setSaved] = useState<GameState | null>(() => load());
   const [cfg, setCfg] = useState<Settings>(() => loadSettings());
   const [yearSummary, setYearSummary] = useState<YearSummary | null>(null);
   const [digest, setDigest] = useState<Digest | null>(null);
@@ -35,6 +35,42 @@ export function useGame(modal: Modal) {
   const lockUntil = useRef(0);
   /** 这一年开始时的状态，年终用来算“这一年”小结 */
   const snap = useRef<GameState | null>(null);
+  const lastAuto = useRef(0);
+  const lastYear = useRef(0);
+  const lastPause = useRef('');
+
+  const clearTransient = useCallback(() => {
+    setYearSummary(null);
+    setDigest(null);
+    setToast('');
+    snap.current = null;
+    lockUntil.current = 0;
+  }, []);
+
+  const startGame = useCallback((g: GameState) => {
+    clearTransient();
+    lastAuto.current = 0;
+    lastYear.current = 0;
+    lastPause.current = '';
+    setS(g);
+    setSaved(g);
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [clearTransient]);
+
+  const resetGame = useCallback(() => {
+    try {
+      localStorage.removeItem(SAVE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    clearTransient();
+    lastAuto.current = 0;
+    lastYear.current = 0;
+    lastPause.current = '';
+    setSaved(null);
+    setS(null);
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [clearTransient]);
 
   const run = useCallback((fn: (g: GameState) => string | void) => {
     const phase = sRef.current?.phase;
@@ -91,7 +127,6 @@ export function useGame(modal: Modal) {
   }, [cfg]);
 
   // 大事年、交班年自动存档
-  const lastAuto = useRef(0);
   useEffect(() => {
     if (!s || s.phase !== 'plan') return;
     const big = s.handover?.year === s.year || s.ledger.some((l) => l.big && l.year === s.year - 1 && /时代|成了亲|出生|交给/.test(l.text));
@@ -102,7 +137,6 @@ export function useGame(modal: Modal) {
   }, [s]);
 
   // 年终音效
-  const lastYear = useRef(0);
   useEffect(() => {
     if (!s || !s.report || lastYear.current === s.report.year) return;
     lastYear.current = s.report.year;
@@ -126,7 +160,6 @@ export function useGame(modal: Modal) {
     if (s.handover && s.handover.year === s.year && s.phase === 'plan') return '交班后翻过传家簿再继续';
     return '';
   })();
-  const lastPause = useRef('');
   useEffect(() => {
     if (pausedWhy && lastPause.current !== `${pausedWhy}${s?.year}${s?.stats.cards}`) {
       lastPause.current = `${pausedWhy}${s?.year}${s?.stats.cards}`;
@@ -185,6 +218,13 @@ export function useGame(modal: Modal) {
     else setToast(d.from === g.year ? `先把眼前这件事办了：${d.reason}。` : `${d.reason}。`);
   };
 
+  /** 推进一个月（1–12月）；腊月后自动进入年度世事与结算 */
+  const advanceMonth = (): void => {
+    if (digest) return setDigest(null);
+    if (yearSummary) return setYearSummary(null);
+    if (sRef.current?.phase === 'plan') run((g) => nextMonth(g));
+  };
+
   /** 一次点击只推进一年：有小结卡就关掉进入新的一年，否则开始过这一年 */
   const advance = (): void => {
     if (digest) return setDigest(null);
@@ -195,5 +235,5 @@ export function useGame(modal: Modal) {
   const closeSummary = (): void => setYearSummary(null);
   const closeDigest = (): void => setDigest(null);
 
-  return { s, setS, pausedWhy, run, toast, setToast, cfg, setCfg, saved, fastForward, advance, yearSummary, digest, closeSummary, closeDigest };
+  return { s, setS, startGame, resetGame, pausedWhy, run, toast, setToast, cfg, setCfg, saved, fastForward, advanceMonth, advance, yearSummary, digest, closeSummary, closeDigest };
 }

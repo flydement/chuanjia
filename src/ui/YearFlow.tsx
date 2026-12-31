@@ -2,24 +2,22 @@ import { useEffect, useRef } from 'react';
 import type { GameState } from '../engine/types';
 import type { Digest, YearSummary } from '../engine/flow';
 import { openingOf } from '../engine/flow';
-import { SEASON_BEATS, seasonWhisperOf } from '../engine/life';
+import { monthNameOf, seasonOfMonth, seasonWhisperOf } from '../engine/life';
 import { money } from './format';
 import './yearflow.css';
 
-const STEPS = SEASON_BEATS.map((b) => b.label);
-
-/** 四步指示 + 开年一句话。挂在“过这一年”按钮上方；summaryOpen 为 true 时亮在“结算” */
+/** 纯时间推移显示：挂在行动按钮上方，不再显示进度条 */
 export function YearStrip({ s, summaryOpen }: { s: GameState; summaryOpen: boolean }) {
-  const at = summaryOpen ? 3 : s.phase === 'cards' ? 2 : 1;
+  const m = Math.max(1, Math.min(12, s.month ?? 1));
+  const se = seasonOfMonth(m);
+  const phase = summaryOpen ? 'summary' : s.phase === 'cards' ? 'cards' : 'plan';
   return (
-    <div className="yf-strip" aria-label="这一年的进度">
-      <ol className="yf-steps">
-        {STEPS.map((n, i) => (
-          <li key={n} className={i === at ? 'on' : i < at ? 'done' : ''} aria-current={i === at ? 'step' : undefined}>{n}</li>
-        ))}
-      </ol>
-      <p className="yf-open"><b>{s.year}年</b>　{openingOf(s.year)}</p>
-      <p className="yf-whisper">{seasonWhisperOf(s.year, summaryOpen ? 'summary' : s.phase === 'cards' ? 'cards' : 'plan')}</p>
+    <div className="yf-strip" aria-label="当前时间">
+      <p className="yf-open">
+        <b className="yf-time-pill">{s.year}年 · {monthNameOf(m)}（{se.name}）</b>
+        {openingOf(s.year)}
+      </p>
+      <p className="yf-whisper">{seasonWhisperOf(s.year, phase, m)}</p>
     </div>
   );
 }

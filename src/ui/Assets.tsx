@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { GameState } from '../engine/types';
-import { sellHeirloom, sellLand, heirloomValue } from '../engine/game';
+import { buyLand, heirloomValue, landPrice, repayDebt, sellHeirloom, sellLand } from '../engine/game';
 import { byId } from '../engine/state';
 import { STYLES } from '../engine/world';
 import { money, num } from './format';
@@ -11,6 +11,7 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
   const [confirm, setConfirm] = useState<string | null>(null);
   const owe = s.favors.filter((f) => f.kind === '欠人情').slice(-8);
   const owed = s.favors.filter((f) => f.kind === '人欠我们').slice(-8);
+  const lp = landPrice(s);
   return (
     <div className="tab p-tab">
       <h3 className="p-h3">家业</h3>
@@ -22,6 +23,25 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
         <div><small>名声</small><b>{num(s.rep)}</b></div>
       </div>
       <div className="p-row">
+        <button
+          type="button"
+          className="p-btn"
+          disabled={s.assets.cash < lp}
+          title={`需备 ${money(lp, s.year)}`}
+          onClick={() => run((g) => buyLand(g))}
+        >
+          置办一处地产（{money(lp, s.year)}）
+        </button>
+        {s.assets.debt > 0 && (
+          <button
+            type="button"
+            className="p-btn"
+            disabled={s.assets.cash <= 0}
+            onClick={() => run((g) => repayDebt(g))}
+          >
+            先还债
+          </button>
+        )}
         {confirm === 'land' ? (
           <>
             <span className="p-warn">真要卖掉一处地产吗？</span>
@@ -29,7 +49,7 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
             <button type="button" className="p-btn" onClick={() => setConfirm(null)}>算了</button>
           </>
         ) : (
-          <button type="button" className="p-btn" disabled={s.assets.land < 1} onClick={() => setConfirm('land')}>卖掉一处地产</button>
+          <button type="button" className="p-btn ghost" disabled={s.assets.land < 1} onClick={() => setConfirm('land')}>卖掉一处地产</button>
         )}
       </div>
 
