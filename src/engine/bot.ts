@@ -33,7 +33,8 @@ function optScore(o: Opt): number {
   const f = o.fx;
   return (f.cash ?? 0) * 0.35 + (f.health ?? 0) * 0.5 + (f.rep ?? 0) * 0.7 + (f.fam ?? 0) * 1.0 + (f.kid ?? 0) * 0.8 + (f.land ?? 0) * 2 + (f.adopt ? 2 : 0) + (f.talent ? 1 : 0) + (f.job ? 0.5 : 0) + (f.favor ? 1 : 0) - (f.danger ?? 0) * 40;
 }
-export function pickOption(s: GameState, opts: Opt[], noAdopt = false): number {
+/** 默认不替人选领养选项（noAdopt=true）；只有策略明确允许时才传 false */
+export function pickOption(s: GameState, opts: Opt[], noAdopt = true): number {
   let best = 0;
   let bs = -1e9;
   opts.forEach((o, i) => {
@@ -126,7 +127,7 @@ export function playYear(s: GameState, strat: Strategy, opts: { stopOnBig?: bool
     const c = curCard(s);
     if (!c) break;
     if (c.big && opts.stopOnBig) stop = true;
-    choose(s, pickOption(s, c.options, !strat.adopt && strat.marryAge === null));
+    choose(s, pickOption(s, c.options, !strat.adopt));
   }
   if ((s.phase as string) === 'succession') stop = true;
   return { stop };

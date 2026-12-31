@@ -107,10 +107,12 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
   const maxAp = Math.max(2, s.ap);
   const doAct = (id: ActionId): void => {
     if (id === 'match') {
-      run((g) => act(g, 'match'));
+      // 对象还在就直接打开，不再扣行动点；关掉弹窗不花行动
+      if (!s.suitors.length) run((g) => act(g, 'match'));
       open('match');
-    } else if (id === 'adopt') {
-      run((g) => act(g, 'adopt'));
+    } else if (id === 'ask') open('match'); // 打听要挑人：打开相亲弹窗，在对象卡片上点
+    else if (id === 'adopt') {
+      if (!s.orphans.length) run((g) => act(g, 'adopt'));
       open('adopt');
     } else if (id === 'career') open('career');
     else run((g) => act(g, id));
@@ -148,11 +150,12 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
           <div className="p-acts">
             {g.ids.map((id) => {
               const x = ACTIONS.find((y) => y.id === id)!;
-              const why = canAct(s, id);
+              const reopen = id === 'match' && s.suitors.length > 0 && s.phase === 'plan' && !spouseOf(s, a);
+              const why = reopen ? null : canAct(s, id);
               return (
                 <button key={id} type="button" className="p-act" disabled={!!why} title={why ?? x.desc} onClick={() => doAct(id)}>
-                  <b>{x.name}<i>1点</i></b>
-                  <small>{x.desc}</small>
+                  <b>{reopen ? '再看看对象' : x.name}<i>{reopen ? '不花点' : '1点'}</i></b>
+                  <small>{reopen ? '今年媒人带来的三位还在' : x.desc}</small>
                   {why && <em>{why}</em>}
                 </button>
               );

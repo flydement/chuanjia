@@ -107,6 +107,8 @@ export interface GameState {
   phase: Phase;
   headId: string;
   regentId: string | null;
+  /** 上一任当家人（夫妻互相倒手交班时不再算数） */
+  prevHeadId?: string;
   gen: number;
   members: Member[];
   assets: { cash: number; land: number; house: string; debt: number };

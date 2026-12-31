@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { ADOPT_CAP, availableCards, act, birthChance, candidates, choose, curCard, deathChance, endPlan, marry, newGame, genSuitors, takeOrphan, genOrphan, succeed, retire, depthOf } from '../src/engine/game';
+import { ADOPT_CAP, dowryShortfall, finish, settleYear as settleYearForTest, availableCards, act, birthChance, candidates, choose, curCard, deathChance, endPlan, marry, newGame, genSuitors, takeOrphan, genOrphan, succeed, retire, depthOf } from '../src/engine/game';
 import { CARDS, cardStats } from '../src/engine/events';
 import { ERAS, JOBS, HEIRLOOMS, STYLES, PALETTES, ENDING_DEFS, costFactor, eraOf, jobsFor, paletteOf } from '../src/engine/world';
-import { actor, ageOf, head, byId, minors, makeMember } from '../src/engine/state';
+import { actor, ageOf, head, byId, minors, makeMember, genName } from '../src/engine/state';
 import { relationLabel } from '../src/engine/relations';
 import { checkInvariants } from '../scripts/invariants';
 import type { GameState, Member } from '../src/engine/types';
-import { STRATEGIES, playYear, simulate } from '../src/engine/bot';
+import { STRATEGIES, playYear, simulate, pickOption } from '../src/engine/bot';
 
 describe('世界时钟', () => {
   it('19 个十年档、7 套色板、任意年份都能算出世道/物价/职业/婚俗', () => {
@@ -81,6 +81,7 @@ describe('人物与规则', () => {
     expect(k.origin).toBe('adopt_foster');
     const h = head(s);
     h.birth = s.year - 62;
+    k.birth = s.year - 8;
     expect(retire(s)).toContain('交班');
     expect(candidates(s).map((m) => m.id)).toContain(k.id);
     succeed(s, k.id, 0);
@@ -257,5 +258,112 @@ describe('称谓 relationLabel', () => {
     expect(relationLabel(s, sis)).toBe('姐姐');
     expect(relationLabel(s, stepKid)).toBe('继女');
     expect(relationLabel(s, mama)).toBe('母亲');
+  });
+});
+
+describe('第四轮：引擎细节', () => {
+  const fresh = (seed = 41, sex: 'm' | 'f' = 'm'): GameState => newGame(seed, sex);
+  it('代管人去世后 actor 不再是死人', () => {
+    const s = fresh();
+    const reg = makeMember(s, { sex: 'f', name: '周代管', birth: s.year - 40 });
+    s.members.push(reg);
+    head(s).birth = s.year - 10;
+    s.regentId = reg.id;
+    expect(actor(s).id).toBe(reg.id);
+    reg.alive = false;
+    reg.death = s.year;
+    expect(actor(s).id).toBe(head(s).id);
+  });
+  it('领养事件卡：弃婴 0–1 岁；pickOption 默认不选领养', () => {
+    const s = fresh();
+    const card = CARDS.find((c) => c.id === 'a_foundling')!;
+    s.members[0].birth = s.year - 40;
+    s.cur = card.id;
+    s.phase = 'cards';
+    choose(s, 0);
+    const k = s.members.find((m) => m.origin !== 'birth')!;
+    expect(ageOf(s, k)).toBeLessThanOrEqual(1);
+    expect(card.options[pickOption(s, card.options)].fx.adopt).toBeUndefined();
+    expect(pickOption(s, card.options, false)).toBeGreaterThanOrEqual(0);
+  });
+  it('外迁夫妻生的孩子也在外面；重名规避；配偶名不砍字', () => {
+    const s = fresh(42);
+    for (let i = 0; i < 30; i++) s.members.push(makeMember(s, { sex: 'm', name: genName(s, 'm', '周', s.year), birth: s.year - 20 }));
+    const names = s.members.filter((m) => m.alive).map((m) => m.name);
+    expect(new Set(names).size).toBe(names.length);
+    const a = makeMember(s, { sex: 'm', name: '周甲', birth: s.year - 30, away: true });
+    const b = makeMember(s, { sex: 'f', name: '梁乙', birth: s.year - 28, away: true, inLaw: true });
+    a.spouseId = b.id; b.spouseId = a.id;
+    s.members.push(a, b);
+    for (let i = 0; i < 400 && !s.members.some((m) => m.parents.includes(a.id)); i++) {
+      s.year = 1860;
+      b.birth = s.year - 25;
+      s.phase = 'cards';
+      s.queue = [];
+      s.cur = null;
+      settleYearForTest(s);
+    }
+    const kid = s.members.find((m) => m.parents.includes(a.id));
+    if (kid) expect(kid.away).toBe(true);
+  });
+  it('成亲钱不够：聘礼差额记债，不拦着', () => {
+    const s = fresh(43);
+    s.assets.cash = 1;
+    s.assets.debt = 0;
+    const su = { ...genSuitors(s)[0], dowry: -8, hasKid: false, age: 20 };
+    expect(dowryShortfall(s, su)).toBeGreaterThan(0);
+    const msg = marry(s, su, '娶妻');
+    expect(msg).toContain('记了债');
+    expect(s.assets.cash).toBe(0);
+    expect(s.assets.debt).toBeGreaterThan(0);
+    expect(su.name).not.toContain('氏·');
+  });
+  it('丧偶对象带孩子，年龄与父母自洽', () => {
+    for (let seed = 1; seed < 80; seed++) {
+      const s = fresh(seed);
+      s.year = 1900;
+      head(s).birth = s.year - 50;
+      for (const su of genSuitors(s)) {
+        if (su.hasKid) expect(su.age).toBeGreaterThanOrEqual(20);
+      }
+    }
+  });
+  it('夫妻接班不算新一代、不发传家宝，也不能再倒手；分家 0 现金不赶人', () => {
+    const s = fresh(44);
+    const old = head(s);
+    old.birth = s.year - 65;
+    const sp = makeMember(s, { sex: 'f', name: '宋氏', birth: s.year - 60, spouseId: old.id, inLaw: true });
+    old.spouseId = sp.id;
+    const sib = makeMember(s, { sex: 'm', name: '周弟', birth: s.year - 30, parents: [...old.parents] });
+    s.members.push(sp, sib);
+    s.assets.cash = 0;
+    s.phase = 'succession';
+    const gen = s.gen, hl = s.heirlooms.length;
+    succeed(s, sp.id, 0.4);
+    expect(s.gen).toBe(gen);
+    expect(s.heirlooms.length).toBe(hl);
+    expect(sib.away).toBe(false);
+    expect(candidates(s).map((m) => m.id)).not.toContain(old.id);
+    s.year += 1;
+    retire(s);
+    expect(s.phase).not.toBe('succession'); // 5 年冷却前不该成功交班
+
+  });
+  it('60 局每年自洽检查（重名、外迁、代管、名字）', () => {
+    for (let i = 0; i < 60; i++) {
+      const st = STRATEGIES[i % STRATEGIES.length];
+      const s = newGame(7000 + i, i % 2 ? 'f' : 'm');
+      let g = 0;
+      while (s.phase !== 'over' && g++ < 1000) {
+        playYear(s, st);
+        expect(checkInvariants(s)).toEqual([]);
+      }
+    }
+  }, 60000);
+  it('结局文案年数与起止年联动', () => {
+    const s = fresh();
+    s.members.forEach((m) => (m.alive = true));
+    finish(s);
+    expect(s.ending?.text ?? '').not.toContain('NaN');
   });
 });

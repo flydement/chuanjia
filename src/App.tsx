@@ -12,7 +12,7 @@ import { YearFlow, YearStrip } from './ui/YearFlow';
 import { midOf, themeVars } from './ui/theme';
 import { Icon, type IconName } from './ui/icons';
 import { HomeTab } from './ui/HomeTab';
-import { Match, Adopt, Career, Succession, Ending, CardModal, PicModal, HandoverModal } from './ui/Modals';
+import { Match, Adopt, Career, Succession, Ending, CardModal, PicModal, HandoverModal, ConfirmRestart } from './ui/Modals';
 import { Book } from './ui/Book';
 import { Assets } from './ui/Assets';
 import { TIPS, Tutorial, SettingsModal } from './ui/SettingsPanel';
@@ -76,11 +76,12 @@ function Stage({ children }: { children: React.ReactNode }) {
 export default function App() {
   const [tab, setTab] = useState<Tab>('home');
   const [modal, setModal] = useState<Modal>(null);
-  const [share, setShare] = useState(1);
+  const [share, setShare] = useState(0);
   const [showCfg, setShowCfg] = useState(false);
+  const [askRestart, setAskRestart] = useState(false);
   const [tip, setTip] = useState(0);
   const [view, setView] = useState<'street' | 'house'>('street');
-  const { s, setS, run, toast, setToast, cfg, setCfg, saved, fastForward, advance, yearSummary, digest, closeSummary, closeDigest } = useGame(modal);
+  const { s, setS, pausedWhy, run, toast, setToast, cfg, setCfg, saved, fastForward, advance, yearSummary, digest, closeSummary, closeDigest } = useGame(modal);
   const layerFree = !!s && !(s.pics?.length) && !(s.handover && s.handover.year === s.year && s.phase === 'plan') && s.phase !== 'succession';
   const festive = !!s && s.phase === 'plan' && s.acted.length === 0 && !yearSummary;
   const pal = useMemo(() => paletteOf(s?.year ?? START_YEAR), [s?.year]);
@@ -107,7 +108,7 @@ export default function App() {
         </div>
         <div className="top-actions">
           <button className="btn ghost" onClick={() => setShowCfg(true)} aria-label="设置">设置</button>
-          <button className="btn ghost danger" onClick={() => { if (confirm('放弃这一局，回到开始？')) { localStorage.removeItem(SAVE_KEY); setS(null); } }}>重开</button>
+          <button className="btn ghost danger" onClick={() => setAskRestart(true)}>重开</button>
         </div>
       </header>
 
@@ -130,6 +131,7 @@ export default function App() {
           </div>
           <div className="yearops panel" data-tour="bar">
             <YearStrip s={s} summaryOpen={!!yearSummary} />
+            {pausedWhy && <div className="auto-paused" role="alert"><b>⏸ 自动已暂停</b>{pausedWhy}</div>}
             <div className="bar">
               <button className="btn primary lg" data-tour="endyear" disabled={busy} onClick={advance}>过这一年 ▶</button>
               <button className="btn" disabled={busy} onClick={fastForward} title="快进到下一件大事，最多 5 年">快进 ⏩</button>
@@ -157,6 +159,8 @@ export default function App() {
       </main>
 
       {toast && <div className="toast" role="status">{toast}</div>}
+
+      {askRestart && <ConfirmRestart close={() => setAskRestart(false)} ok={() => { setAskRestart(false); localStorage.removeItem(SAVE_KEY); setS(null); }} />}
 
       {showCfg && <SettingsModal cfg={cfg} setCfg={setCfg} close={() => setShowCfg(false)} onLoad={(g) => { setS(g); setShowCfg(false); setToast(`读取了 ${g.year} 年的存档`); }} />}
 

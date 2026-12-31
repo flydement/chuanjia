@@ -1,11 +1,45 @@
-import type { Card, Fx, GameState, Opt } from './types';
-import { actor, flagYear, hasKidAt } from './state';
+import type { Card, Fx, GameState, Member, Opt } from './types';
+import { actor, ageOf, byId, flagYear, home, minors, spouseOf } from './state';
 
 type W = (s: GameState) => boolean;
 const O = (label: string, fx: Fx, r: string): Opt => ({ label, fx, r });
-const kid: W = (s) => hasKidAt(s, 5, 17);
+
+// ——— 家里有没有这个人：卡片文案提到谁，就要在 when 里要求谁在 ———
+/** 当家人的配偶（在世） */
+export const spouseNow = (s: GameState): Member | undefined => spouseOf(s, actor(s));
+/** 当家人的子女、孙辈（含养子女、继子女，含已去世配偶留下的），在世且住在家里 */
+export function descendants(s: GameState): Member[] {
+  const a = actor(s);
+  const roots = new Set<string>([a.id]);
+  const sp = byId(s, a.spouseId);
+  if (sp) roots.add(sp.id);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const m of s.members) if (!roots.has(m.id) && m.parents.some((p) => roots.has(p))) { roots.add(m.id); grew = true; }
+  }
+  roots.delete(a.id);
+  if (sp) roots.delete(sp.id);
+  return home(s).filter((m) => roots.has(m.id));
+}
+/** 自己的孩子里有没有 [a,b] 岁的（可限性别） */
+export const kidAt = (s: GameState, a: number, b: number, sex?: 'm' | 'f'): boolean => descendants(s).some((m) => ageOf(s, m) >= a && ageOf(s, m) <= b && (!sex || m.sex === sex));
+/** 与当家人同辈的兄弟姐妹（含开局的弟妹），在世、住在家里、不是配偶 */
+export function siblings(s: GameState): Member[] {
+  const a = actor(s);
+  const sp = byId(s, a.spouseId);
+  const desc = new Set(descendants(s).map((m) => m.id));
+  return home(s).filter((m) => m.id !== a.id && m.id !== sp?.id && !m.inLaw && !desc.has(m.id) && !a.parents.includes(m.id) && (a.parents.length ? m.parents.some((p) => a.parents.includes(p)) : m.parents.length === 0));
+}
+export const siblingAt = (s: GameState, a: number, b: number, sex?: 'm' | 'f'): boolean => siblings(s).some((m) => ageOf(s, m) >= a && ageOf(s, m) <= b && (!sex || m.sex === sex));
+/** 家里是否有 [a,b] 岁的男性晚辈或兄弟（后生） */
+export const youngMale = (s: GameState, a = 16, b = 35): boolean => home(s).some((m) => m.id !== actor(s).id && m.sex === 'm' && !m.inLaw && ageOf(s, m) >= a && ageOf(s, m) <= b);
+/** 遇到领养类事件的前提：当家人满 25 岁或已成家，且家里未成年的不到 3 个 */
+export const canTakeIn: W = (s) => (ageOf(s, actor(s)) >= 25 || !!spouseNow(s)) && minors(s).length < 3;
+/** 丧偶（有过配偶，现已去世） */
+export const widowed: W = (s) => { const sp = byId(s, actor(s).spouseId); return !!sp && !sp.alive; };
+
+const kid: W = (s) => kidAt(s, 5, 17);
 const isF: W = (s) => actor(s).sex === 'f';
-const isM: W = (s) => actor(s).sex === 'm';
 
 /** 年代卡：每档 5 张；decade 如 '1850s'，年份范围 [1850,1859]，2020s 到 2026 */
 function era(decade: string, id: string, weight: number, title: string, text: string, options: Opt[], when?: W, tags: string[] = []): Card {
@@ -36,16 +70,16 @@ export const ERA_CARDS: Card[] = [
     O('咬牙买官盐', { cash: -3, style: 'honest' }, '你照价买了官盐，盐罐又满了。'),
     O('少放盐，腌菜也省了', { cash: 1, fam: -1, style: 'thrift' }, '你把菜做淡了，一家人嘴里没味。'),
   ]),
-  era('1840s', 'loom', 9, '织机吱呀', '老伴说，家里那台旧织机还能用。镇上布庄收土布，一匹给的钱不多，但年年有人要。', [
+  era('1840s', 'loom', 9, '织机吱呀', '你翻出家里那台旧织机，还能用。镇上布庄收土布，一匹给的钱不多，但年年有人要。', [
     O('夜里织布，攒几匹', { cash: 5, health: -2, style: 'work' }, '你熬夜织了十匹布，眼睛酸了。'),
-    O('教孩子也上手', { cash: 3, kid: 1, style: 'craft' }, '你手把手教孩子穿梭子。'),
+    O('叫家里人也搭把手', { cash: 3, kid: 1, style: 'craft' }, '你手把手教家里人穿梭子。'),
     O('织机租给邻家', { cash: 2, rep: 1, style: 'social' }, '你把织机借给邻家，换了几个鸡蛋。'),
   ]),
   era('1840s', 'matchmaker', 9, '媒婆上门', '媒婆提着一包红糖上门，说东村有户人家想结亲。红糖是好的，话是真是假就难说了。', [
     O('留饭，慢慢打听', { cash: -2, rep: 1, style: 'family' }, '你留媒婆吃了饭，先把底细问清。'),
     O('当场应下', { cash: 2, rep: -1, danger: 0.01 }, '你一口应下，回头才觉得草率。'),
-    O('推说孩子还小', { rep: -1, style: 'thrift' }, '你把媒婆客客气气送出门。'),
-  ], undefined, ['婚嫁']),
+    O('推说还不是时候', { rep: -1, style: 'thrift' }, '你把媒婆客客气气送出门。'),
+  ], (s) => (!spouseNow(s) && ageOf(s, actor(s)) <= 45) || kidAt(s, 15, 17), ['婚嫁']),
   era('1840s', 'smoke', 8, '烟枪', '街上烟馆越开越多，连隔壁的二哥都躺进去了。有人拉你去“见识见识”，说抽一口解乏。', [
     O('去试试', { health: -4, cash: -3, flag: 'ec_opium_door', rep: -2 }, '你抽了一口，头晕了三天。'),
     O('拒绝，还劝了二哥', { rep: 2, cash: -1, style: 'honest' }, '你劝二哥，他没听，但记得你。'),
@@ -58,9 +92,9 @@ export const ERA_CARDS: Card[] = [
   ]),
 
   // ───────── 1850s ─────────
-  era('1850s', 'flee', 11, '逃难路上', '消息说兵要过境，半个村子拖家带口往南走。你背着被褥和米，孩子拽着衣角，路上有人倒在沟边。', [
+  era('1850s', 'flee', 11, '逃难路上', '消息说兵要过境，半个村子拖家带口往南走。你背着被褥和米，拖家带口赶路，路上有人倒在沟边。', [
     O('分半袋米给同路的人', { cash: -4, rep: 2, flag: 'ec_fed_stranger', style: 'charity' }, '你把半袋米分给了同路的一家。'),
-    O('自家人要紧，不停脚', { fam: 1, rep: -2, style: 'family' }, '你护着孩子赶路，没回头。'),
+    O('自家人要紧，不停脚', { fam: 1, rep: -2, style: 'family' }, '你护着家里人赶路，没回头。'),
     O('带着干粮绕小路', { cash: -2, health: -3, danger: 0.03 }, '你绕了山路，鞋底都磨穿了。'),
   ], undefined, ['逃难']),
   era('1850s', 'grain', 9, '粮贩子', '米价一天三变。粮贩子敲门，说愿意高价收你存的稻谷，来年再还你新米。', [
@@ -68,16 +102,16 @@ export const ERA_CARDS: Card[] = [
     O('留着，家里人先吃', { fam: 1, style: 'family' }, '你把稻谷锁进了缸里。'),
     O('借给族里穷户', { cash: -3, rep: 3, favor: { who: '族里', kind: '人欠我们', value: 1 }, style: 'charity' }, '你把稻谷借给了族里的穷户。'),
   ]),
-  era('1850s', 'tuan', 9, '团练摊派', '乡里办团练，按户摊钱摊丁。保正说你家人手多，得出一个青壮。', [
+  era('1850s', 'tuan', 9, '团练摊派', '乡里办团练，按户摊钱摊丁。保正说每户得出一个青壮。', [
     O('出钱，免丁', { cash: -6, rep: 1, style: 'thrift' }, '你交了团练钱，家里人没动。'),
-    O('让一个后生去', { cash: 2, health: -2, rep: 2, style: 'family' }, '你送后生去团练，一夜没睡。'),
+    O('派个青壮去', { cash: 2, health: -2, rep: 2, style: 'family' }, '你送青壮去团练，一夜没睡。'),
     O('托人情，拖着不交', { cash: 1, rep: -3, favor: { who: '保正', kind: '欠人情', value: 1 } }, '你托保正拖了一阵，欠了人情。'),
   ]),
   era('1850s', 'wetnurse', 8, '寄养', '亲戚家逃难，把还吃奶的孩子托给你家养几个月，说回来再谢。', [
     O('收下，多一口饭', { cash: -3, rep: 2, fam: -1, favor: { who: '亲戚', kind: '人欠我们', value: 1 }, style: 'family' }, '你收下了那个吃奶的孩子。'),
     O('收下，并让对方留些钱', { cash: 2, rep: -1 }, '你开口要了些钱，对方点了头。'),
     O('推了，自家都紧', { rep: -2, style: 'thrift' }, '你说自家也紧，没敢看对方的脸。'),
-  ], kid),
+  ], (s) => ageOf(s, actor(s)) >= 25 || !!spouseNow(s)),
   era('1850s', 'sell_shop', 8, '铺面贱卖', '街上有铺面主人要远走，铺子和货一并贱卖。价钱便宜，但谁知道乱世里能不能开下去。', [
     O('接下铺面', { cash: -8, land: 1, danger: 0.01, style: 'risk' }, '你顶下了铺面，赌它撑得过去。'),
     O('只收下一些货', { cash: -3, rep: 1, style: 'craft' }, '你只收了些便宜货，慢慢卖。'),
@@ -90,8 +124,8 @@ export const ERA_CARDS: Card[] = [
     O('先翻自家的田', { cash: 4, health: -2, style: 'work' }, '你把荒地翻了一遍，腰直不起来。'),
     O('去城里找活', { cash: 5, health: -1, rep: -1 }, '你去城里找了几个月活。'),
   ]),
-  era('1860s', 'lantern', 9, '灯会', '县里久违地办了灯会。街上人挤人，孩子们都想看花灯，有人还卖糖人。', [
-    O('带孩子去逛', { cash: -2, kid: 1, rep: 1, style: 'family' }, '你带着孩子逛了灯会，买了个糖人。'),
+  era('1860s', 'lantern', 9, '灯会', '县里久违地办了灯会。街上人挤人，街上的孩子们都想看花灯，有人还卖糖人。', [
+    O('带家里人去逛', { cash: -2, kid: 1, rep: 1, style: 'family' }, '你带着家里人逛了灯会，买了个糖人。'),
     O('在街边摆摊卖茶', { cash: 5, rep: 0, style: 'work' }, '你摆了一晚茶摊，赚了几十文。'),
     O('在家早睡', { health: 1, style: 'thrift' }, '你说灯有什么看的，早早睡了。'),
   ]),
@@ -104,7 +138,7 @@ export const ERA_CARDS: Card[] = [
     O('收养', { adopt: 'foster', cash: -3, rep: 2, flag: 'ec_foundling', style: 'charity' }, '你把孩子抱了进来，煮了碗糊糊。'),
     O('送到善堂', { cash: -1, rep: 1 }, '你把孩子送到了善堂。'),
     O('等亲人来认', { cash: -1, rep: 0 }, '你把孩子留了几天，没人来认。'),
-  ]),
+  ], canTakeIn),
   era('1860s', 'tea', 8, '茶叶过山', '有客商来收茶，说茶叶过了山、上了船，价钱能翻几倍。他想找本地人带路。', [
     O('带路，抽一成', { cash: 6, health: -2, style: 'risk' }, '你给客商带了路，走得脚底起泡。'),
     O('把自己的茶都卖了', { cash: 4, style: 'thrift' }, '你把自家的茶都卖了，价钱不低。'),
@@ -113,7 +147,7 @@ export const ERA_CARDS: Card[] = [
 
   // ───────── 1870s ─────────
   era('1870s', 'telegraph', 10, '电报', '县里立起了电线杆。听说一封电报一刻钟就能传到省城，钱庄掌柜天天往电报局跑。', [
-    O('送孩子去学收发', { cash: -5, kid: 1, style: 'study' }, '你托人把孩子送去学电码。'),
+    O('送年轻人去学收发', { cash: -5, kid: 1, style: 'study' }, '你托人把年轻人送去学电码。'),
     O('自己学认几个码', { cash: -2, talent: 'read' }, '你学着认了几个电码。'),
     O('用电报问生意行情', { cash: 4, rep: 1, style: 'risk' }, '你花钱发了封电报，抢在前头进了货。'),
   ]),
@@ -153,7 +187,7 @@ export const ERA_CARDS: Card[] = [
     O('照规矩裹', { rep: 2, fam: -1, style: 'family' }, '你狠着心给孩子缠了布条。'),
     O('只松松缠一下', { rep: 0, fam: 0 }, '你给孩子缠得松，亲戚没发觉。'),
     O('不裹，让她下地', { rep: -3, fam: 1, kid: 1, style: 'honest' }, '你说不裹了，孩子能跑能跳。'),
-  ], kid),
+  ], (s) => kidAt(s, 3, 12, 'f')),
   era('1880s', 'cholera', 8, '时疫', '村里传出霍乱，几户人家连着办丧。郎中说烧开水、勿饮生水，但没人当回事。', [
     O('烧开水，隔离病人', { cash: -2, fam: 1, rep: 1 }, '你家只喝开水，没人染上。'),
     O('请郎中给全家开方', { cash: -5, fam: 2, rep: 0 }, '你请郎中给全家开了预防的方子。'),
@@ -180,7 +214,7 @@ export const ERA_CARDS: Card[] = [
     O('让他去', { cash: 6, rep: 1, danger: 0.02, style: 'risk' }, '你让后生去当兵，每天提心吊胆。'),
     O('拉住他，留在家', { rep: 0, fam: 1, style: 'family' }, '你把后生拉回来，让他多干点活。'),
     O('给他谋个差事', { cash: -3, favor: { who: '保长', kind: '欠人情', value: 1 } }, '你托保长给后生谋了个差事。'),
-  ], isM),
+  ], (s) => youngMale(s, 16, 30)),
   era('1890s', 'midwife', 8, '接生婆', '邻居家的媳妇难产，叫了接生婆。你听说接生婆手艺好，也想让她给家里人看看。', [
     O('请她来看', { cash: -2, fam: 1, rep: 1 }, '你请接生婆给家里看了看。'),
     O('向她学几手', { talent: 'craft', cash: -1, style: 'craft' }, '你向接生婆学了几手接生的法子。'),
@@ -201,14 +235,14 @@ export const ERA_CARDS: Card[] = [
   era('1900s', 'queue_cut', 9, '剪辫', '县里发告示，说辫子不剪的要受罚。老人们哭着说“祖宗的东西”，年轻人却偷偷剪了。', [
     O('剪了', { rep: -1, talent: 'social' }, '你剪了辫子，摸着后脑勺发凉。'),
     O('先藏起来，不剪', { rep: 1, style: 'family' }, '你把辫子盘进帽子里，躲着官差。'),
-    O('劝老人别急，慢慢剪', { rep: 2, style: 'charity' }, '你劝着家里老人，一点点放下了。'),
+    O('劝老人别急，慢慢剪', { rep: 2, style: 'charity' }, '你劝着老辈人，一点点放下了。'),
   ]),
   era('1900s', 'newschool', 9, '新式学堂', '县里办了新式学堂，教算术、地理、洋文，不再背“四书”。学费不低，但先生说孩子学了能进洋行。', [
     O('送孩子进新学堂', { cash: -6, kid: 1, style: 'study' }, '你把孩子送进新学堂，学起了算术。'),
     O('先让孩子旁听一学期', { cash: -2, kid: 1 }, '你让孩子先旁听了一学期。'),
     O('私塾够了', { cash: 2, style: 'thrift' }, '你觉得私塾也一样教认字。'),
   ], kid),
-  era('1900s', 'bicycle', 8, '脚踏车', '镇上有个洋行买办骑着脚踏车过街，孩子们跟着跑。你看了半天，想问问价。', [
+  era('1900s', 'bicycle', 8, '脚踏车', '镇上有个洋行买办骑着脚踏车过街，街上的孩子们跟着跑。你看了半天，想问问价。', [
     O('攒钱买一辆', { cash: -8, rep: 2, style: 'risk' }, '你买了辆脚踏车，骑得歪歪扭扭。'),
     O('借来骑一圈', { rep: 0, health: 1, talent: 'body' }, '你借来骑了一圈，摔了一跤。'),
     O('不看了，干活去', { cash: 1, style: 'work' }, '你觉得骑车不如多干点活。'),
@@ -234,11 +268,11 @@ export const ERA_CARDS: Card[] = [
     O('送女孩去', { cash: -2, kid: 1, rep: -1, style: 'study' }, '你把女孩送进了女学，读起了书。'),
     O('等明年再说', { cash: 1 }, '你说再等一年，看看风声。'),
     O('不送，信教不行', { rep: 1, style: 'family' }, '你说祖宗的规矩不能改。'),
-  ], kid),
+  ], (s) => kidAt(s, 8, 14, 'f')),
   era('1910s', 'warlord', 8, '兵过境', '一队兵路过村子，要借宿，还要伙食。领头的军官说“按价付钱”，但谁也没见到钱。', [
     O('老老实实招待', { cash: -5, rep: 1, danger: 0.02 }, '你出粮出柴，一夜没敢合眼。'),
     O('把粮食藏好，只给点咸菜', { cash: -1, rep: -1, style: 'thrift' }, '你把粮食藏好，只给了咸菜。'),
-    O('让孩子躲到亲戚家', { cash: -2, fam: 1, style: 'family' }, '你让孩子躲到亲戚家去了。'),
+    O('让老小躲到亲戚家', { cash: -2, fam: 1, style: 'family' }, '你让老小躲到亲戚家去了。'),
   ]),
   era('1910s', 'opera', 8, '戏班', '戏班搭台，三天三夜。镇上热闹得很，连外村的人都来了。有人想在戏台边摆摊。', [
     O('摆个小吃摊', { cash: 5, health: -1, style: 'work' }, '你摆了三天小吃摊，累得直不起腰。'),
@@ -253,7 +287,7 @@ export const ERA_CARDS: Card[] = [
     O('不稀罕，回家', { cash: 1, style: 'thrift' }, '你说不稀罕，是戏就去戏台听。'),
   ], undefined, ['物件']),
   era('1920s', 'photo_studio', 9, '照相馆学徒', '镇上照相馆缺学徒，师傅说学会了冲洗、修底片，将来走到哪都有饭吃。', [
-    O('送孩子去学徒', { cash: -2, kid: 1, style: 'craft' }, '你把孩子送去照相馆学徒。'),
+    O('送晚辈去学徒', { cash: -2, kid: 1, style: 'craft' }, '你把晚辈送去照相馆学徒。'),
     O('自己去学几个月', { cash: -3, talent: 'craft' }, '你自己去学了冲洗。'),
     O('当小工，搬东西', { cash: 3, health: -1, style: 'work' }, '你当了几个月小工，搬箱子。'),
   ]),
@@ -261,7 +295,7 @@ export const ERA_CARDS: Card[] = [
     O('做一件', { cash: -4, rep: 1, fam: 1 }, '你让裁缝给孩子做了件旗袍。'),
     O('自己照着裁', { cash: -1, talent: 'craft', style: 'craft' }, '你自己照着样子裁了件旗袍。'),
     O('说太费布，不做', { cash: 1, style: 'thrift' }, '你说旗袍费布，不做。'),
-  ], isF),
+  ], (s) => kidAt(s, 8, 17, 'f')),
   era('1920s', 'merchant_loan', 9, '合伙开铺', '同乡找你合伙开一家百货铺，说缺本钱，你出六成，他出人手和货源。', [
     O('入伙', { cash: -8, rep: 1, style: 'risk' }, '你出了钱，合伙开了铺。'),
     O('只借钱，要利息', { cash: -4, favor: { who: '同乡', kind: '人欠我们', value: 1 }, style: 'honest' }, '你借了钱，约好了年底还。'),
@@ -269,7 +303,7 @@ export const ERA_CARDS: Card[] = [
   ]),
   era('1920s', 'drought', 8, '大旱', '入夏不下雨，河底露了石头。井水渐浅，邻里为了争水吵了起来。', [
     O('带人挖新井', { cash: -5, rep: 3, health: -2, style: 'work' }, '你带邻居挖了口新井，大家都有水了。'),
-    O('把水省给孩子', { fam: 1, health: -1, style: 'family' }, '你每天只喝半碗水，剩下留给孩子。'),
+    O('把水省给老小', { fam: 1, health: -1, style: 'family' }, '你每天只喝半碗水，剩下留给家里老小。'),
     O('趁机卖水', { cash: 6, rep: -4, style: 'risk' }, '你把井水卖给外村人，邻居不高兴。'),
   ]),
 
@@ -289,10 +323,10 @@ export const ERA_CARDS: Card[] = [
     O('现银放家里最稳', { rep: 0, style: 'family' }, '你觉得折子哪有现银实在。'),
     O('全存，图利息', { cash: 4, danger: 0.01, style: 'risk' }, '你把积蓄全存了进去，睡不踏实。'),
   ]),
-  era('1930s', 'bomb', 8, '空袭', '远处传来炸弹声，孩子们吓得哭。村里挖了防空洞，每家要出几个人干活。', [
+  era('1930s', 'bomb', 8, '空袭', '远处传来炸弹声，村里的孩子们吓得哭。村里挖了防空洞，每家要出几个人干活。', [
     O('出人出力挖洞', { cash: -2, health: -2, rep: 2, style: 'work' }, '你出力挖了防空洞，累得直不起腰。'),
     O('出钱买工具', { cash: -4, rep: 1 }, '你出钱买了铁锹和箩筐。'),
-    O('带孩子躲进山里', { cash: -3, fam: 1, danger: 0.02, style: 'family' }, '你带着孩子躲进了山里。'),
+    O('带家里人躲进山里', { cash: -3, fam: 1, danger: 0.02, style: 'family' }, '你带着家里人躲进了山里。'),
   ]),
   era('1930s', 'tutor', 8, '家庭教师', '县里新来的教员，缺住处，愿意帮孩子补课换住宿。', [
     O('让他住下', { cash: -2, kid: 1, rep: 1, style: 'study' }, '你让教员住进了偏房，孩子的功课好了。'),
@@ -303,14 +337,14 @@ export const ERA_CARDS: Card[] = [
   // ───────── 1940s ─────────
   era('1940s', 'hunger', 10, '饿肚子的年头', '粮价天天涨，米缸见了底。街上有人拿衣服换米，也有人拿门板当柴烧。', [
     O('卖掉一件家当换粮', { cash: 4, fam: 1, rep: -1 }, '你卖了件家当，换回半袋粮。'),
-    O('带孩子挖野菜', { fam: -1, health: -2, style: 'thrift' }, '你带孩子挖了几天野菜。'),
+    O('带家里人挖野菜', { fam: -1, health: -2, style: 'thrift' }, '你带家里人挖了几天野菜。'),
     O('向亲戚借', { cash: 3, favor: { who: '亲戚', kind: '欠人情', value: 1 }, flag: 'ec_borrowed_grain', style: 'family' }, '你向亲戚借了粮，欠下人情。'),
   ]),
   era('1940s', 'conscript', 9, '抓壮丁', '保长来了，说要抽壮丁。你家后生已到年龄，保长提醒你，“可以花钱消灾”。', [
     O('花钱免役', { cash: -8, rep: 0, style: 'family' }, '你花钱让后生免了役，一夜没睡。'),
     O('让后生躲山里', { cash: -2, fam: -1, danger: 0.03 }, '你让后生躲进了山，几个月没回家。'),
     O('认命，让他去', { cash: 4, rep: 1, danger: 0.05 }, '你让后生去当兵，不敢送他出村。'),
-  ], isM),
+  ], (s) => youngMale(s, 16, 40)),
   era('1940s', 'currency', 9, '钞票成废纸', '手里的钞票一夜之间贬了值，去买半斤盐要提一篮钱。有人开始只认银元、金条和布匹。', [
     O('把钞票全花了', { cash: -3, fam: 1, style: 'risk' }, '你赶紧把钞票换成了米和布。'),
     O('藏好银元，慢慢用', { cash: 1, style: 'thrift' }, '你把银元缝进了棉袄里。'),
@@ -318,14 +352,14 @@ export const ERA_CARDS: Card[] = [
   ]),
   era('1940s', 'night_school', 8, '夜校', '村里办了识字夜校，一晚只要半碗米，教大人认字。你听说学会了写自己的名字，能少吃亏。', [
     O('去学', { cash: -1, talent: 'read', style: 'study' }, '你去夜校学认字，写了自己的名字。'),
-    O('带孩子一起去', { cash: -2, kid: 1, rep: 1, style: 'family' }, '你带孩子去夜校，两个人一起写字。'),
+    O('带家里小的一起去', { cash: -2, kid: 1, rep: 1, style: 'family' }, '你带家里小的去夜校，两个人一起写字。'),
     O('白天累，晚上睡觉', { health: 1 }, '你说白天累得很，晚上睡觉。'),
   ]),
   era('1940s', 'wedding', 8, '凑合的婚事', '兵荒马乱，亲戚想给你家孩子办桩婚事。酒席只摆两桌，聘礼是半袋米。', [
     O('办，图个安稳', { cash: -3, rep: 2, fam: 1, style: 'family' }, '你办了桩简单的婚事，大家吃了顿饭。'),
     O('再等等，看世道', { cash: 1 }, '你说世道太乱，先别办。'),
     O('请族长做见证，不办酒', { rep: 1, style: 'honest' }, '你请族长做见证，不摆酒席。'),
-  ], kid),
+  ], (s) => kidAt(s, 16, 35)),
 
   // ───────── 1950s ─────────
   era('1950s', 'ration', 11, '粮票', '买米买布都要票，票有粮票、布票、油票。月底快到了，票还剩几张，家里却有人想吃顿好的。', [
@@ -347,7 +381,7 @@ export const ERA_CARDS: Card[] = [
     O('依孩子的心意', { rep: -1, fam: 1, style: 'honest' }, '你让孩子自己做了主，办了简单的婚事。'),
     O('先见一面，看人品', { cash: -1, rep: 1, style: 'family' }, '你让孩子带人来见了一面。'),
     O('不同意，照媒人说的办', { rep: 2, fam: -1 }, '你不同意，孩子几天没吃饭。'),
-  ], kid),
+  ], (s) => kidAt(s, 16, 35)),
   era('1950s', 'iron', 8, '大炼钢铁', '村口架起土炉，要把铁锅铁勺都送去炼钢。有人偷偷藏下一口锅。', [
     O('全交，不留', { rep: 2, fam: -1, style: 'honest' }, '你把锅都交了，家里一时没得煮饭。'),
     O('偷偷藏一口锅', { rep: -1, fam: 1, danger: 0.01 }, '你偷偷埋了口锅，夜里才敢煮饭。'),
@@ -355,18 +389,18 @@ export const ERA_CARDS: Card[] = [
   ]),
 
   // ───────── 1960s ─────────
-  era('1960s', 'loudspeaker', 10, '大喇叭', '村口挂了大喇叭，每天清早先放歌，再念通知。孩子们学着腔调喊口号，声音传到田里。', [
+  era('1960s', 'loudspeaker', 10, '大喇叭', '村口挂了大喇叭，每天清早先放歌，再念通知。村里的孩子们学着腔调喊口号，声音传到田里。', [
     O('照着喊，别出头', { rep: 1, style: 'thrift' }, '你跟着大家喊，不落在最后。'),
     O('趁喇叭没响多睡会儿', { health: 1, rep: -1 }, '你说喇叭响前，先把觉睡够。'),
-    O('带孩子去听，学认字', { kid: 1, talent: 'read', style: 'study' }, '你带孩子站在喇叭下，学着认字。'),
+    O('带家里小的去听，学认字', { kid: 1, talent: 'read', style: 'study' }, '你带家里小的站在喇叭下，学着认字。'),
   ]),
   era('1960s', 'books', 9, '一箱旧书', '上头说要破“四旧”。你家箱底压着一箱旧书，是祖上传下来的，有的还写着批注。', [
     O('藏到房梁上', { cash: -1, rep: -1, flag: 'ec_kept_books', danger: 0.02, style: 'study' }, '你把旧书藏到了房梁上。'),
     O('交出去，保平安', { rep: 2, style: 'thrift' }, '你把旧书交了，一夜没吭声。'),
     O('烧掉，不留证据', { rep: 1, fam: -1, style: 'family' }, '你把书烧了，灰烬扫得干净。'),
   ], undefined, ['物件']),
-  era('1960s', 'famine_year', 9, '难熬的春天', '春荒来了，树皮都被剥光。家里人饿得发慌，孩子的脸又黄又瘦。', [
-    O('省下口粮给孩子', { fam: 1, health: -4, style: 'family' }, '你把粮留给孩子，自己喝了碗水。'),
+  era('1960s', 'famine_year', 9, '难熬的春天', '春荒来了，树皮都被剥光。家里人饿得发慌，老老少少的脸又黄又瘦。', [
+    O('省下口粮给老小', { fam: 1, health: -4, style: 'family' }, '你把粮留给家里老小，自己喝了碗水。'),
     O('挖野菜煮糊', { fam: 0, health: -2, style: 'thrift' }, '你挖了野菜煮糊，全家分着喝。'),
     O('走远路去亲戚家借', { cash: 3, health: -3, favor: { who: '亲戚', kind: '欠人情', value: 1 } }, '你走了几十里，向亲戚借了点粮。'),
   ]),
@@ -375,11 +409,11 @@ export const ERA_CARDS: Card[] = [
     O('自己去学几个月', { cash: -2, health: 1, talent: 'body' }, '你跟着学了点针灸。'),
     O('不凑这个热闹', { cash: 1 }, '你觉得学医太费功夫。'),
   ], kid),
-  era('1960s', 'worker', 8, '招工', '县里的工厂招工，一户限一个名额。你家有两个人想去，但只能挑一个。', [
+  era('1960s', 'worker', 8, '招工', '县里的工厂招工，一户限一个名额。你家有两个后生想去，但只能挑一个。', [
     O('让老大去', { cash: 6, rep: 1, style: 'family' }, '你让老大去了，每月寄钱回来。'),
     O('让会算账的去', { cash: 4, talent: 'calc', style: 'study' }, '你让会算账的去了厂里。'),
-    O('抽签决定', { rep: 2, style: 'honest' }, '你让孩子们抽签，大家都服气。'),
-  ], kid),
+    O('抽签决定', { rep: 2, style: 'honest' }, '你让两个后生抽签，大家都服气。'),
+  ], (s) => descendants(s).filter((m) => ageOf(s, m) >= 16 && ageOf(s, m) <= 40).length >= 2),
 
   // ───────── 1970s ─────────
   era('1970s', 'bike', 10, '凤凰自行车', '厂里分了一张自行车票，凭票能买一辆凤凰牌，二百来块。骑出去全村人都看你。', [
@@ -394,31 +428,31 @@ export const ERA_CARDS: Card[] = [
   ]),
   era('1970s', 'tv_gather', 9, '黑白电视', '村里有一户买了黑白电视，晚上全村人带着板凳去看。屏幕只有巴掌大，却挤满了头。', [
     O('带全家去看', { cash: -1, fam: 1, rep: 1, style: 'family' }, '你带全家去看电视，笑得很开心。'),
-    O('自己去，孩子睡觉', { fam: 0, kid: 1 }, '你让孩子早睡，自己去看了一集。'),
+    O('自己去，家里小的早睡', { fam: 0, kid: 1 }, '你让家里小的早睡，自己去看了一集。'),
     O('省灯油，不去', { cash: 1, style: 'thrift' }, '你说看了也不顶饭吃。'),
   ]),
   era('1970s', 'quota', 8, '工分', '年底分红，工分折算下来，一个劳力一天几毛钱。队长说多干活的可以多拿。', [
     O('抢着干，多拿工分', { cash: 4, health: -3, style: 'work' }, '你多干了活，年底分红多了点。'),
-    O('带孩子一起下地', { cash: 2, kid: 1, health: -1 }, '你带孩子下地，工分涨了一点。'),
+    O('带家里小的一起下地', { cash: 2, kid: 1, health: -1 }, '你带家里小的下地，工分涨了一点。'),
     O('少干点，留力气', { cash: -1, health: 1, rep: -1 }, '你留着力气，被人说偷懒。'),
   ]),
   era('1970s', 'school_back', 8, '恢复高考', '广播里说，高考要恢复了。你家有个孩子偷偷翻起了旧课本，晚上点着油灯做题。', [
     O('支持，省出灯油钱', { cash: -3, kid: 1, rep: 1, style: 'study' }, '你给孩子省出灯油，让他安心复习。'),
     O('让他边干活边复习', { kid: 1, health: -1 }, '你让孩子白天干活，夜里复习。'),
     O('不信，劝他踏实干活', { cash: 2, rep: 0, style: 'work' }, '你劝孩子别做梦，踏实干活。'),
-  ], kid),
+  ], (s) => kidAt(s, 14, 30)),
 
   // ───────── 1980s ─────────
-  era('1980s', 'sanzhuan', 11, '三转一响', '娶媳妇要“三转一响”：自行车、缝纫机、手表，加一台收音机。媒人掰着指头说，少一样都不行。', [
+  era('1980s', 'sanzhuan', 11, '三转一响', '儿子谈了对象，媒人说娶媳妇要“三转一响”：自行车、缝纫机、手表，加一台收音机，少一样都不行。', [
     O('凑齐，风风光光', { cash: -10, rep: 3, style: 'social' }, '你凑齐了“三转一响”，风风光光办事。'),
     O('少一样，说清楚', { cash: -6, rep: 1, style: 'honest' }, '你对亲家说实话，少了一样。'),
-    O('不办，等孩子自己挣', { cash: 1, rep: -2, style: 'thrift' }, '你说让孩子自己攒，别借债。'),
-  ]),
-  era('1980s', 'video', 9, '录像厅', '镇上开了录像厅，五毛钱看一晚。孩子们天天往那儿跑，回来满嘴武打招式。', [
-    O('带孩子去看一次', { cash: -1, fam: 1, rep: 0 }, '你带孩子去了一次，也看得入了迷。'),
+    O('不办，等他自己挣', { cash: 1, rep: -2, style: 'thrift' }, '你说让孩子自己攒，别借债。'),
+  ], (s) => kidAt(s, 18, 34, 'm')),
+  era('1980s', 'video', 9, '录像厅', '镇上开了录像厅，五毛钱看一晚。街上的孩子们天天往那儿跑，回来满嘴武打招式。', [
+    O('带家里人去看一次', { cash: -1, fam: 1, rep: 0 }, '你带家里人去了一次，也看得入了迷。'),
     O('也去开一家', { cash: -6, rep: -1, danger: 0.01, style: 'risk' }, '你借钱开了家录像厅，生意不错。'),
-    O('不让孩子去', { kid: 1, style: 'family' }, '你关了门，让孩子留在家学习。'),
-  ], kid),
+    O('不让家里小的去', { kid: 1, style: 'family' }, '你关了门，让家里小的留在家学习。'),
+  ]),
   era('1980s', 'household', 9, '包产到户', '地分到了每家每户，自己种自己收，交完公粮都是自家的。大家一下子有了干劲。', [
     O('拼命种，多打粮', { cash: 6, health: -3, style: 'work' }, '你把地翻了又翻，粮多了一截。'),
     O('试着种经济作物', { cash: 4, rep: 1, style: 'risk' }, '你试种了经济作物，赚了点小钱。'),
@@ -433,18 +467,18 @@ export const ERA_CARDS: Card[] = [
     O('让她去烫', { cash: -3, rep: 1, fam: 1 }, '你让孩子去烫了头，笑得合不拢嘴。'),
     O('自己学着卷', { cash: -1, talent: 'craft' }, '你自己用火钳学着卷头发。'),
     O('说败家，不给钱', { cash: 1, fam: -1, style: 'thrift' }, '你说烫头是败家，孩子赌气几天。'),
-  ], isF),
+  ], (s) => kidAt(s, 12, 28, 'f')),
 
   // ───────── 1990s ─────────
   era('1990s', 'laid_off', 11, '下岗', '厂里宣布减员，你的名字在名单上。办公室里没人说话，只有风扇在转。', [
     O('去摆摊', { cash: 3, health: -2, flag: 'ec_laid_off', job: '__new', style: 'risk' }, '你下岗后摆起了小摊。'),
     O('找老关系托个活', { cash: 2, favor: { who: '老同事', kind: '欠人情', value: 1 }, flag: 'ec_laid_off', style: 'social' }, '你托老同事找了份活，欠了人情。'),
-    O('在家带孩子，让对方挣钱', { cash: -3, fam: 1, flag: 'ec_laid_off', style: 'family' }, '你留在家带孩子，让家里另一半出去挣钱。'),
+    O('先在家歇着，靠家里补贴', { cash: -3, fam: 1, flag: 'ec_laid_off', style: 'family' }, '你先在家歇着，靠家里补贴着过。'),
   ], undefined, ['下岗']),
-  era('1990s', 'xiahai', 10, '下海', '朋友说深圳遍地是机会，让你把铺盖一卷南下。你想了一夜，想起家里还有孩子。', [
+  era('1990s', 'xiahai', 10, '下海', '朋友说深圳遍地是机会，让你把铺盖一卷南下。你想了一夜，想起家里还有一摊事。', [
     O('去闯一闯', { cash: 8, health: -3, rep: -1, style: 'risk' }, '你南下闯荡，半年才回来一趟。'),
     O('留下，在本地做点小生意', { cash: 3, rep: 1, style: 'work' }, '你在本地开了间小铺子。'),
-    O('不去了', { cash: 0, style: 'family' }, '你说不去了，孩子要紧。'),
+    O('不去了', { cash: 0, style: 'family' }, '你说不去了，家里要紧。'),
   ]),
   era('1990s', 'bp', 9, 'BP机', '同事腰上别了个BP机，一响就跑去找公用电话。你也想有一个，说是显得有身份。', [
     O('买一个', { cash: -4, rep: 1, talent: 'social' }, '你买了个BP机，别在腰上。'),
@@ -474,9 +508,9 @@ export const ERA_CARDS: Card[] = [
     O('不签，守着老屋', { rep: 2, health: -1, style: 'family' }, '你说老屋不拆，一家人守着。'),
   ], undefined, ['拆迁']),
   era('2000s', 'migrant', 9, '外出打工', '村里年轻人一批批去南方进厂，过年回来，带着新手机和羽绒服。', [
-    O('让孩子也出去', { cash: 6, rep: 1, health: -1, style: 'work' }, '你让孩子外出打工，寄回了钱。'),
-    O('自己出去干一年', { cash: 8, health: -3, fam: -1 }, '你出去打了一年工，错过了孩子的成长。'),
-    O('留在家，守着土地', { cash: 1, fam: 1, style: 'family' }, '你守在家里，种地带孩子。'),
+    O('让家里后生也出去', { cash: 6, rep: 1, health: -1, style: 'work' }, '你让后生外出打工，寄回了钱。'),
+    O('自己出去干一年', { cash: 8, health: -3, fam: -1 }, '你出去打了一年工，家里的事全错过了。'),
+    O('留在家，守着土地', { cash: 1, fam: 1, style: 'family' }, '你守在家里，种地守家。'),
   ]),
   era('2000s', 'sars', 8, '非典', '电视里天天说非典。村口设了岗，进出要量体温，口罩一下子卖光了。', [
     O('囤口罩和药', { cash: -4, fam: 2, style: 'family' }, '你囤了口罩和药，全家平安。'),
@@ -492,7 +526,7 @@ export const ERA_CARDS: Card[] = [
   // ───────── 2010s ─────────
   era('2010s', 'scan', 10, '扫码', '菜场的大妈也开始用手机扫码付钱了，零钱箱空了。你的手机在口袋里发烫。', [
     O('学会，也扫', { cash: 1, talent: 'social', style: 'study' }, '你学会了扫码付款，省了找零。'),
-    O('让孩子教你', { kid: 1, rep: 1, style: 'family' }, '你请孩子教你用手机，笑出声。'),
+    O('让晚辈教你', { kid: 1, rep: 1, style: 'family' }, '你请晚辈教你用手机，笑出声。'),
     O('只用现金', { rep: 0, style: 'thrift' }, '你说现金才踏实，不会弄丢。'),
   ]),
   era('2010s', 'courier', 10, '快递', '门口堆满了快递盒，每天都有人敲门送货。你想想，也可以去跑快递。', [
@@ -509,12 +543,12 @@ export const ERA_CARDS: Card[] = [
     O('凑首付，贷款买', { cash: -10, land: 1, rep: 2, style: 'family' }, '你凑了首付，和孩子一起买了房。'),
     O('先租房，再等等', { cash: -3, rep: 0 }, '你让孩子先租房，再看行情。'),
     O('说买不起，劝孩子别硬撑', { rep: -1, fam: 1, style: 'thrift' }, '你劝孩子别硬撑，先把日子过好。'),
-  ], kid),
+  ], (s) => kidAt(s, 22, 38)),
   era('2010s', 'second_child', 8, '二孩', '政策放开了，亲戚们在饭桌上起哄，“该要二胎了”。你们夫妻俩看了对方一眼。', [
     O('再要一个', { cash: -6, fam: 1, rep: 1, style: 'family' }, '你们决定再要一个，全家高兴。'),
-    O('一个就够', { cash: 2, kid: 1, style: 'thrift' }, '你们说一个孩子好好养。'),
-    O('领养一个', { adopt: 'legal', cash: -4, rep: 2, style: 'charity' }, '你们办手续领养了一个孩子。'),
-  ]),
+    O('一个就够', { cash: 2, kid: 1, style: 'thrift' }, '你们说一个就够，好好养。'),
+    O('领养一个', { adopt: 'legal', cash: -4, rep: 2, style: 'charity' }, '你们办手续领养了一个。'),
+  ], (s) => { const sp = spouseNow(s); return !!sp && ageOf(s, sp) <= 44 && ageOf(s, actor(s)) <= 48 && canTakeIn(s); }),
 
   // ───────── 2020s ─────────
   era('2020s', 'takeout', 10, '外卖', '门口的小哥每天准时按铃，热乎的饭菜不到半小时就到。你想想自己也有过年轻时骑车的日子。', [
@@ -527,19 +561,19 @@ export const ERA_CARDS: Card[] = [
     O('给亲戚供货', { cash: 4, rep: 1, style: 'work' }, '你给亲戚供货，赚了份稳当钱。'),
     O('不上镜，不好意思', { cash: 0, style: 'thrift' }, '你说不习惯对着镜头说话。'),
   ]),
-  era('2020s', 'mask_home', 9, '居家', '小区忽然封了，大家都躲在家里。孩子在网上上课，你学着用手机视频给亲戚拜年。', [
+  era('2020s', 'mask_home', 9, '居家', '小区忽然封了，大家都躲在家里。你学着用手机视频给亲戚拜年。', [
     O('和邻居互通有无', { cash: -2, rep: 3, favor: { who: '邻居', kind: '人欠我们', value: 1 }, flag: 'ec_lockdown_help', style: 'charity' }, '你把多余的菜分给了邻居。'),
-    O('在家带孩子上网课', { kid: 1, fam: 1, style: 'study' }, '你在家陪孩子上课，一起做作业。'),
+    O('在家学着用手机视频', { fam: 1, style: 'study' }, '你在家学会了视频通话，天天给亲戚拜年。'),
     O('囤足物资，闭门', { cash: -4, fam: 1, style: 'family' }, '你囤足了米面，全家稳稳度过。'),
   ]),
   era('2020s', 'ai_job', 8, 'AI', '手机里的AI能写文章、画画，还能替人回消息。有人说你的活快被取代了。', [
     O('学着用，提高效率', { cash: 3, talent: 'read', style: 'study' }, '你学会用AI，工作快了一截。'),
     O('不信，继续用老办法', { cash: 0, style: 'honest' }, '你说老办法才靠谱，没学。'),
-    O('让孩子学，自己观望', { kid: 1, rep: 0 }, '你让孩子去学，自己观望。'),
+    O('让晚辈学，自己观望', { kid: 1, rep: 0 }, '你让晚辈去学，自己观望。'),
   ]),
   era('2020s', 'oldhome', 8, '回老家', '过年回老家，堂屋里的老物件还在，锅碗瓢盆还有爷爷用过的。大家围着旧桌子吃饭。', [
     O('把老物件擦干净摆好', { cash: -1, rep: 2, fam: 1, style: 'family' }, '你把老物件擦干净，摆在堂屋里。'),
-    O('带孩子逛老宅，讲老事', { kid: 1, rep: 1, style: 'study' }, '你带孩子看了老宅，讲了旧事。'),
+    O('带晚辈逛老宅，讲老事', { kid: 1, rep: 1, style: 'study' }, '你带晚辈看了老宅，讲了旧事。'),
     O('说都过时了，换新的', { cash: -3, rep: -1 }, '你把老物件换成了新家具。'),
   ]),
 
@@ -551,12 +585,12 @@ export const ERA_CARDS: Card[] = [
   ]),
   echo('rice', 'ec_fed_stranger', 45, 80, '那半袋米', '一位老人带着孙子找上门，说他父亲年轻时逃难，路上吃过你家祖辈分的半袋米。如今他在城里开了家饭馆，想请你们去坐坐。', [
     O('去，认个亲', { cash: 4, rep: 3, unflag: 'ec_fed_stranger', style: 'social' }, '你去了他的饭馆，聊了一下午。'),
-    O('让孩子去，自己守家', { kid: 1, rep: 2, unflag: 'ec_fed_stranger', style: 'family' }, '你让孩子替你去，带回了一包点心。'),
+    O('让晚辈去，自己守家', { kid: 1, rep: 2, unflag: 'ec_fed_stranger', style: 'family' }, '你让晚辈替你去，带回了一包点心。'),
     O('收下礼物，不去', { cash: 2, rep: 1, unflag: 'ec_fed_stranger', style: 'thrift' }, '你收下礼物，没去饭馆。'),
   ]),
   echo('letters', 'ec_wrote_letters', 40, 70, '一叠旧信', '你在老宅的墙缝里翻出一叠旧信，是当年替乡亲写的家书留下的底稿。信里的人，有的后人还在村里。', [
     O('一封封送回去', { rep: 4, cash: -1, unflag: 'ec_wrote_letters', style: 'charity' }, '你把旧信送回去，乡亲们哭了。'),
-    O('留作家里的记忆', { rep: 1, kid: 1, unflag: 'ec_wrote_letters', style: 'study' }, '你把旧信收进木匣，留给孩子看。'),
+    O('留作家里的记忆', { rep: 1, kid: 1, unflag: 'ec_wrote_letters', style: 'study' }, '你把旧信收进木匣，留给后人看。'),
     O('烧掉，免得旧事再提', { rep: -1, unflag: 'ec_wrote_letters', style: 'thrift' }, '你把旧信烧了，不留痕迹。'),
   ]),
   echo('silver', 'ec_buried_silver', 40, 60, '后院的银元', '修后院墙时，工人铲出一个陶罐，里面全是银元，锈迹斑斑。你认出了祖辈留下的暗记。', [
@@ -564,19 +598,19 @@ export const ERA_CARDS: Card[] = [
     O('留几块做传家物', { cash: 5, rep: 2, unflag: 'ec_buried_silver', style: 'family' }, '你留了几块银元，其余换了钱。'),
     O('上交，换个荣誉', { cash: 2, rep: 4, unflag: 'ec_buried_silver', style: 'honest' }, '你把银元上交了，得了张奖状。'),
   ]),
-  echo('refugee', 'ec_refugee_taken', 40, 60, '逃难人的后代', '一位老教授在儿孙搀扶下来到你家，他说小时候你家的柴房救过全家。他想把你们的孩子接去城里读书。', [
-    O('让孩子去', { kid: 2, rep: 3, unflag: 'ec_refugee_taken', style: 'study' }, '你让孩子去了城里读书。'),
+  echo('refugee', 'ec_refugee_taken', 40, 60, '逃难人的后代', '一位老教授在儿孙搀扶下来到你家，他说小时候你家的柴房救过全家。他想把你们家的晚辈接去城里读书。', [
+    O('让晚辈去', { kid: 2, rep: 3, unflag: 'ec_refugee_taken', style: 'study' }, '你让晚辈去了城里读书。'),
     O('请他们先吃顿饭，再商量', { cash: -3, rep: 3, unflag: 'ec_refugee_taken', style: 'social' }, '你请教授一家吃了饭，谈了一下午。'),
     O('谢绝，只收一封信', { rep: 2, unflag: 'ec_refugee_taken', style: 'honest' }, '你谢绝了，只收了一封感谢信。'),
   ]),
-  echo('sewing', 'ec_sewing_machine', 30, 50, '那台缝纫机', '阁楼里那台蝴蝶牌缝纫机落满了灰。孙辈翻出来，说想拿去网上卖旧货，有人愿出高价。', [
+  echo('sewing', 'ec_sewing_machine', 30, 50, '那台缝纫机', '阁楼里那台蝴蝶牌缝纫机落满了灰。家里年轻人翻出来，说想拿去网上卖旧货，有人愿出高价。', [
     O('卖了', { cash: 8, rep: -1, unflag: 'ec_sewing_machine', style: 'risk' }, '你把缝纫机卖了，心里空了一块。'),
-    O('留着，教孩子缝衣', { kid: 1, talent: 'craft', unflag: 'ec_sewing_machine', style: 'craft' }, '你留下缝纫机，教孩子缝了件衣服。'),
+    O('留着，教晚辈缝衣', { kid: 1, talent: 'craft', unflag: 'ec_sewing_machine', style: 'craft' }, '你留下缝纫机，教晚辈缝了件衣服。'),
     O('送给邻居老裁缝', { rep: 3, favor: { who: '老裁缝', kind: '人欠我们', value: 1 }, unflag: 'ec_sewing_machine', style: 'charity' }, '你把缝纫机送给了老裁缝。'),
   ]),
   echo('books', 'ec_kept_books', 35, 55, '房梁上的书', '翻修老屋，房梁上掉下一个油布包，裹着当年那箱旧书。纸页发黄，字迹却清楚。', [
     O('整理出来，捐给图书室', { rep: 4, unflag: 'ec_kept_books', style: 'charity' }, '你把旧书捐给了图书室。'),
-    O('留给读书的孩子', { kid: 2, unflag: 'ec_kept_books', style: 'study' }, '你把旧书留给孩子，孩子读得入了迷。'),
+    O('留给读书的晚辈', { kid: 2, unflag: 'ec_kept_books', style: 'study' }, '你把旧书留给晚辈，他读得入了迷。'),
     O('拍卖，换笔钱', { cash: 10, rep: -1, unflag: 'ec_kept_books', style: 'risk' }, '你把旧书拍卖了，价钱不错。'),
   ]),
   echo('loan', 'ec_xiahai_loan', 30, 45, '老同学的儿子', '一个西装笔挺的年轻人上门，说他父亲前年去世了，临终嘱咐一定要还清当年欠你的钱，连本带利。', [
@@ -587,11 +621,11 @@ export const ERA_CARDS: Card[] = [
   echo('laid', 'ec_laid_off', 18, 30, '当年的老同事', '你在小区超市碰到当年同厂的老同事，他如今做了老板，说想请你去他公司帮忙，不为别的，只为当年你帮过他一把。', [
     O('去，当顾问', { cash: 8, rep: 2, health: -1, unflag: 'ec_laid_off', style: 'work' }, '你去老同事的公司做了顾问。'),
     O('收下好意，不去', { rep: 3, unflag: 'ec_laid_off', style: 'honest' }, '你收下好意，没去。'),
-    O('推荐孩子去', { kid: 1, rep: 2, unflag: 'ec_laid_off', style: 'family' }, '你把孩子推荐给了老同事。'),
+    O('推荐晚辈去', { kid: 1, rep: 2, unflag: 'ec_laid_off', style: 'family' }, '你把晚辈推荐给了老同事。'),
   ]),
   echo('photo', 'ec_photo', 55, 80, '全家福', '整理老屋时，你翻出一张发黄的全家福，背面写着年月。照片里的人你只认得几个，却觉得个个眉眼相似。', [
     O('翻拍放大，挂在堂屋', { cash: -2, rep: 2, fam: 1, unflag: 'ec_photo', style: 'family' }, '你把老相片翻拍挂在堂屋。'),
-    O('带孩子一一指认', { kid: 1, rep: 1, unflag: 'ec_photo', style: 'study' }, '你带孩子认了照片里的每个人。'),
+    O('带晚辈一一指认', { kid: 1, rep: 1, unflag: 'ec_photo', style: 'study' }, '你带晚辈认了照片里的每个人。'),
     O('收进箱底，不去惊动', { rep: 0, unflag: 'ec_photo', style: 'thrift' }, '你把照片收回了箱底。'),
   ]),
 ];

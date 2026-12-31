@@ -214,6 +214,7 @@ html.reduce *{animation:none!important;transition:none!important}
 /* ---- 窄屏：上下布局，触控 ≥ 44px ---- */
 @media (max-width:1100px){.main{grid-template-columns:minmax(0,1fr) minmax(320px,360px)}.top{gap:var(--s3)}}
 @media (max-width:900px){
+  .toast{bottom:auto;top:var(--s2);font-size:var(--f1);pointer-events:none}
   .top{grid-template-columns:auto 1fr auto;grid-template-areas:"brand yr acts" "bar bar bar"}
   .brand{grid-area:brand}.yr{grid-area:yr;justify-self:start}.top-actions{grid-area:acts}.yearbar{grid-area:bar}
   .yb-info{white-space:normal}
@@ -231,3 +232,11 @@ html.reduce *{animation:none!important;transition:none!important}
   .start{padding:var(--s4) var(--s3)}
 }
 @media (pointer:coarse){button,.btn,.chk{min-height:var(--hit)}}
+
+/* ---- 自动过年暂停提示、开始页读档（U 线） ---- */
+.auto-paused{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;padding:var(--s2) var(--s3);background:var(--c0);color:var(--c4);border:4px solid var(--c2);font-weight:700;animation:autoPulse 1.4s steps(2) infinite}
+.auto-paused b{color:var(--c3)}
+.reduce .auto-paused{animation:none}
+@keyframes autoPulse{50%{border-color:var(--c3)}}
+.st-autos{list-style:none;margin:var(--s3) 0 0;padding:0;display:flex;flex-direction:column;gap:var(--s2);max-height:12rem;overflow:auto}
+.st-autos li{display:flex;gap:var(--s3);align-items:center;justify-content:space-between;padding:var(--s2) var(--s3);border:2px solid var(--c1);background:rgba(0,0,0,.05)}

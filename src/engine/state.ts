@@ -6,7 +6,13 @@ export const ageOf = (s: GameState, m: Member): number => (m.alive ? s.year : (m
 export const byId = (s: GameState, id: string | null): Member | undefined => (id ? s.members.find((m) => m.id === id) : undefined);
 export const head = (s: GameState): Member => byId(s, s.headId)!;
 /** 实际当家的人：继承人未成年时由代管人顶上 */
-export const actor = (s: GameState): Member => (ageOf(s, head(s)) < 18 && s.regentId ? byId(s, s.regentId) ?? head(s) : head(s));
+export const actor = (s: GameState): Member => {
+  if (ageOf(s, head(s)) < 18 && s.regentId) {
+    const r = byId(s, s.regentId);
+    if (r && r.alive) return r;
+  }
+  return head(s);
+};
 export const alive = (s: GameState): Member[] => s.members.filter((m) => m.alive);
 export const home = (s: GameState): Member[] => s.members.filter((m) => m.alive && !m.away);
 export const spouseOf = (s: GameState, m: Member): Member | undefined => {
@@ -51,10 +57,18 @@ export function newId(s: GameState): string {
   return 'p' + s.nextId++;
 }
 
+/** 在世的人，和近三代（70 年内）去世的人，名字不再用 */
+function takenGiven(s: GameState): Member[] {
+  return s.members.filter((m) => m.alive || (m.death ?? 0) >= s.year - 70);
+}
 export function genName(s: GameState, sex: Sex, surname: string, year = s.year): string {
   const pool = GIVEN[sex][nameBand(year)];
-  return surname + pick(s, pool);
+  const used = takenGiven(s);
+  const free = pool.filter((g) => !used.some((m) => m.name.endsWith(g)));
+  return surname + pick(s, free.length ? free : pool);
 }
+/** 钱的单位按年代：清末“两”，民国“银元”，之后“元”（同 ui/format.ts） */
+export const moneyText = (s: GameState, n: number): string => `${Math.round(n)}${s.year < 1912 ? '两' : s.year < 1935 ? '银元' : '元'}`;
 
 export function makeMember(s: GameState, o: Partial<Member> & { sex: Sex; name: string; birth: number }): Member {
   return {

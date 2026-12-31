@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type JSX } from 'react';
 import type { Card, Fx, GameState, Member, Opt } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import {
-  SHARES, act, canAct, careerOptions, candidates, choose, curCard, doCareer, marry, succeed, takeOrphan, depthOf, marriageStyle } from '../engine/game';
+  SHARES, canAct, careerOptions, candidates, choose, curCard, doCareer, marry, succeed, takeOrphan, depthOf, marriageStyle } from '../engine/game';
 import { actor, ageOf, alive, factor, head, home, spouseOf } from '../engine/state';
 import { relationLabel } from '../engine/relations';
 import { ENDING_DEFS, END_YEAR, START_YEAR, jobById, paletteOf } from '../engine/world';
@@ -11,6 +11,7 @@ import { drawIllust, type IllustKind } from './art/illust';
 import { drawPerson } from './art/person';
 import { ground, hills, rect, type Pal } from './art/pixel';
 import { eduName, money, originBadge } from './format';
+import { askSuitor } from '../engine/flow';
 import { sfx } from './sound';
 import { Dialog, Meter, Portrait, type Stamp } from './modalkit';
 import type { Run } from './types';
@@ -171,8 +172,7 @@ export function Match({ s, run, close }: { s: GameState; run: Run; close: () => 
   return (
     <Dialog label="相亲" year={y} stamp="相亲" onClose={close} size="lg" title="媒人带来了三位对象"
       footer={<div className="m-row">
-        <button type="button" className="m-btn" disabled={!!askWhy} onClick={() => run((g) => act(g, 'ask'))}>花 1 点行动打听一位</button>
-        {askWhy && <span className="m-muted">{askWhy}</span>}
+        <span className="m-muted">{askWhy ?? '点对象卡片上的“打听”，花 1 点行动揭开一位的底细。'}</span>
         <span className="m-head-fill" />
         <button type="button" className="m-btn text" onClick={close}>再等等</button>
       </div>}>
@@ -189,6 +189,7 @@ export function Match({ s, run, close }: { s: GameState; run: Run; close: () => 
       <div className="m-cards">
         {s.suitors.map((x) => {
           const brings = x.dowry >= 0;
+          const short = brings ? 0 : Math.max(0, -x.dowry * factor(s) - s.assets.cash);
           const word = a.sex === 'm' ? (brings ? '嫁妆' : '聘礼') : brings ? '带来家当' : '需备聘礼';
           return (
             <div key={x.id} className="m-person pick">
@@ -203,7 +204,11 @@ export function Match({ s, run, close }: { s: GameState; run: Run; close: () => 
               {TK.map((k) => <Meter key={k} label={TALENT_NAME[k]} v={x.talents[k]} />)}
               <div>{word}：<b>{money0(x.dowry * factor(s), y)}</b></div>
               <div className={`m-flaw ${x.revealed ? '' : 'hide'}`}>{x.revealed ? (x.flaw ? `打听到：${x.flaw}` : '打听过：没听到什么毛病') : '还没打听，不知道有没有毛病'}</div>
-              <button type="button" className="m-btn primary" onClick={() => { run((g) => { const t = g.suitors.find((z) => z.id === x.id); if (t) return marry(g, t, type); }); sfx('wedding', y); close(); }}>就是这位</button>
+              {short > 0 && <div className="m-note">现钱不够：要备 {money0(-x.dowry * factor(s), y)}，还差 {money0(short, y)}。</div>}
+              <div className="m-row">
+                <button type="button" className="m-btn" disabled={x.revealed || !!askWhy} title={x.revealed ? '已经打听过了' : askWhy ?? '花 1 点行动'} onClick={() => run((g) => askSuitor(g, x.id))}>{x.revealed ? '已打听' : '打听 · 1点'}</button>
+                <button type="button" className="m-btn primary" onClick={() => { run((g) => { const t = g.suitors.find((z) => z.id === x.id); if (t) return marry(g, t, type); }); sfx('wedding', y); close(); }}>就是这位</button>
+              </div>
             </div>
           );
         })}
@@ -275,7 +280,10 @@ const SHARE_TEXT = (x: number): string => (x === 0 ? '不分，家产都留在�
 
 export function Succession({ s, share, setShare, run }: { s: GameState; share: number; setShare: (n: number) => void; run: Run }): JSX.Element {
   const old = head(s);
-  const c = candidates(s);
+  // ≤5 岁的婴幼儿不列入候选（除非只剩他们）；年长的排前面，配偶不再占头位
+  const all = candidates(s);
+  const older = all.filter((m) => ageOf(s, m) > 5);
+  const c = (older.length ? older : all).slice().sort((p, q) => ageOf(s, q) - ageOf(s, p));
   const y = s.year;
   const pal = paletteOf(y).c as Pal;
   const regentFor = (m: Member): Member | undefined => (ageOf(s, m) >= 18 ? undefined : spouseOf(s, old) ?? (old.alive ? old : undefined) ?? home(s).filter((x) => x.id !== m.id && ageOf(s, x) >= 18).sort((p, q) => ageOf(s, q) - ageOf(s, p))[0]);
@@ -284,12 +292,12 @@ export function Succession({ s, share, setShare, run }: { s: GameState; share: n
   return (
     <Dialog label="交班" year={y} stamp="交班" size="lg" title={old.alive ? `${old.name}决定交班，谁来当家？` : `${old.name}走了，谁来当家？`}>
       <p className="m-muted">候选不分男女，亲生、过继、抱养、领养都算。未成年的由长辈代管，代管人说了算，直到孩子满十八岁。</p>
-      <div className="m-field"><span className="m-lab">遗嘱：分给其他成年子女的现钱</span>
+      {s.assets.cash > 0 && sibs > 0 && <div className="m-field"><span className="m-lab">遗嘱：分给其他成年子女的现钱</span>
         <div className="m-seg" role="group" aria-label="遗嘱分家">
           {SHARES.map((x, i) => <button type="button" key={x} aria-pressed={share === i} onClick={() => setShare(i)}>{x === 0 ? '不分' : `分 ${x * 100}%`}</button>)}
         </div>
         <div className="m-note">{SHARE_TEXT(SHARES[share])}。{SHARES[share] > 0 ? (sibs > 0 ? `现在有 ${sibs} 位成年的兄弟姐妹，约共分走 ${money0(pay, y)}，换一点名声。` : '家里没有成年的兄弟姐妹，这笔钱不会分出去。') : sibs > 1 ? '兄弟姐妹多，一个都不分，名声会受点损。' : ''}</div>
-      </div>
+      </div>}
       <div className="m-cards">
         {c.map((m) => {
           const reg = regentFor(m);
@@ -382,6 +390,17 @@ export function HandoverModal({ s, run }: { s: GameState; run: Run }): JSX.Eleme
       footer={<div className="m-row end"><button type="button" className="m-btn primary" data-autofocus onClick={() => run((g) => { g.handover = null; })}>翻过这一页</button></div>}>
       <div className="m-flow"><span>{h.from}</span><span className="arrow" aria-label="交给">→</span><span>{h.to}</span></div>
       <ul>{h.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
+    </Dialog>
+  );
+}
+
+/* ————————————————— 重开确认 ————————————————— */
+
+export function ConfirmRestart({ close, ok }: { close: () => void; ok: () => void }): JSX.Element {
+  return (
+    <Dialog label="重开" stamp="设置" onClose={close} size="sm" title="放弃这一局？"
+      footer={<div className="m-row end"><button type="button" className="m-btn text" data-autofocus onClick={close}>再想想</button><button type="button" className="m-btn primary" onClick={ok}>放弃，回到开始</button></div>}>
+      <p>这一局的存档会被清掉，回到开始页。设置里的自动存档还在。</p>
     </Dialog>
   );
 }

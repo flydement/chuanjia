@@ -69,3 +69,54 @@ describe('时间与流程', () => {
     expect(AUTO_MS[2].plan + AUTO_MS[2].card + AUTO_MS[2].summary).toBeGreaterThanOrEqual(7000);
   });
 });
+
+import { askSuitor, autoPickable, trimPics } from '../src/engine/flow';
+import { act } from '../src/engine/game';
+import { pickOption } from '../src/engine/bot';
+
+describe('界面流程辅助', () => {
+  it('打听可以指定一位，且只揭开这一位、扣 1 点行动', () => {
+    const s = newGame(3, 'm');
+    act(s, 'match');
+    const ap = s.ap;
+    const t = s.suitors[2];
+    askSuitor(s, t.id);
+    expect(s.suitors.map((x) => x.revealed)).toEqual([false, false, true]);
+    expect(s.ap).toBe(ap - 1);
+    expect(askSuitor(s, t.id)).toMatch(/已经打听/);
+    expect(s.ap).toBe(ap - 1);
+  });
+
+  it('自动选卡：从不替人领养，也不碰大事/回响/领养卡（不婚当家人）', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const s = newGame(seed, seed % 2 ? 'm' : 'f');
+      for (let i = 0; i < 80 && s.phase !== 'over'; i++) {
+        if (s.phase === 'succession') break;
+        if (s.phase === 'plan') endPlan(s);
+        while ((s.phase as string) === 'cards') {
+          const c = curCard(s)!;
+          if (!autoPickable(s)) { const j = c.options.findIndex((o) => !o.fx.adopt); choose(s, j < 0 ? 0 : j); continue; }
+          const i = pickOption(s, c.options, true);
+          expect(c.options[i].fx.adopt).toBeFalsy();
+          choose(s, i);
+        }
+      }
+      expect(s.members.filter((m) => m.origin !== 'birth' && m.alive && !m.inLaw).length).toBe(0);
+    }
+  });
+
+  it('插画节制：同一年只留一张，普通出生不弹，头一个孩子才弹', () => {
+    const s = newGame(5, 'm');
+    s.pics = [
+      { kind: 'funeral', caption: 'a', year: 1850 },
+      { kind: 'handover', caption: 'b', year: 1850 },
+      { kind: 'wedding', caption: 'c', year: 1851 },
+    ];
+    expect(trimPics(s).map((p) => p.kind)).toEqual(['handover', 'wedding']);
+    s.pics = [{ kind: 'birth', caption: 'x', year: 1852 }];
+    const h = s.members.find((m) => m.id === s.headId)!;
+    expect(trimPics(s)).toHaveLength(1);
+    for (let i = 0; i < 2; i++) s.members.push({ ...h, id: `kk${i}`, parents: [h.id], spouseId: null });
+    expect(trimPics(s)).toHaveLength(0);
+  });
+});

@@ -1,5 +1,5 @@
 import type { GameState, Member } from './types';
-import { choose, curCard, endPlan } from './game';
+import { act, choose, curCard, endPlan } from './game';
 import { pickOption } from './bot';
 import { ageOf, byId, factor, wealth } from './state';
 import { END_YEAR, JOBS, NEWS, eraOf } from './world';
@@ -103,6 +103,37 @@ export function mustDecide(s: GameState): StopKind | null {
   if (c.kind === 'echo') return 'echo';
   if (c.kind === 'adopt' || c.options.some((o) => o.fx.adopt)) return 'adopt';
   return null;
+}
+
+/** 自动过年/快进能不能替玩家选当前这张卡：大事、回响、领养一律不能 */
+export const autoPickable = (s: GameState): boolean => s.phase === 'cards' && !!curCard(s) && mustDecide(s) === null;
+
+/** 打听指定的一位对象（引擎的 act('ask') 只会揭开第一位没打听过的，这里先把别人暂时标成已揭开）。扣 1 点行动。 */
+export function askSuitor(s: GameState, id: string): string {
+  const t = s.suitors.find((x) => x.id === id);
+  if (!t || t.revealed) return '这位已经打听过了';
+  const others = s.suitors.filter((x) => x.id !== id && !x.revealed);
+  others.forEach((x) => { x.revealed = true; });
+  const msg = act(s, 'ask');
+  others.forEach((x) => { x.revealed = false; });
+  return msg;
+}
+
+/** 插画节制：同一年只留一张（交班 > 葬礼 > 时代 > 成亲 > 领养 > 出生）；普通出生不弹，只有当家人的头一个孩子才弹 */
+const PIC_RANK = ['handover', 'funeral', 'wedding', 'adopt', 'birth'];
+const picRank = (k: string): number => { const i = PIC_RANK.indexOf(k); return i < 0 ? 2 : i; };
+export function trimPics(s: GameState): NonNullable<GameState['pics']> {
+  const pics = s.pics ?? [];
+  const h = byId(s, s.headId);
+  const sp = h?.spouseId ? byId(s, h.spouseId) : undefined;
+  const kids = s.members.filter((m) => m.parents.includes(s.headId) || (sp && m.parents.includes(sp.id))).length;
+  const keep = pics.filter((p) => p.kind !== 'birth' || kids <= 1);
+  const byYear = new Map<number, (typeof pics)[number]>();
+  for (const p of keep) {
+    const c = byYear.get(p.year);
+    if (!c || picRank(p.kind) < picRank(c.kind)) byYear.set(p.year, p);
+  }
+  return keep.filter((p) => byYear.get(p.year) === p);
 }
 
 /**

@@ -1,7 +1,7 @@
 import type { Card, Fx, GameState, Opt } from './types';
-import { ERA_CARDS } from './cards_era';
+import { ERA_CARDS, canTakeIn, kidAt, siblingAt, spouseNow, widowed } from './cards_era';
 import { ERAS, decadeOf, eraOf } from './world';
-import { actor, ageOf, hasAdoptedChild, hasFlag, hasKidAt, home, since, spouseOf, wealth } from './state';
+import { actor, ageOf, hasAdoptedChild, hasFlag, hasKidAt, home, since, wealth } from './state';
 
 type W = (s: GameState) => boolean;
 const O = (label: string, fx: Fx, r?: string, more?: Partial<Opt>): Opt => ({ label, fx, r, ...more });
@@ -34,7 +34,7 @@ ep(1853, '战乱逼近', '外头在打仗，逃难的人涌进县城，粮价一
   O('花钱雇人护院', { cash: -12, rep: 1 }, '你出钱雇了两个护院。'),
 ]);
 ep(1872, '电报局挂牌', '电线杆立到了街口。听说一封电报一刻钟就能到省城，钱庄和丝商都在抢着学。', [
-  O('送孩子去学收发电报', { cash: -6, kid: 1, style: 'study' }, '你托人把孩子送进了电报局。'),
+  O('送年轻人去学收发电报', { cash: -6, kid: 1, style: 'study' }, '你托人把年轻人送进了电报局。'),
   O('自己去学两手', { cash: -3, talent: 'read' }, '你学会了看电码。'),
   O('不凑这个热闹', { cash: 1 }, '你觉得手里的营生更踏实。'),
 ]);
@@ -44,7 +44,7 @@ ep(1895, '铁路勘线', '铁路的勘线人住进了客栈。有人说铁路要
   O('把地卖了换现钱', { cash: 8, land: -1 }, '你卖掉一块地，换了现钱。'),
 ]);
 ep(1905, '新学堂开学', '县里办起了新学堂，教洋算术、地理，不收束修。老先生们摇头，年轻人却挤着去报名。', [
-  O('送孩子进新学堂', { cash: -4, kid: 1, style: 'study', flag: 'newschool' }, '你把孩子送进了新学堂。'),
+  O('送家里年幼的进新学堂', { cash: -4, kid: 1, style: 'study', flag: 'newschool' }, '你把家里年幼的送进了新学堂。'),
   O('捐一点钱给学堂', { cash: -5, rep: 3, flag: 'school_donate', style: 'charity' }, '你捐了一笔钱，学堂在墙上刻了你的名字。'),
   O('仍旧请先生进门教', { cash: -2, style: 'thrift' }, '你仍请老先生进门教书。'),
 ]);
@@ -55,7 +55,7 @@ ep(1911, '换了旗', '县衙换了旗，街上有人剪辫子，有人躲在屋
 ]);
 ep(1923, '照相馆开业', '街口照相馆开业，橱窗里挂满了新娘的照片。有人说照相会摄魂，有人排起长队。', [
   O('一家人拍张全家福', { cash: -5, rep: 1, flag: 'photo_family', style: 'family' }, '你们一家站在幕布前，一动不敢动。'),
-  O('只让孩子拍一张', { cash: -2 }, '你给孩子拍了第一张照片。'),
+  O('只拍一张单人照', { cash: -2 }, '你拍了人生第一张照片。'),
   O('不拍，省下这笔钱', { cash: 1, style: 'thrift' }, '你觉得照相是浪费。'),
 ]);
 ep(1931, '世道不稳', '外面的战事传到了县里，商路时通时断，米铺门口排起长队，谣言一天一个。', [
@@ -65,7 +65,7 @@ ep(1931, '世道不稳', '外面的战事传到了县里，商路时通时断，
 ]);
 ep(1938, '战火封路', '战火封了路，货进不来，货也出不去。有人往后方逃，祠堂里挤满了外乡人。', [
   O('收留一户逃难的人', { cash: -6, rep: 3, flag: 'helped_refugee', style: 'charity', favor: { who: '逃难的外乡人', kind: '人欠我们', value: 2 } }, '你把西屋腾出来，收留了一户外乡人。'),
-  O('举家避往乡下', { cash: -6, fam: -2, migrate: true }, '你们走了三天山路。'),
+  O('举家避往乡下', { cash: -6, fam: -2, migrate: true }, '一路走了三天山路。'),
   O('关门自保', { cash: -1, rep: -2 }, '你关紧大门，谁来也不应。'),
 ]);
 ep(1945, '战事过去', '战事停了。街上陆续开张，有人从外地回来，有人再也没回来。', [
@@ -79,19 +79,19 @@ ep(1952, '供销社开张', '街中间的供销社开张了，凭票供应。私
   O('把祖传手艺教给合作社', { rep: 3, style: 'craft', talent: 'craft' }, '你把手艺教了出去，成了大家敬重的师傅。'),
 ]);
 ep(1960, '缺粮的年头', '粮食紧张，粮票只够糊口。有人在背后换黑粮，有人去山里挖野菜。', [
-  O('把粮食匀给老人孩子', { fam: 2, health: -4, style: 'family' }, '你自己少吃，把粮食匀给老人孩子。'),
+  O('把粮食匀给老人和年幼的', { fam: 2, health: -4, style: 'family' }, '你自己少吃，把粮食匀给老人和年幼的。'),
   O('托人换点黑粮', { cash: -6, fam: 1, rep: -1 }, '你托人换了几升黑粮。'),
   O('带着全家去山里挖野菜', { fam: 0, health: -2, style: 'work' }, '你带着全家挖了一个月野菜。'),
 ]);
 ep(1978, '恢复高考', '广播里传来恢复高考的消息。一家人围着收音机听完，沉默了一阵。', [
-  O('让孩子拼一把', { cash: -4, kid: 2, style: 'study', flag: 'gaokao' }, '你把家里最亮的灯让给孩子。'),
+  O('让家里年轻人拼一把', { cash: -4, kid: 2, style: 'study', flag: 'gaokao' }, '你把家里最亮的灯让给读书的人。'),
   O('自己也去试一试', { talent: 'read', health: -2, style: 'study' }, '你也夹着旧课本去了考场。'),
   O('该做工的做工', { cash: 3, style: 'work' }, '你说书能读就读，活也不能耽误。'),
 ]);
-ep(1984, '录像厅开门', '街角开了录像厅，一张票一毛钱，孩子们挤得走廊都是人。', [
+ep(1984, '录像厅开门', '街角开了录像厅，一张票一毛钱，街上的孩子们挤得走廊都是人。', [
   O('自己也开一间', { cash: -10, rep: 0, flag: 'videohall', style: 'risk' }, '你借了钱，也租了个门面。'),
-  O('带孩子去看一场', { cash: -1, fam: 1 }, '你带孩子去看了一场电影。'),
-  O('管着孩子不让去', { kid: 1, style: 'thrift' }, '你说读书要紧。'),
+  O('带家里人去看一场', { cash: -1, fam: 1 }, '你带家里人去看了一场电影。'),
+  O('管着家里年幼的不让去', { kid: 1, style: 'thrift' }, '你说读书要紧。'),
 ]);
 ep(1992, '有人下海', '县里有人辞了铁饭碗去南方闯，也有人回来开厂。街上到处是“发财”的消息。', [
   O('辞职下海', { cash: -8, job: '__new', style: 'risk', flag: 'xiahai' }, '你辞了职，揣着全部积蓄南下。'),
@@ -103,17 +103,17 @@ ep(1999, '老街要改造', '县里公布了旧城规划。有人说新楼盖起
   O('早早签了补偿协议', { cash: 20, land: -1, flag: 'house_sold' }, '你签了协议，拿到一笔补偿。'),
   O('等等看补偿涨不涨', { rep: 0, flag: 'house_wait' }, '你决定再等等。'),
 ]);
-ep(2001, '网吧开到街口', '网吧的灯牌一夜之间亮了。孩子们在里面一待就是一天，年轻人说要“上网”。', [
-  O('给孩子买台电脑', { cash: -8, kid: 2, style: 'study' }, '你给孩子买了台电脑。'),
+ep(2001, '网吧开到街口', '网吧的灯牌一夜之间亮了。街上的孩子们在里面一待就是一天，年轻人说要“上网”。', [
+  O('买台电脑放在家里', { cash: -8, kid: 2, style: 'study' }, '你买了台电脑放在家里。'),
   O('自己学着打字', { talent: 'read', cash: -2 }, '你笨拙地学起了拼音。'),
-  O('禁止孩子靠近网吧', { rep: 0, style: 'thrift' }, '你锁了孩子的零花钱。'),
+  O('不让年轻人靠近网吧', { rep: 0, style: 'thrift' }, '你扣了年轻人的零花钱。'),
 ]);
 ep(2008, '旧街拆迁', '推土机开进了老街，祖宅所在的那一片被红漆圈了一个“拆”字。补偿要谈，也要决定：是拿钱，还是回迁。', [
   O('要现金补偿', { cash: 60, land: -2, flag: 'house_sold' }, '你拿了现金补偿，搬进了租来的房子。'),
   O('要回迁房', { land: 1, flag: 'house_back', style: 'family' }, '你选了回迁房，等了两年才分到手。'),
   O('死活不签字', { rep: -2, health: -4, flag: 'nail_house' }, '你守着老屋，谈了半年，最后被劝服了。'),
 ], (s) => s.assets.land > 0 || s.year === 2008);
-ep(2010, '快递进县', '快递车塞满了街，家里的老人也学会了扫码收货。网上店铺一天比一天多。', [
+ep(2010, '快递进县', '快递车塞满了街，连街上的老人也学会了扫码收货。网上店铺一天比一天多。', [
   O('开一家网店', { cash: -6, job: '__new', flag: 'netshop', style: 'risk' }, '你注册了一个网店，一个人发货到半夜。'),
   O('替人跑腿送件', { cash: 4, style: 'work' }, '你也加入了送件的队伍。'),
   O('只给家里买点东西', { cash: -1 }, '你开始习惯网购。'),
@@ -145,19 +145,24 @@ hc('f_widow', 'female', [1840, 1950], 10, '劝你改嫁', '有人托人上门，
   O('婉拒，守着家业', { rep: 2, style: 'family' }, '你谢过媒人，说这个家离不开你。'),
   O('听听对方条件', { rep: 0, flag: 'listen_marry' }, '你说想想。'),
   O('反问：为什么不来入赘？', { rep: 1, talent: 'social' }, '媒人一时没话说。'),
-], { when: (s) => isF(s) && !!spouseOf(s, actor(s)) === false && ageOf(s, actor(s)) < 45 });
+], { when: (s) => isF(s) && widowed(s) && !spouseNow(s) && ageOf(s, actor(s)) < 45 });
+hc('f_zhaoxu', 'female', [1840, 1949], 8, '劝你招个女婿', '族里有人上门，劝你早点招个女婿，说一个姑娘家撑门户不是长久之计。', [
+  O('婉拒，先把家业撑稳', { rep: 1, style: 'family' }, '你谢过来人，说家业还没站稳。'),
+  O('请媒人留意', { rep: 0, flag: 'push_match' }, '你说那就劳烦留意着。'),
+  O('反问：为什么不能由我自己挑？', { rep: 1, talent: 'social' }, '来人一时没接上话。'),
+], { when: (s) => isF(s) && !spouseNow(s) && !widowed(s) && ageOf(s, actor(s)) >= 18 && ageOf(s, actor(s)) <= 40 });
 hc('f_embroider', 'female', [1840, 1960], 9, '绣坊来活', '绣坊掌柜上门，要你接一批喜帐。工期紧，价钱给得好。', [
   O('熬夜赶工', { cash: 7, health: -3, talent: 'craft' }, '你熬了七个晚上。'),
-  O('分一半给街坊女伴', { cash: 3, favor: { who: '街坊女伴', kind: '人欠我们', value: 1 }, style: 'social' }, '你把活分给姐妹们一起做。'),
+  O('分一半给街坊女伴', { cash: 3, favor: { who: '街坊女伴', kind: '人欠我们', value: 1 }, style: 'social' }, '你把活分给女伴们一起做。'),
   O('不接，家里要人照应', { fam: 1 }, '你谢绝了。'),
 ], { when: isF });
 hc('f_school', 'female', [1840, 1925], 9, '女儿不让进学堂', '先生说“女孩子认几个字够了”，孩子站在窗外听了一下午。', [
   O('请先生私下教她', { cash: -3, kid: 1, style: 'study' }, '孩子在灯下写了第一个字。'),
   O('送她去女学堂', { cash: -6, kid: 2, rep: 1, style: 'study' }, '县里新开了女学堂。'),
   O('让她留在家学针线', { cash: 2 }, '孩子低头缝着鞋面。'),
-], { when: (s) => hasKidAt(s, 6, 16) });
+], { when: (s) => kidAt(s, 6, 16, 'f') });
 hc('f_midwife', 'female', [1840, 1959], 8, '半夜被叫去接生', '半夜有人敲门，说头胎难产。你家是街上公认的“接生婆”之家。', [
-  O('立刻去', { cash: 3, rep: 3, health: -2, favor: { who: '产妇一家', kind: '人欠我们', value: 1 } }, '天亮时孩子哭了，你也累瘫了。'),
+  O('立刻去', { cash: 3, rep: 3, health: -2, favor: { who: '产妇一家', kind: '人欠我们', value: 1 } }, '天亮时婴儿哭了，你也累瘫了。'),
   O('让别人去', { rep: -1 }, '你睡到了天亮。'),
 ], { when: (s) => isF(s) && actor(s).job === 'jiesheng' });
 hc('f_equal', 'female', [1900, 1990], 10, '同工不同酬', '同样的活，女工的工钱比男工低一截。你听见有人在议论。', [
@@ -165,19 +170,19 @@ hc('f_equal', 'female', [1900, 1990], 10, '同工不同酬', '同样的活，女
   O('换去别处', { cash: -3, job: '__new' }, '你换了一个地方。'),
   O('忍着，先挣钱', { cash: 3 }, '你把话咽了回去。'),
 ], { when: (s) => isF(s) && !!actor(s).job });
-hc('f_shop', 'female', [1900, 1960], 8, '女掌柜的招牌', '铺子要换招牌。有人建议写你丈夫的名号，有人说写你的。', [
-  O('写自己的名字', { rep: 3, style: 'risk' }, '“周记”换成了“周娘子记”。'),
+hc('f_shop', 'female', [1900, 1960], 8, '女掌柜的招牌', '铺子要换招牌。有人建议随便写个男人的名号撑场面，有人说该写你自己的。', [
+  O('写自己的名字', { rep: 3, style: 'risk' }, '新招牌上写的是你自己的名号。'),
   O('沿用老招牌', { rep: 0 }, '你说老字号不改。'),
 ], { when: isF });
 hc('f_house', 'female', [1980, 2026], 9, '“你一个女人买什么房？”', '中介半真半假地劝你，说这套房“最好让先生来签字”。', [
   O('现场签字', { cash: -20, land: 1, rep: 1, flag: 'bought_house' }, '你一字一句看完了合同。'),
   O('换一家中介', { cash: -1 }, '你挑了家更靠谱的。'),
 ], { when: isF });
-hc('f_doubt', 'female', [1840, 1900], 8, '丈夫的族兄上门', '族兄说祖宅应由族里“照应”，言下之意是想把你挤出去。', [
+hc('f_doubt', 'female', [1840, 1900], 8, '亡夫的族兄上门', '亡夫的族兄说祖宅应由族里“照应”，言下之意是想把你挤出去。', [
   O('请族长出面作证', { cash: -4, rep: 2, flag: 'f_deedkept' }, '族长当众说，地契是你的。'),
-  O('把地契托给娘家人保管', { rep: 0, flag: 'deed_with_family' }, '你把地契托给了娘家兄弟。'),
+  O('把地契托给娘家人保管', { rep: 0, flag: 'deed_with_family' }, '你把地契托给了娘家人。'),
   O('给点好处息事', { cash: -8 }, '你破财免灾。'),
-], { when: isF });
+], { when: (s) => isF(s) && widowed(s) });
 
 // —— 男性专属（15）
 hc('m_conscript', 'male', [1850, 1949], 11, '抽丁', '官差来抽丁。你家的名字在册子上。', [
@@ -188,17 +193,17 @@ hc('m_conscript', 'male', [1850, 1949], 11, '抽丁', '官差来抽丁。你家�
 hc('m_pier', 'male', [1840, 1960], 9, '码头扛活伤了腰', '你在码头扛货时扭了腰，大夫说要躺一个月。', [
   O('咬牙继续扛', { cash: 6, health: -8 }, '你拖着伤腰又扛了一个月。'),
   O('躺下养伤', { cash: -3, health: 4 }, '你养了一个月。'),
-  O('让孩子顶工', { cash: 3, kid: 0, rep: 0 }, '孩子顶了你的工。'),
+  O('托同行顶几天工', { cash: 1, rep: 0 }, '同行替你顶了几天工。'),
 ], { when: (s) => isM(s) && ['chuangong', 'huolang', 'jiaofu'].includes(actor(s).job ?? '') });
-hc('m_brothers', 'male', [1840, 1980], 8, '兄弟分家', '兄弟提出要分家，嫂子的脸色不好看，族里长辈都在等你表态。', [
+hc('m_brothers', 'male', [1840, 1980], 8, '兄弟分家', '兄弟提出要分家，族里长辈都在等你表态。', [
   O('把祖宅让给兄弟', { land: -1, rep: 4, favor: { who: '兄弟', kind: '人欠我们', value: 2 }, style: 'family' }, '你让了祖宅，兄弟红着眼接了地契。'),
   O('按老规矩平分', { cash: -4, rep: 1 }, '你们当着族老的面分了家。'),
   O('不分，大家一起过', { cash: -2, fam: 1, flag: 'no_split' }, '你说兄弟一场，不分了。'),
-], { when: isM });
+], { when: (s) => siblingAt(s, 18, 80, 'm') });
 hc('m_late', 'male', [1840, 1930], 9, '族长劝你早点成家', '族长说：“你都这岁数了，再不成家，家业靠谁？”', [
   O('请媒人上门', { flag: 'push_match' }, '你让媒婆多跑几趟。'),
   O('说自己还不想', { rep: -1 }, '族长摇头走了。'),
-], { when: (s) => isM(s) && !spouseOf(s, actor(s)) && ageOf(s, actor(s)) >= 25 && ageOf(s, actor(s)) <= 45 });
+], { when: (s) => isM(s) && !spouseNow(s) && ageOf(s, actor(s)) >= 25 && ageOf(s, actor(s)) <= 45 });
 hc('m_apprentice', 'male', [1840, 1949], 8, '带徒弟', '一个后生想跟你学手艺。收了徒，要添口饭；不收，又怕断了传承。', [
   O('收下他', { cash: -3, rep: 2, style: 'craft', favor: { who: '徒弟', kind: '人欠我们', value: 1 } }, '你收了个徒弟。'),
   O('不收，手艺传自家', { style: 'family' }, '你说手艺只传自家人。'),
@@ -211,31 +216,31 @@ hc('m_gambling', 'male', [1840, 1949], 8, '赌桌上的诱惑', '街上有人约
 
 // —— 领养主题（8）
 hc('a_foundling', 'adopt', [1840, 1990], 9, '门口的弃婴', '清晨，门口的箩筐里躺着一个婴儿，襁褓里塞了张纸条，写着生辰。', [
-  O('收养', { cash: -3, adopt: 'foster', rep: 2, style: 'family', flag: 'adopt_foundling' }, '你抱起孩子，决定养他/她。'),
+  O('收养', { cash: -3, adopt: 'foster', rep: 2, style: 'family', flag: 'adopt_foundling' }, '你抱起孩子，决定养下来。'),
   O('送去育婴堂', { cash: -1, rep: 0 }, '你托人把孩子送去了育婴堂。'),
   O('帮着找生父母', { cash: -2, rep: 1 }, '你贴了告示。'),
-], { when: (s) => s.year <= 1960 || s.year > 1960 });
-hc('a_orphan_kin', 'adopt', [1840, 2026], 9, '亲戚托孤', '兄弟/族人过世，孩子没人管，族里的人看向你。', [
+], { when: canTakeIn });
+hc('a_orphan_kin', 'adopt', [1840, 2026], 9, '亲戚托孤', '亲戚过世，留下的孩子没人管，一屋子人都看向你。', [
   O('过继来养', { cash: -4, adopt: 'kin', rep: 3, style: 'family', flag: 'adopt_kin' }, '你把孩子接进门，写进了家谱。'),
   O('每月送点钱粮', { cash: -3, rep: 1 }, '你每月送点粮食过去。'),
-  O('婉拒', { rep: -2 }, '族里的人摇了摇头。'),
-]);
+  O('婉拒', { rep: -2 }, '亲戚们摇了摇头。'),
+], { when: canTakeIn });
 hc('a_hungry', 'adopt', [1850, 1960], 8, '养不起的孩子', '邻居家第五个孩子，实在养不活了。他们红着眼来问你。', [
   O('抱养', { cash: -3, adopt: 'foster', rep: 3, favor: { who: '孩子的生父母', kind: '人欠我们', value: 2 }, flag: 'adopt_hungry' }, '你收下了这个孩子。'),
   O('接济他们一点米', { cash: -3, rep: 1, favor: { who: '邻居', kind: '人欠我们', value: 1 } }, '你匀出一点米。'),
   O('说自己也难', { rep: -1 }, '他们低着头走了。'),
-]);
+], { when: canTakeIn });
 hc('a_work_orphan', 'adopt', [1895, 1990], 7, '工伤孤儿', '工友在做工时出了事，留下一个半大孩子。', [
   O('领回家养', { cash: -4, adopt: 'foster', rep: 3, style: 'charity' }, '你把孩子领回了家。'),
   O('凑钱送他去学艺', { cash: -4, rep: 2 }, '你托人给他找了个师傅。'),
-], { when: (s) => !!actor(s).job });
+], { when: (s) => !!actor(s).job && canTakeIn(s) });
 hc('a_welfare', 'adopt', [1992, 2026], 8, '福利院来信', '福利院的来信说有一个孩子在等家人。你可以去看看。', [
   O('办手续领养', { cash: -10, adopt: 'legal', rep: 2, style: 'family', flag: 'adopt_legal' }, '你填了很多表，孩子叫了第一声。'),
   O('每年去探望并资助', { cash: -3, rep: 1 }, '你每年去一趟。'),
   O('没准备好', { rep: 0 }, '你把信放进了抽屉。'),
-]);
+], { when: canTakeIn });
 hc('a_gossip', 'adopt', [1840, 1980], 9, '“外姓人”', '族里有人当面说，抱来的孩子终究不是自家人，祖宅传不得。', [
-  O('请族长作证：他就是周家人', { cash: -4, rep: 2, flag: 'adoptee_accepted' }, '族长当众认了这个孩子。'),
+  O('请族长作证：他就是自家人', { cash: -4, rep: 2, flag: 'adoptee_accepted' }, '族长当众认了这个孩子。'),
   O('送一份厚礼，堵住嘴', { cash: -6, rep: 0 }, '嘴是堵上了，话还在。'),
   O('带孩子回乡下避避风头', { rep: -1, health: -1 }, '你们躲了半年。'),
 ], { when: hasAdoptedChild });
@@ -243,7 +248,7 @@ hc('a_reunion', 'adopt', [1900, 2026], 8, '生母找上门', '一个陌生的妇
   O('让她见一面', { rep: 2, kid: 0, flag: 'reunion_done' }, '孩子叫了她一声“阿姨”，她哭了。'),
   O('拒绝，怕孩子难受', { rep: -1 }, '你关上了门。'),
   O('让她留下吃顿饭', { cash: -1, rep: 3, favor: { who: '孩子的生母', kind: '人欠我们', value: 1 } }, '两家从此多了一门亲戚。'),
-], { when: (s) => hasAdoptedChild(s) && hasFlag(s, 'adopt_foundling') || hasFlag(s, 'adopt_hungry') });
+], { when: (s) => hasAdoptedChild(s) && (hasFlag(s, 'adopt_foundling') || hasFlag(s, 'adopt_hungry')) });
 
 // —— 回响（12 手写，另有到期自动回响）
 const echo = (id: string, pre: string, min: number, max: number, title: string, text: string, options: Opt[], when?: W): void => {
@@ -361,12 +366,12 @@ hc('g_help', 'gen', [1840, 2026], 8, '亲戚来投靠', '远房亲戚带着孩�
 hc('g_promise', 'gen', [1840, 1960], 6, '许下娃娃亲', '街坊和你喝酒，酒酣耳热，说两家的孩子可以定个娃娃亲。', [
   O('一口答应', { rep: 1, flag: 'promise_kid' }, '你们击了掌。'),
   O('婉拒', { rep: 0 }, '你说孩子大了自己拿主意。'),
-], { when: (s) => hasKidAt(s, 0, 10) });
+], { when: (s) => kidAt(s, 0, 10) });
 hc('g_lucky', 'gen', [1840, 2026], 8, '天上掉下的好事', '一笔多年没人要的旧账，忽然被人送了回来。', [
   O('收下', { cash: 8, rep: 1 }, '你收下了。'),
   O('分一半给街坊', { cash: 4, rep: 3, style: 'charity' }, '街坊都说你厚道。'),
 ]);
-hc('g_proud', 'gen', [1840, 2026], 8, '孩子懂事了', '孩子今天主动帮你扫了地，还把弟妹的衣裳洗了。', [
+hc('g_proud', 'gen', [1840, 2026], 8, '孩子懂事了', '孩子今天主动帮你扫了地，还把自己的衣裳洗了。', [
   O('夸他一顿', { kid: 1, fam: 1 }, '他红着脸笑了。'),
   O('给他一点零花', { cash: -1, kid: 1 }, '孩子很高兴。'),
 ], { when: (s) => hasKidAt(s, 6, 15) });
@@ -386,7 +391,7 @@ ERAS.forEach((e, i) => {
   const b = i + 1 < ERAS.length ? ERAS[i + 1].y - 1 : 2026;
   const d = `${a}s`;
   GEN.push(
-    card(`${d}_price`, 'era', [a, b], 9, `${e.price}变了`, `${e.news}。街口一夜之间换了价牌，${e.price}涨了三成。`, [
+    card(`${d}_price`, 'era', [a, b], 9, /票/.test(e.price) ? `${e.price}不够用` : `${e.price}变了`, /票/.test(e.price) ? `这个月${e.price}的定量又紧了一档，家里的账得重新算。` : `街口一夜之间换了价牌，${e.price}又变了，街坊都在重新算账。`, [
       O('咬牙多买一些', { cash: -4, fam: 1, style: 'thrift' }, '你多备了一些。'),
       O('把存货卖了', { cash: 6, rep: -1 }, '你把存货出手了。'),
       O('关上门硬熬', { fam: -2, health: -1, style: 'work' }, '你们全家勒紧了裤腰带。'),
@@ -401,7 +406,7 @@ ERAS.forEach((e, i) => {
       O('供最聪明的一个', { cash: -3, kid: 1 }, '你把希望压在一个孩子身上。'),
       O('留在家里帮工', { cash: 3, style: 'work' }, '孩子在铺子里帮忙。'),
     ], { when: (s) => hasKidAt(s, 6, 15), tags: [e.tag, '教育'] }),
-    card(`${d}_festival`, 'era', [a, b], 8, '年节', `又到年节。桌上摆着${e.food}，墙上挂着一年里新添的东西：${e.thing}。`, [
+    card(`${d}_festival`, 'era', [a, b], 8, '年节', `又到年节。桌上摆着${e.food}，屋里最常见的物件是${e.thing}。`, [
       O('热热闹闹过年', { cash: -4, rep: 1, fam: 1, style: 'social' }, '一家人坐满了桌。'),
       O('省着过', { cash: 1, style: 'thrift' }, '你们过了个朴素的年。'),
       O('请街坊来坐', { cash: -6, rep: 2, favor: { who: '街坊', kind: '人欠我们', value: 1 } }, '街坊带来了自家的菜。'),

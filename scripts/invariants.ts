@@ -44,6 +44,17 @@ export function checkInvariants(s: GameState): string[] {
     if (m.origin === 'birth' && m.parents.length === 1 && real[0] && !real[0].inLaw) bad.push(`${tag(m)} 只有一位父母却不是带来的孩子`);
     if (m.origin === 'birth' && m.parents.length === 0 && !m.inLaw && m.id !== 'p1' && m.id !== 'p2') bad.push(`${tag(m)} 凭空出现的孩子`);
   }
+  // 同家在世的人不重名；外迁父母的孩子不留在家里；入门配偶名字不是单字名；代管人必须在世
+  const names = new Map<string, number>();
+  for (const m of s.members) {
+    if (!m.alive) continue;
+    names.set(m.name, (names.get(m.name) ?? 0) + 1);
+    if (m.inLaw && m.name.length < 3 && !/[\u4e00-\u9fa5]{2}[\u4e00-\u9fa5]/.test(m.name)) bad.push(`${tag(m)} 入门配偶名字太短`);
+    if (m.name.includes('氏·')) bad.push(`${tag(m)} 名字带“氏·”`);
+    if (!m.away && ageOf(s, m) < 18 && m.origin === 'birth' && m.parents.length === 2 && m.parents.every((p) => by.get(p)?.alive && by.get(p)?.away)) bad.push(`${tag(m)} 父母都外迁了，孩子却在家`);
+  }
+  for (const [n, c] of names) if (c > 1) bad.push(`${s.year}年 在世重名：${n}×${c}`);
+  if (s.regentId && !by.get(s.regentId)?.alive) bad.push(`${s.year}年 代管人已去世却还挂着`);
   // 未婚当家人没有亲生孩子
   if (head) {
     for (const k of s.members) {
