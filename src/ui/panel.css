@@ -55,7 +55,7 @@
 .p-act em{font-style:normal;font-size:11px;color:var(--c3)}
 .p-act:hover:not(:disabled){background:var(--c3);color:var(--c0)}
 .p-act:hover:not(:disabled) b i{color:var(--c0);border-color:var(--c0)}
-.p-act:disabled{opacity:.55;cursor:not-allowed;border-style:dashed}
+.p-act:disabled{opacity:.68;cursor:not-allowed;border-style:dashed;border-color:var(--c2);background:var(--c0);color:var(--mute)}
 .p-act:focus-visible,.p-btn:focus-visible,.p-mcard-btn:focus-visible{outline:3px solid var(--c3);outline-offset:2px}
 
 /* 家里人 */

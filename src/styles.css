@@ -8,7 +8,7 @@
    给其他线用的类： .panel(.paper) .btn(.primary/.ghost/.danger/.text/.sm/.lg) .chip(.on) .stat .divider .muted .px */
 @font-face{font-family:"Fusion Pixel";src:url(/fonts/fusion-pixel-12.woff2) format("woff2");font-display:swap}
 *{box-sizing:border-box}
-html,body,#root{margin:0;height:100%}
+html,body,#root{margin:0;min-height:100%;background:#241A14}
 :root{
   --s1:.286rem;--s2:.571rem;--s3:.857rem;--s4:1.143rem;--s5:1.714rem;--s6:2.286rem;
   --f0:.857rem;--f1:1rem;--f2:1.143rem;--f3:1.43rem;--f4:2rem;--f5:3.14rem;
@@ -265,6 +265,8 @@ button,.btn{border-radius:10px;border-width:2px;box-shadow:inset 0 -2px 0 rgba(0
 .stats{gap:var(--s2) var(--s4);padding:10px 14px;border-radius:14px}
 .yearops{border-radius:14px;padding:12px 14px}
 @media (max-width:900px){
+  .right{position:static;max-height:none;overflow:visible;height:auto}
+  .tab{overflow:visible;background:var(--c1)}
   .tabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:6px}
   .tabs button{border-radius:10px;border-width:2px;font-size:.88rem;padding:4px 2px}
   .yr{min-width:auto}
