@@ -73,7 +73,12 @@ export function genName(s: GameState, sex: Sex, surname: string, year = s.year):
   const pool = GIVEN[sex][nameBand(year)];
   const used = takenGiven(s);
   const free = pool.filter((g) => !used.some((m) => m.name.endsWith(g)));
-  return surname + pick(s, free.length ? free : pool);
+  if (free.length) return surname + pick(s, free);
+  // 名字都用过了：先退到同名不同姓，再不行就换别的年代的名字，保证在世的人不重名
+  const fresh = (list: string[]): string[] => list.filter((g) => !s.members.some((m) => m.alive && m.name === surname + g));
+  const rest = fresh(pool);
+  const any = rest.length ? rest : fresh(Object.values(GIVEN[sex]).flat());
+  return surname + pick(s, any.length ? any : pool);
 }
 /** 钱的单位按年代：清末按“两”，民国按“银元”，之后“元” */
 export const moneyUnit = (year: number): string => (year < 1912 ? '两' : year < 1935 ? '银元' : '元');

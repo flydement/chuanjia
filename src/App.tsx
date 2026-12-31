@@ -14,6 +14,7 @@ import { themeVars } from './ui/theme';
 import { Icon, type IconName } from './ui/icons';
 import { HomeTab } from './ui/HomeTab';
 import { Neighbors } from './ui/Neighbors';
+import { KinModal } from './ui/Kin';
 import { Market } from './ui/Market';
 import { Match, Adopt, Career, Succession, Ending, CardModal, PicModal, HandoverModal, ConfirmRestart } from './ui/Modals';
 import { Book } from './ui/Book';
@@ -222,6 +223,7 @@ export default function App() {
 
       {modal === 'match' && <Match s={s} run={run} close={() => setModal(null)} />}
       {modal === 'adopt' && <Adopt s={s} run={run} close={() => setModal(null)} />}
+      {modal?.startsWith('kin:') && s.phase === 'plan' && !s.pics?.length && <KinModal s={s} id={modal.slice(4)} run={run} close={() => setModal(null)} />}
       {modal === 'career' && <Career s={s} run={run} close={() => setModal(null)} />}
 
       {s.phase === 'cards' && card && <CardModal s={s} run={run} />}

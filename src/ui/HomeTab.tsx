@@ -1,7 +1,7 @@
 import type { GameState, Member } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import type { TalentKey } from '../engine/types';
-import { ACTIONS, act, canAct, repeatLastYear, routineOf } from '../engine/game';
+import { ACTIONS, act, canAct, kinWedWhy, repeatLastYear, routineOf } from '../engine/game';
 import type { ActionId } from '../engine/game';
 import { actor, ageOf, byId, head, home, spouseOf } from '../engine/state';
 import { relationLabel } from '../engine/relations';
@@ -34,11 +34,12 @@ export function MemberCard({ s, m, onPick }: { s: GameState; m: Member; onPick?:
   const age = ageOf(s, m);
   const b = originBadge(m);
   const rel = relOf(s, m);
+  const canWed = !m.away && !kinWedWhy(s, m);
   const body = (
     <>
         <PortraitFrame sex={m.sex} age={age} year={s.year} name={m.name} size="sm" dead={!m.alive} usePortrait={m.id === s.headId} seed={m.id} />
         <span className="p-mcard-body">
-          <span className="p-mcard-name"><b>{m.name}</b>{rel && <i className="p-rel">{rel}</i>}{b && <i className="p-seal" title={b === '嗣' ? '过继的嗣子' : '领养的孩子'}>{b}</i>}</span>
+          <span className="p-mcard-name"><b>{m.name}</b>{rel && <i className="p-rel">{rel}</i>}{b && <i className="p-seal" title={b === '嗣' ? '过继的嗣子' : '领养的孩子'}>{b}</i>}{m.ill && <i className="p-seal p-ill">病·{m.ill.name}</i>}{canWed && <i className="p-seal">可说亲</i>}</span>
           <span className="p-mcard-sub">{age}岁 · {m.sex === 'm' ? '男' : '女'} · {roleName(s, m)} · {eduName(m.edu)}</span>
           <span className="p-bar p-bar-mini"><span className={`p-bar-t ${healthTone(m.health)}`} role="progressbar" aria-label="健康" aria-valuenow={m.health} aria-valuemin={0} aria-valuemax={100}><em style={{ width: `${pct(m.health, 100)}%` }} /></span><span className="p-bar-v">健康 {Math.round(m.health)}</span></span>
           {m.flaw && <span className="p-flaw">毛病：{m.flaw}</span>}
@@ -58,11 +59,13 @@ export function MemberGroups({ s, onPick }: { s: GameState; onPick?: (m: Member)
   const hs = spouseOf(s, h);
   const here = home(s);
   const mine = (m: Member): boolean => m.id === h.id || m.id === hs?.id || (m.parents.includes(h.id) && ageOf(s, m) >= 18);
+  const grand = (m: Member): boolean => !mine(m) && m.parents.some((p) => byId(s, p)?.parents.includes(h.id));
   const groups: { name: string; list: Member[] }[] = [
     { name: '本房', list: here.filter(mine) },
-    { name: '老人', list: here.filter((m) => !mine(m) && ageOf(s, m) >= 60) },
-    { name: '未成年', list: here.filter((m) => !mine(m) && ageOf(s, m) < 60 && ageOf(s, m) < 18) },
-    { name: '同住亲眷', list: here.filter((m) => !mine(m) && ageOf(s, m) < 60 && ageOf(s, m) >= 18) },
+    { name: '孙辈', list: here.filter(grand) },
+    { name: '老人', list: here.filter((m) => !mine(m) && !grand(m) && ageOf(s, m) >= 60) },
+    { name: '未成年', list: here.filter((m) => !mine(m) && !grand(m) && ageOf(s, m) < 60 && ageOf(s, m) < 18) },
+    { name: '同住亲眷', list: here.filter((m) => !mine(m) && !grand(m) && ageOf(s, m) < 60 && ageOf(s, m) >= 18) },
     { name: '外出', list: s.members.filter((m) => m.alive && m.away) },
   ];
   return (
@@ -113,6 +116,7 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
       <section className="p-person">
         <PortraitFrame sex={h.sex} age={ageOf(s, h)} year={s.year} name={h.name} size="md" showBadge />
         <div className="p-person-main">
+          {h.ill && <button type="button" className="p-btn p-headill" onClick={() => open(`kin:${h.id}`)}>当家人病了：{h.ill.name}，去看看</button>}
           <h2 className="p-name">{h.name}<small>{h.sex === 'm' ? '男当家' : '女当家'} · 第{s.gen}代</small></h2>
           {s.regentId && <p className="p-note">年幼，由{byId(s, s.regentId)?.name}代管</p>}
           <p className="p-sub">{roleName(s, a)} · {eduName(a.edu)} · {a.trait}{sp ? ` · 配偶${sp.name}${s.marriage !== 'none' ? `（${s.marriage}）` : ''}` : ' · 未婚'}</p>
@@ -187,7 +191,9 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
         </section>
       ))}
       <h3 className="p-h3">家里人</h3>
-      <MemberGroups s={s} />
+      <p className="p-empty">点人看近况：满 18 岁可以说亲，娶进门或嫁出去；病了可以请大夫。</p>
+      <label className="p-check"><input type="checkbox" checked={!!s.holdKin} onChange={() => run((g) => { g.holdKin = !g.holdKin; })} />家人的婚事等我张罗（不勾选，他们也会自己成家）</label>
+      <MemberGroups s={s} onPick={(m) => open(`kin:${m.id}`)} />
     </div>
   );
 }

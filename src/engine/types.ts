@@ -29,6 +29,10 @@ export interface Member {
   infertile?: boolean;
   /** 在家里成亲的年份（兄弟姐妹成家后两三年分出去另过） */
   wed?: number;
+  /** 嫁出去 / 入赘到别家：孩子随对方姓 */
+  out?: boolean;
+  /** 眼下的病；treated 表示今年请过大夫 */
+  ill?: { name: string; since: number; treated?: boolean };
 }
 
 export interface Heirloom { id: string; name: string; from: string; gen: number; year: number; desc: string; effect: Fx }
@@ -155,6 +159,10 @@ export interface GameState {
   seen: string[];
   suitors: Suitor[];
   orphans: Orphan[];
+  /** 正在给哪位家人说亲，以及媒人带来的对象 */
+  kinMatch?: { id: string; suitors: Suitor[] } | null;
+  /** 家人的婚事等当家人张罗，不自行成亲 */
+  holdKin?: boolean;
   report: YearReport | null;
   jobChain: string[];
   nextId: number;

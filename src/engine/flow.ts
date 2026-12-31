@@ -2,6 +2,7 @@ import type { GameState, Member } from './types';
 import { act, choose, curCard, endPlan } from './game';
 import { pickOption } from './bot';
 import { ageOf, byId, factor, formatMoney, wealth } from './state';
+import { relationLabel } from './relations';
 import { END_YEAR, JOBS, NEWS, eraOf } from './world';
 
 /** 快进一次最多走几年 */
@@ -71,9 +72,15 @@ export function buildSummary(prev: GameState, next: GameState): YearSummary {
     people.push({ id: m.id, name: m.name, age: ageOf(next, m), tag });
   }
   const stops: StopKind[] = [];
-  if (people.some((p) => p.tag === '添丁')) stops.push('birth');
-  if (people.some((p) => p.tag === '故去')) stops.push('death');
-  if (people.some((p) => p.tag === '成亲')) stops.push('marriage');
+  // 在外的远房族亲添丁、成亲、去世只记一笔，不拦下快进
+  const near = (tag: PersonTag): boolean => people.some((p) => {
+    if (p.tag !== tag) return false;
+    const m = byId(next, p.id)!;
+    return !m.away || relationLabel(next, m) !== '族亲';
+  });
+  if (near('添丁')) stops.push('birth');
+  if (near('故去')) stops.push('death');
+  if (near('成亲')) stops.push('marriage');
   if (next.phase === 'succession') stops.push('succession');
   if (next.phase === 'over') stops.push('over');
   const goalDone = (next.goalsDone ?? 0) > (prev.goalsDone ?? 0);

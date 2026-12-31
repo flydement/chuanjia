@@ -36,6 +36,8 @@ export function migrateSave(raw: unknown): GameState | null {
     queue: Array.isArray(obj.queue) ? obj.queue : [],
     seen: Array.isArray(obj.seen) ? obj.seen : [],
     suitors: Array.isArray(obj.suitors) ? obj.suitors : [],
+    kinMatch: obj.kinMatch && Array.isArray(obj.kinMatch.suitors) ? obj.kinMatch : null,
+    holdKin: obj.holdKin === true,
     orphans: Array.isArray(obj.orphans) ? obj.orphans : [],
     jobChain: Array.isArray(obj.jobChain) ? obj.jobChain : [],
     pics: Array.isArray(obj.pics) ? obj.pics : [],

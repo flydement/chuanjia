@@ -161,6 +161,7 @@ export default function Tree({ s }: { s: GameState }) {
           </div>
           {pick.alive && <Bar label="健康" value={pick.health} max={100} text={`${Math.round(pick.health)}`} tone={pick.health >= 60 ? 'ok' : pick.health >= 30 ? 'warn' : 'bad'} />}
           <div className="p-bars">{(Object.keys(TALENT_NAME) as TalentKey[]).map((k) => <Bar key={k} label={TALENT_NAME[k]} value={pick.talents[k]} max={10} />)}</div>
+          {pick.alive && pick.ill && <p className="p-flaw">病着：{pick.ill.name}</p>}
           {pick.flaw && <p className="p-flaw">毛病：{pick.flaw}</p>}
         </div>
       )}

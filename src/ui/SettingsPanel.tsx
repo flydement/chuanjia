@@ -15,6 +15,7 @@ export const TIPS: { title: string; text: string; where: string; targets: Target
   { title: '按月推进', text: '一年分为 12 个月，每月可安排一件事。点“下一月”慢慢过日子，也可以直接点“过这一年”进入年终大事。', where: '就是这个按钮', targets: [{ sel: '[data-tour="endyear"]' }, { sel: '.bar button.primary' }, { sel: 'button', text: '下一月' }] },
   { title: '事件卡', text: '每年会翻 2–3 张事件卡，选项下面的小字是大致影响。选的事会记进《传家簿》，有的会在一两代之后回来找你。', where: '卡片会出现在这块画面上', targets: [{ sel: '[data-tour="scene"]' }, { sel: '.left .pix' }, { sel: '.left' }] },
   { title: '街坊与旁支', text: '右边“街坊”页可以和左邻右舍串门、搭伙、免息周转，也可以给外迁的家族旁支寄家书、走动人情。', where: '行动与街坊都在右边', targets: [{ sel: '[data-tour="actions"]' }, { sel: '.acts' }, { sel: '.right' }] },
+  { title: '儿孙的婚事', text: '家里人满 18 岁，在“家里人”里点开就能说亲：娶进门、招婿，或者嫁出去。成了家可能添第三代，也可能一直没有；生老病死，谁也说不准。', where: '家里人在右边这一栏', targets: [{ sel: '.right' }] },
   { title: '交班', text: '六十岁后可以主动交班，也可以当到老。交班时，家产、人情账、家风、传家宝都会传下去。', where: '六十岁后这个按钮才亮', targets: [{ sel: '[data-tour="retire"]' }, { sel: 'button', text: '交班' }] },
   { title: '省时间', text: '打开“自动过年”，平常年份会替你翻过去，大事年才停下来。可以切 2 倍速。', where: '就在这里', targets: [{ sel: '[data-tour="auto"]' }, { sel: 'label', text: '自动过年' }, { sel: '.bar' }] },
 ];
