@@ -11,7 +11,7 @@ import { eduName, originBadge } from './format';
 import { Bar } from './HomeTab';
 import { PortraitFrame } from './PortraitFrame';
 import type { Modal } from './types';
-import { BH, BW, chainOf, foldBranches, layoutTree, nearKin, worldOf } from './treeLayout';
+import { BH, BW, chainOf, descendantsOf, foldBranches, layoutTree, nearKin, worldOf } from './treeLayout';
 import './panel.css';
 
 type View = 'near' | 'all' | 'roll' | 'old';
@@ -32,8 +32,9 @@ export default function Tree({ s, open }: { s: GameState; open: (m: Modal) => vo
   const chain = useMemo(() => chainOf(s), [s]);
   const world = useMemo(() => worldOf(s), [s]);
   const rel = useMemo(() => new Map(s.members.map((m) => [m.id, relationLabel(s, m)])), [s]);
-  const fold = useMemo(() => foldBranches(s, near, unfolded), [s, near, unfolded]);
-  const { pos, width, height } = useMemo(() => layoutTree(s, view === 'near' ? near : fold.show), [s, view, near, fold]);
+  const below = useMemo(() => descendantsOf(s), [s]);
+  const fold = useMemo(() => foldBranches(s, near, unfolded, view === 'near' ? 'near' : 'all'), [s, near, unfolded, view]);
+  const { pos, width, height } = useMemo(() => layoutTree(s, fold.show), [s, fold]);
   const pick = byId(s, pickId);
 
   const wrap = useRef<HTMLDivElement>(null);
@@ -87,11 +88,17 @@ export default function Tree({ s, open }: { s: GameState; open: (m: Modal) => vo
     const w = wrap.current;
     if (w) zoomTo(Math.max(0.2, Math.min(1, (w.clientWidth - 2 * GUTTER) / width, w.clientHeight / height)));
   };
-  /** 选中一个人；不在当前图里就换到全族，并把他那一支展开 */
+  /** 列出某人名下的后代；人实在多时一代一代地开 */
+  const spread = (id: string): Set<string> => {
+    const l = below(id);
+    return new Set([...unfolded, id, ...(l.size <= 40 ? l : [])]);
+  };
+  /** 选中一个人，他名下收着的后代一并列出来；不在当前图里就把他那一支展开，还不在就换到全族 */
   const choose = (id: string): void => {
     setPickId(id);
     if (view === 'roll' || view === 'old') return;
     if (pos.has(id)) {
+      if (fold.folded.has(id)) { setUnfolded(spread(id)); aim.current = { id, at: PICK_TOP }; return; }
       if (id === pickId) centre(id, PICK_TOP, true);
       else aim.current = { id, at: PICK_TOP };
       return;
@@ -102,13 +109,12 @@ export default function Tree({ s, open }: { s: GameState; open: (m: Modal) => vo
     const mate = byId(s, id)?.spouseId;
     if (mate) climb(mate);
     setUnfolded(up);
-    setView('all');
+    if (view !== 'near' || !foldBranches(s, near, up, 'near').show.has(id)) setView('all');
     aim.current = { id, at: PICK_TOP };
   };
   const toggle = (id: string): void => {
-    const next = new Set(unfolded);
-    if (!next.delete(id)) next.add(id);
-    setUnfolded(next);
+    if (unfolded.has(id)) { const l = below(id); setUnfolded(new Set([...unfolded].filter((x) => x !== id && !l.has(x)))); }
+    else setUnfolded(spread(id));
     aim.current = { id, at: 0.4 };
   };
   const everyone = [...fold.folded.keys()];
@@ -152,7 +158,7 @@ export default function Tree({ s, open }: { s: GameState; open: (m: Modal) => vo
             <button type="button" onClick={() => step(-1)} disabled={zoom <= 0.35} aria-label="缩小">－</button>
             <button type="button" onClick={() => step(1)} disabled={zoom >= 1.5} aria-label="放大">＋</button>
             <button type="button" onClick={fit}>看全貌</button>
-            {view === 'all' && (everyone.length > 0 || unfolded.size > 0) && (
+            {(everyone.length > 0 || fold.opened.size > 0) && (
               <button type="button" onClick={() => { setUnfolded(everyone.length ? new Set(s.members.map((m) => m.id)) : new Set()); aim.current = { id: s.headId, at: 0.5 }; }}>{everyone.length ? '展开旁支' : '收起旁支'}</button>
             )}
           </div>
@@ -167,7 +173,8 @@ export default function Tree({ s, open }: { s: GameState; open: (m: Modal) => vo
                     if (!p) return null;
                     const isHead = m.id === s.headId;
                     const b = originBadge(m);
-                    const more = view === 'all' ? fold.folded.get(m.id) : undefined;
+                    const more = fold.folded.get(m.id);
+                    const shut = fold.opened.has(m.id);
                     const r = rel.get(m.id) || '族亲';
                     return (
                       <g key={m.id} transform={`translate(${p.x},${p.y})`} data-id={m.id} className={`p-tn ${m.sex} ${m.alive ? '' : 'dead'} ${chain.has(m.id) ? 'chain' : ''} ${isHead ? 'head' : ''} ${m.origin !== 'birth' ? 'adopt' : ''} ${m.id === pickId ? 'pick' : ''}`} onClick={() => click(() => choose(m.id))} tabIndex={0} role="button" aria-label={`${m.name}，${r}，${m.alive ? `${ageOf(s, m)}岁` : '已故'}`} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) choose(m.id); }}>
@@ -176,10 +183,10 @@ export default function Tree({ s, open }: { s: GameState; open: (m: Modal) => vo
                         <text x={5} y={30} className="s">{m.alive ? `${ageOf(s, m)}岁${m.away ? ' · 在外' : ''}` : `${m.birth}–${m.death}`}</text>
                         <text x={5} y={43} className="s">{r}</text>
                         {b && <text x={BW - 14} y={16} className="b">{b}</text>}
-                        {more && (
-                          <g className="f" transform={`translate(${BW - 34},${BH - 10})`} role="button" tabIndex={0} aria-label={`展开${m.name}名下 ${more} 人`} onClick={(e) => { e.stopPropagation(); click(() => toggle(m.id)); }} onKeyDown={(e) => { if (e.key === 'Enter') toggle(m.id); }}>
+                        {(more || shut) && (
+                          <g className="f" transform={`translate(${BW - 34},${BH - 10})`} role="button" tabIndex={0} aria-label={more ? `展开${m.name}名下 ${more} 人` : `收起${m.name}名下的后代`} onClick={(e) => { e.stopPropagation(); click(() => toggle(m.id)); }} onKeyDown={(e) => { if (e.key === 'Enter') toggle(m.id); }}>
                             <rect width={36} height={20} rx={8} ry={8} />
-                            <text x={18} y={14} textAnchor="middle">+{more}</text>
+                            <text x={18} y={14} textAnchor="middle">{more ? `+${more}` : '－'}</text>
                           </g>
                         )}
                       </g>
@@ -189,7 +196,7 @@ export default function Tree({ s, open }: { s: GameState; open: (m: Modal) => vo
               </div>
             </div>
           </div>
-          <div className="p-hint"><i className="k head" />当家人一脉　<i className="k adopt" />领养　<i className="k dead" />已故　{view === 'all' && fold.folded.size > 0 ? '＋数字：点开看旁支' : ''}</div>
+          <div className="p-hint"><i className="k head" />当家人一脉　<i className="k adopt" />领养　<i className="k dead" />已故　{fold.folded.size > 0 ? '＋数字：点人或数字，列出他的后代' : fold.opened.size > 0 ? '－：收起这一支' : ''}</div>
         </>
       )}
       {pick && <Person s={s} m={pick} world={world.get(pick.id) ?? 1} rel={rel} onPick={choose} onClose={() => setPickId(null)} open={open} onTree={view === 'roll' ? () => { setView('near'); setZoom((z) => Math.max(z, 0.85)); aim.current = { id: pick.id, at: PICK_TOP }; if (!near.has(pick.id)) { setUnfolded(new Set(s.members.map((x) => x.id))); setView('all'); } } : undefined} />}
@@ -287,11 +294,18 @@ function Person({ s, m, world, rel, onPick, onClose, open, onTree }: { s: GameSt
     return () => window.removeEventListener('keydown', key);
   });
   const age = ageOf(s, m);
+  const nextGen = (l: Member[]): Member[] => { const ids = new Set(l.map((x) => x.id)); return s.members.filter((x) => x.parents.some((p) => ids.has(p))); };
+  const kids = nextGen([m]);
+  const grand = nextGen(kids);
+  const deep: Member[] = [];
+  for (let l = nextGen(grand); l.length && deep.length < 60; l = nextGen(l)) deep.push(...l);
   const kin: [string, Member[]][] = [
     ['父母', m.parents.map((p) => byId(s, p)).filter((x): x is Member => !!x)],
     ['配偶', s.members.filter((x) => x.id === m.spouseId || x.spouseId === m.id)],
     ['手足', s.members.filter((x) => x.id !== m.id && x.parents.some((p) => m.parents.includes(p)))],
-    ['儿女', s.members.filter((x) => x.parents.includes(m.id))],
+    ['儿女', kids],
+    ['孙辈', grand],
+    ['往下', deep],
   ];
   // 只取他在世那些年的记载，免得同名的后人混进来
   const life = s.ledger.filter((l) => l.text.includes(m.name) && l.year >= m.birth && l.year <= (m.death ?? s.year));

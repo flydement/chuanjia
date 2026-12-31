@@ -32,7 +32,9 @@ export function nearKin(s: GameState): Set<string> {
     ids.forEach((id) => near.add(id));
   };
   if (h) {
-    add((m) => m.parents.some((p) => h.parents.includes(p)));
+    // 配偶（多是嫁进来的）当家时，也算上本家那边的兄弟姐妹
+    const elders = new Set([...h.parents, ...(h.inLaw ? byId(s, h.spouseId)?.parents ?? [] : [])]);
+    add((m) => m.parents.some((p) => elders.has(p)));
     const kids = new Set(s.members.filter((m) => m.parents.includes(h.id) || (!!h.spouseId && m.parents.includes(h.spouseId))).map((m) => m.id));
     add((m) => kids.has(m.id) || m.parents.some((p) => kids.has(p)));
   }
@@ -87,14 +89,17 @@ export function layoutTree(s: GameState, only?: Set<string>): TreeLayout {
   return { pos, width: Math.max(300, x - GX * 2 + PAD), height: rows * (BH + GY) - GY + PAD * 2, rows };
 }
 
-/** 全族图里先收起的旁支：不在直系里的人，他的后代（连同配偶）先不画，数目记在他头上；open 里的展开 */
-export function foldBranches(s: GameState, near: Set<string>, open: Set<string>): { show: Set<string>; folded: Map<string, number> } {
+/** 某人名下的后代，连同后代的配偶 */
+export function descendantsOf(s: GameState): (id: string) => Set<string> {
   const kidsOf = new Map<string, Member[]>();
-  for (const m of s.members) for (const p of m.parents) kidsOf.set(p, [...(kidsOf.get(p) ?? []), m]);
   const mates = new Map<string, Member[]>();
-  for (const m of s.members) if (m.spouseId) for (const [a, b] of [[m.spouseId, m], [m.id, byId(s, m.spouseId)]] as const) if (b) mates.set(a, [...(mates.get(a) ?? []), b]);
-  /** 某人名下的后代，连同后代的配偶 */
-  const below = (id: string): Set<string> => {
+  const push = (map: Map<string, Member[]>, k: string, m: Member): void => { const l = map.get(k); if (l) l.push(m); else map.set(k, [m]); };
+  for (const m of s.members) {
+    for (const p of m.parents) push(kidsOf, p, m);
+    const w = byId(s, m.spouseId);
+    if (w) { push(mates, w.id, m); push(mates, m.id, w); }
+  }
+  return (id) => {
     const out = new Set<string>();
     const walk = (x: string): void => {
       for (const k of kidsOf.get(x) ?? []) {
@@ -107,18 +112,35 @@ export function foldBranches(s: GameState, near: Set<string>, open: Set<string>)
     walk(id);
     return out;
   };
+}
+
+export interface Fold { show: Set<string>; folded: Map<string, number>; opened: Set<string> }
+/**
+ * 旁支默认收起：当家人的兄弟姐妹、更远的族人，他们的后代（连同配偶）先不画，数目记在他头上；open 里的展开。
+ * 当家人一脉和自己的儿孙总是画着。scope 为 near 时只画本房直系，加上点开的那几支。
+ */
+export function foldBranches(s: GameState, near: Set<string>, open: Set<string>, scope: 'all' | 'near' = 'all'): Fold {
+  const below = descendantsOf(s);
+  const chain = chainOf(s);
+  const h = byId(s, s.headId);
+  const own = new Set([...(h ? below(h.id) : []), ...(h?.spouseId ? below(h.spouseId) : [])]);
   const hide = new Set<string>();
+  const reach = new Set(near);
   const folded = new Map<string, number>();
+  const spread = new Map<string, Set<string>>();
   for (const m of s.members) {
-    if (near.has(m.id) || m.inLaw || open.has(m.id)) continue;
+    if (m.inLaw || chain.has(m.id) || (own.has(m.id) && near.has(m.id) && (scope === 'all' || s.members.some((k) => near.has(k.id) && k.parents.includes(m.id))))) continue;
     const list = [...below(m.id)].filter((id) => !near.has(id));
     if (!list.length) continue;
-    folded.set(m.id, list.length);
-    list.forEach((id) => hide.add(id));
+    if (open.has(m.id)) spread.set(m.id, new Set(list));
+    else { folded.set(m.id, list.length); list.forEach((id) => hide.add(id)); }
   }
-  const show = new Set(s.members.filter((m) => !hide.has(m.id)).map((m) => m.id));
+  if (scope === 'near') for (const [id, l] of spread) if (near.has(id)) l.forEach((x) => reach.add(x));
+  const show = new Set(s.members.filter((m) => !hide.has(m.id) && (scope === 'all' || reach.has(m.id))).map((m) => m.id));
   for (const id of folded.keys()) if (!show.has(id)) folded.delete(id);
-  return { show, folded };
+  // 一支里只在最上头那个人身上给“收起”
+  const opened = new Set([...spread.keys()].filter((id) => show.has(id) && ![...spread].some(([o, l]) => o !== id && l.has(id))));
+  return { show, folded, opened };
 }
 
 /** 每人是第几世（谱上最早的一辈为一世，配偶随本家） */
