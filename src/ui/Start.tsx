@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { GameState, Sex } from '../engine/types';
 import {
   newGame } from '../engine/game';
-import { ENDING_DEFS, SURNAMES, START_YEAR, END_YEAR } from '../engine/world';
+import { ENDING_DEFS, SURNAMES, START_YEAR, END_YEAR, yearName } from '../engine/world';
 import { cardStats } from '../engine/events';
 import { PortraitFrame } from './PortraitFrame';
 import { readAutosaves, readEndings } from './settings';
@@ -67,8 +67,9 @@ export function Start({ onStart, saved }: { onStart: (g: GameState) => void; sav
           <p className="sub">你这一代怎么活，就是下一代的起点。</p>
         </header>
         <p className="st-intro">
-          {START_YEAR} 年，清溪县，你十八岁，刚接过一个小家。往后 {END_YEAR - START_YEAR} 年，你一代一代替家里人拿主意：
+          公元元年，清溪县，你十八岁，刚接过一个小家。往后 {END_YEAR - START_YEAR} 年，你一代一代替家里人拿主意：
           跟谁成家，几时成家，生几个，守着祖业还是出去闯。攒下的、欠下的、教出来的，都会交到下一代手里。
+          碰上兵荒马乱，也许得丢下田宅逃到外县，旧谱封存，从一世祖重新写起。
         </p>
 
         <div className="field">
@@ -92,7 +93,7 @@ export function Start({ onStart, saved }: { onStart: (g: GameState) => void; sav
         </div>
 
         <div className="st-go">
-          {saved && <button className="btn primary lg" onClick={() => onStart(saved)}>继续：{saved.familyName}家 · {saved.year} 年 · 第 {saved.gen} 代</button>}
+          {saved && <button className="btn primary lg" onClick={() => onStart(saved)}>继续：{saved.familyName}家 · {yearName(saved.year)} · 第 {saved.gen} 代</button>}
           <button className={`btn lg ${saved ? '' : 'primary'}`} onClick={() => onStart(newGame((Date.now() & 0x7fffffff) | 0, sex, fam))}>开始：{fam}家 ▶</button>
           {autos.length > 0 && <button className="btn lg" aria-expanded={showAutos} onClick={() => setShowAutos(!showAutos)}>读档（{autos.length}）</button>}
           <ImportSave className="btn lg" onLoad={onStart} />

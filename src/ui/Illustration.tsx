@@ -1,3 +1,4 @@
+import { yearName } from '../engine/world';
 import { useEffect, useRef, type JSX } from 'react';
 import { drawIllust, type IllustKind } from './art/illust';
 import type { Pal } from './art/pixel';
@@ -26,7 +27,7 @@ export default function Illustration(p: { kind: IllustKind; year: number; pal: P
   }, [p.kind, p.year, palKey]);
   return (
     <figure className="illust">
-      <canvas ref={ref} className="pix" width={480} height={270} role="img" aria-label={`${p.year}年插画：${LABEL[p.kind]}`} />
+      <canvas ref={ref} className="pix" width={480} height={270} role="img" aria-label={`${yearName(p.year)}插画：${LABEL[p.kind]}`} />
       {p.caption ? <figcaption>{p.caption}</figcaption> : null}
     </figure>
   );

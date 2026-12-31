@@ -129,7 +129,7 @@ export function worldOf(s: GameState): Map<string, number> {
     if (done) return done;
     const ps = m.parents.map((p) => byId(s, p)).filter((p): p is Member => !!p);
     const mate = byId(s, m.spouseId);
-    const n = guard > 60 ? 1 : ps.length ? Math.max(...ps.map((p) => calc(p, guard + 1))) + 1 : m.inLaw && mate && !mate.inLaw ? calc(mate, guard + 1) : 1;
+    const n = guard > 400 ? 1 : ps.length ? Math.max(...ps.map((p) => calc(p, guard + 1))) + 1 : m.inLaw && mate && !mate.inLaw ? calc(mate, guard + 1) : 1;
     out.set(m.id, n);
     return n;
   };

@@ -1,5 +1,8 @@
+import { ANCIENT_HEIRLOOMS } from '../src/engine/ancient';
+import { ANCIENT_EPOCHS } from '../src/engine/cards_ancient';
 import { describe, expect, it } from 'vitest';
-import { ADOPT_CAP, dowryShortfall, finish, settleYear as settleYearForTest, availableCards, act, birthChance, candidates, choose, curCard, deathChance, endPlan, marry, newGame, genSuitors, takeOrphan, genOrphan, succeed, retire, depthOf } from '../src/engine/game';
+import { ADOPT_CAP, dowryShortfall, finish, settleYear as settleYearForTest, availableCards, act, birthChance, candidates, choose, curCard, deathChance, endPlan, marry, genSuitors, takeOrphan, genOrphan, succeed, retire, depthOf } from '../src/engine/game';
+import { newGame } from './helper';
 import { CARDS, cardStats } from '../src/engine/events';
 import { ERAS, JOBS, HEIRLOOMS, STYLES, PALETTES, ENDING_DEFS, costFactor, eraOf, jobsFor, paletteOf } from '../src/engine/world';
 import { actor, ageOf, head, byId, minors, makeMember, genName } from '../src/engine/state';
@@ -9,9 +12,9 @@ import type { GameState, Member } from '../src/engine/types';
 import { STRATEGIES, playYear, simulate, pickOption } from '../src/engine/bot';
 
 describe('世界时钟', () => {
-  it('19 个十年档、7 套色板、任意年份都能算出世道/物价/职业/婚俗', () => {
+  it('19 个十年档、12 套色板、任意年份都能算出世道/物价/职业/婚俗', () => {
     expect(ERAS.length).toBe(19);
-    expect(PALETTES.length).toBe(7);
+    expect(PALETTES.length).toBe(12);
     for (let y = 1840; y <= 2026; y++) {
       expect(eraOf(y).marriage.length).toBeGreaterThan(0);
       expect(costFactor(y)).toBeGreaterThan(0);
@@ -22,12 +25,12 @@ describe('世界时钟', () => {
   });
   it('内容规模', () => {
     expect(JOBS.length).toBeGreaterThanOrEqual(35);
-    expect(HEIRLOOMS.length).toBe(21);
+    expect(HEIRLOOMS.length).toBe(21 + ANCIENT_HEIRLOOMS.length);
     expect(STYLES.length).toBe(10);
     expect(ENDING_DEFS.length).toBe(12);
     const st = cardStats();
     expect(st.total).toBeGreaterThanOrEqual(150);
-    expect(st.epoch).toBe(20);
+    expect(st.epoch).toBe(20 + ANCIENT_EPOCHS.length);
   });
   it('事件卡：id 唯一、选项 2-3 个、必填字段齐', () => {
     const ids = new Set<string>();

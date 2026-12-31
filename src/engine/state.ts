@@ -80,8 +80,14 @@ export function genName(s: GameState, sex: Sex, surname: string, year = s.year):
   const any = rest.length ? rest : fresh(Object.values(GIVEN[sex]).flat());
   return surname + pick(s, any.length ? any : pool);
 }
-/** 钱的单位按年代：清末按“两”，民国按“银元”，之后“元” */
-export const moneyUnit = (year: number): string => (year < 1912 ? '两' : year < 1935 ? '银元' : '元');
+/** 钱的单位按年代：明中叶以前按“贯”，到清末按“两”，民国按“银元”，之后“元” */
+/** 现在住的县 */
+export const placeOf = (s: GameState): string => s.place ?? '清溪县';
+/** 这一局从哪年算起 */
+export const startOf = (s: GameState): number => s.startYear ?? s.oldBooks?.[0]?.from ?? s.ledger[0]?.year ?? 1840;
+/** 自开局的始祖算起，当家人是第几代 */
+export const totalGen = (s: GameState): number => s.gen + (s.oldBooks ?? []).reduce((n, b) => n + b.heads, 0);
+export const moneyUnit = (year: number): string => (year < 1436 ? '贯' : year < 1912 ? '两' : year < 1935 ? '银元' : '元');
 /** 引擎文案和界面共用的金额写法：大数折成万、亿 */
 export const formatMoney = (n: number, year: number): string => {
   const v = Math.round(n);

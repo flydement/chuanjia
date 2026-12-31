@@ -24,7 +24,7 @@ const c = (id: string, [a, b]: [number, number], weight: number, title: string, 
   id: `l_${id}`, kind: 'gen', decade: '家事', tags: ['家事'], weight, title, text, options, cast: more.cast, alts: more.alts,
   when: (s) => s.year >= a && s.year <= b && (!more.when || more.when(s)) && (!more.cast || more.cast(s).length > 0),
 });
-const ALL: [number, number] = [1840, 2026];
+const ALL: [number, number] = [1, 2026];
 
 export const LIFE_CARDS: Card[] = [
   // ——— 小的 ———
@@ -65,7 +65,9 @@ export const LIFE_CARDS: Card[] = [
     L('请名师押题，再备份厚礼', 0.5, 'read', [{ cash: -8, rep: 4, who: { edu: 3 }, style: 'study' }, '榜上有{who}的名字，报喜的锣一直敲到门口。'], [{ cash: -8, who: { health: -2, edu: 1 } }, '榜上从头看到尾，没有{who}的名字。'], 'who'),
     L('就凭自己的本事去考', 0.3, 'read', [{ rep: 4, who: { edu: 3 }, style: 'honest' }, '一文钱没多花，{who}考中了，街坊都来道贺。'], [{ who: { edu: 1 } }, '没考中。{who}说，明年再来。'], 'who'),
     O('别考了，学门手艺', { cash: 2, who: { talent: 'craft' }, style: 'craft' }, '{who}收起书本，拜了个师傅。'),
-  ], { cast: kids(14, 18), when: (s) => !(s.year >= 1966 && s.year <= 1976), alts: [
+  ], { cast: kids(14, 18), when: (s) => s.year >= 607 && !(s.year >= 1966 && s.year <= 1976), alts: [
+    { from: 607, text: '州县取士的日子近了，{who}屋里的灯一直亮到半夜。' },
+    { from: 1370 },
     { from: 1906, text: '新学堂招考的日子近了，{who}屋里的灯一直亮到半夜。' },
     { from: 1952, text: '升学考试的日子近了，{who}屋里的灯一直亮到半夜。', opts: [['请老师开小灶', '红榜上有{who}的名字，你在榜前站了很久。'], ['就凭自己的本事去考', '没多花一分钱，{who}考上了，街坊都来道贺。']] },
     { from: 1990, text: '升学考试只剩一个月，{who}屋里的灯一直亮到半夜。', opts: [['报最好的补习班', '录取通知书到了，你把它看了三遍。'], ['就凭自己的本事去考', '没上一天补习班，{who}考上了，街坊都来道贺。']] },

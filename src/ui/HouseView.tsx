@@ -1,3 +1,4 @@
+import { yearName } from '../engine/world';
 import { useEffect, useRef, type JSX } from 'react';
 import { drawHouse } from './art/house';
 import type { Pal } from './art/pixel';
@@ -18,5 +19,5 @@ export default function HouseView(p: { house: string; year: number; pal: Pal; pe
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.house, p.year, palKey, pplKey, p.festive]);
-  return <canvas ref={ref} className="pix" width={480} height={270} role="img" aria-label={`${p.year}年的居所剖面图：${p.house}，住着${p.people.length}人`} />;
+  return <canvas ref={ref} className="pix" width={480} height={270} role="img" aria-label={`${yearName(p.year)}的居所剖面图：${p.house}，住着${p.people.length}人`} />;
 }

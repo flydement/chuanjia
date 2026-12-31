@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { callDoctor, kinMatch, kinWedWhy, marryKin, newGame, settleYear, type KinMode } from '../src/engine/game';
+import { callDoctor, kinMatch, kinWedWhy, marryKin, settleYear, type KinMode } from '../src/engine/game';
+import { newGame } from './helper';
 import { ageOf, byId, head, makeMember, spouseOf } from '../src/engine/state';
 import { relationLabel } from '../src/engine/relations';
 import { deserializeSave, serializeSave } from '../src/engine/save';

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { GameState } from '../engine/types';
-import { paletteOf } from '../engine/world';
-import { ageOf, home } from '../engine/state';
+import { paletteOf, yearName } from '../engine/world';
+import { ageOf, home, placeOf } from '../engine/state';
 import { drawStreet, seasonOf, SEASON_NAME, shopsOf, vehiclesOf, VEHICLE_NAME } from './art/street';
 import type { Pal } from './art/pixel';
 
@@ -23,6 +23,6 @@ export default function Street({ s, festive = false }: { s: GameState; festive?:
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [year, key, festive]);
-  const label = `${year}年清溪县主街，${SEASON_NAME[seasonOf(year)]}。店铺：${shopsOf(year).map((x) => x.name).join('、')}。路上：${vehiclesOf(year).map((v) => VEHICLE_NAME[v]).join('、')}。`;
+  const label = `${yearName(year)}${placeOf(s)}主街，${SEASON_NAME[seasonOf(year)]}。店铺：${shopsOf(year).map((x) => x.name).join('、')}。路上：${vehiclesOf(year).map((v) => VEHICLE_NAME[v]).join('、')}。`;
   return <canvas ref={ref} width={480} height={270} className="street pix" aria-label={label} role="img" />;
 }

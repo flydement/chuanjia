@@ -54,6 +54,10 @@ export function migrateSave(raw: unknown): GameState | null {
     monthLog: Array.isArray(obj.monthLog) ? obj.monthLog : [],
     neighbors: Array.isArray(obj.neighbors) ? obj.neighbors : [],
     pawned: Array.isArray(obj.pawned) ? obj.pawned : [],
+    oldBooks: Array.isArray(obj.oldBooks) ? obj.oldBooks : [],
+    // 旧存档都是从 1840 年的清溪县开始的
+    startYear: typeof obj.startYear === 'number' ? obj.startYear : 1840,
+    place: typeof obj.place === 'string' && obj.place ? obj.place : '清溪县',
     assets: {
       cash: typeof obj.assets.cash === 'number' && Number.isFinite(obj.assets.cash) ? obj.assets.cash : 0,
       land: typeof obj.assets.land === 'number' && Number.isFinite(obj.assets.land) ? obj.assets.land : 0,

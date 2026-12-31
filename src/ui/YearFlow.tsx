@@ -1,3 +1,5 @@
+import { placeOf } from '../engine/state';
+import { yearName } from '../engine/world';
 import { useEffect, useRef } from 'react';
 import type { GameState } from '../engine/types';
 import type { Digest, YearSummary } from '../engine/flow';
@@ -14,10 +16,10 @@ export function YearStrip({ s, summaryOpen }: { s: GameState; summaryOpen: boole
   return (
     <div className="yf-strip" aria-label="当前时间">
       <p className="yf-open">
-        <b className="yf-time-pill">{s.year}年 · {monthNameOf(m)}（{se.name}）</b>
+        <b className="yf-time-pill">{yearName(s.year)} · {monthNameOf(m)}（{se.name}）</b>
         {openingOf(s.year)}
       </p>
-      <p className="yf-whisper">{seasonWhisperOf(s.year, phase, m)}</p>
+      <p className="yf-whisper">{seasonWhisperOf(s.year, phase, m, placeOf(s))}</p>
     </div>
   );
 }

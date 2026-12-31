@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { curCard, currentMonth, repeatLastYear, retire, toggleKids, marriageStyle } from './engine/game';
-import { ageOf, alive, fixedAssetsValue, head, home } from './engine/state';
-import { END_YEAR, NEWS, START_YEAR, eraOf, paletteOf } from './engine/world';
+import { ageOf, alive, fixedAssetsValue, head, home, placeOf } from './engine/state';
+import { END_YEAR, NEWS, START_YEAR, eraOf, paletteOf, yearName } from './engine/world';
 import { monthNameOf } from './engine/life';
 import Street from './ui/Street';
 import Tree from './ui/Tree';
@@ -62,7 +62,7 @@ export default function App() {
   const [askRestart, setAskRestart] = useState(false);
   const [tip, setTip] = useState(0);
   const [view, setView] = useState<'street' | 'house'>('street');
-  const { s, startGame, resetGame, pausedWhy, run, toast, setToast, cfg, setCfg, saved, fastForward, advanceMonth, advance, yearSummary, digest, closeSummary, closeDigest } = useGame(modal);
+  const { fastForwardGen, s, startGame, resetGame, pausedWhy, run, toast, setToast, cfg, setCfg, saved, fastForward, advanceMonth, advance, yearSummary, digest, closeSummary, closeDigest } = useGame(modal);
   const layerFree = !!s && !(s.pics?.length) && !(s.handover && s.handover.year === s.year && s.phase === 'plan') && s.phase !== 'succession';
   const festive = !!s && s.phase === 'plan' && s.acted.length === 0 && !yearSummary;
   const pal = useMemo(() => paletteOf(s?.year ?? START_YEAR), [s?.year]);
@@ -85,6 +85,7 @@ export default function App() {
     if (k === 'n') advanceMonth();
     else if (k === 'y') advance();
     else if (k === 'f') fastForward();
+    else if (k === 'g') fastForwardGen();
     else if (k === 'r') run((g) => repeatLastYear(g));
   };
   useEffect(() => {
@@ -135,9 +136,9 @@ export default function App() {
     <div className={`app ${cfg.contrast ? 'hc' : ''}`} style={style}>
       <header className="top top-clean">
         <div className="brand"><h1>传家</h1><small>{s.familyName}家 · 第 {s.gen} 代</small></div>
-        <div className="yr" aria-label={`时间 ${s.year} 年 ${monthNameOf(month)}`}>
-          <b>{Math.min(s.year, END_YEAR)}年 · {monthNameOf(month)}</b>
-          <span>{era.tag}</span>
+        <div className="yr" aria-label={`时间 ${yearName(s.year)} ${monthNameOf(month)}`}>
+          <b>{yearName(Math.min(s.year, END_YEAR))} · {monthNameOf(month)}</b>
+          <span>{era.tag} · {placeOf(s)}</span>
         </div>
         <div className="yearbar">
           <div className="yb-info" title={`${news ?? era.news} · 婚俗：${marriageStyle(s)}`}>
@@ -181,6 +182,7 @@ export default function App() {
               </button>
               <button className="btn in-bar" disabled={busy} onClick={advance} title="直接跳过剩余月份，进入本年事件与结算（快捷键 Y）">过这一年</button>
               <button className="btn" disabled={busy} onClick={fastForward} title="快进到下一件大事，最多 5 年（快捷键 F）">快进 ⏩</button>
+              <button className="btn" disabled={busy} onClick={fastForwardGen} title="一直走到交班；中途碰上大事、病重这些要你拿主意的会停下（快捷键 G）">快进到交班</button>
               <button className="btn" data-tour="retire" disabled={busy || ageOf(s, h) < 60} onClick={() => run((g) => retire(g))} title="六十岁后可主动交班">交班</button>
               <span className="bar-sep" />
               <label className="chk"><input type="checkbox" checked={s.wantKids} onChange={() => run((g) => toggleKids(g))} />要孩子</label>
@@ -217,7 +219,7 @@ export default function App() {
 
       {askRestart && <ConfirmRestart close={() => setAskRestart(false)} ok={handleRestart} />}
 
-      {showCfg && <SettingsModal cfg={cfg} setCfg={setCfg} close={() => setShowCfg(false)} s={s} run={run} onLoad={(g) => { handleStart(g); setToast(`读取了 ${g.year} 年的存档`); }} />}
+      {showCfg && <SettingsModal cfg={cfg} setCfg={setCfg} close={() => setShowCfg(false)} s={s} run={run} onLoad={(g) => { handleStart(g); setToast(`读取了${yearName(g.year)}的存档`); }} />}
 
       {tip > 0 && s.phase === 'plan' && <Tutorial step={tip} next={() => setTip(tip >= TIPS.length ? 0 : tip + 1)} close={() => setTip(0)} />}
 

@@ -3,10 +3,12 @@ import { act, choose, curCard, endPlan } from './game';
 import { pickOption } from './bot';
 import { ageOf, byId, factor, formatMoney, wealth } from './state';
 import { relationLabel } from './relations';
-import { END_YEAR, JOBS, NEWS, eraOf } from './world';
+import { END_YEAR, JOBS, MODERN_YEAR, NEWS, eraOf } from './world';
 
 /** 快进一次最多走几年 */
 export const FF_MAX_YEARS = 5;
+/** “快进到交班”一次最多走几年 */
+export const FF_GEN_YEARS = 40;
 
 export type PersonTag = '添丁' | '故去' | '成亲' | '外出' | '入门' | null;
 export interface SummaryPerson { id: string; name: string; age: number; tag: PersonTag }
@@ -41,7 +43,7 @@ export type FastForward = Digest & { pending: GameState | null };
 export function openingOf(year: number): string {
   const e = eraOf(year);
   const parts: string[] = [];
-  if (year === e.y) parts.push(`进了${e.y}年代，${e.tag}。`);
+  if (year === e.y) parts.push(e.y < MODERN_YEAR ? `世道换了：${e.tag}。` : `进了${e.y}年代，${e.tag}。`);
   else parts.push(`${e.tag}。`);
   if (NEWS[year]) parts.push(`这一年：${NEWS[year]}。`);
   else parts.push(`${e.news}。`.replace(/。。$/, '。'));
@@ -181,14 +183,15 @@ const digestLine = (sm: YearSummary): string => {
 
 /**
  * 快进到下一件大事，最多 FF_MAX_YEARS 年。
+ * onlyMajor：生老嫁娶只记一笔不停下，一直走到交班或非玩家拿主意不可的事。
  * 停的条件：时代大事/回响/托孤卡（停在卡上，不替玩家选）、出生、死亡、成亲、交班、终局。
  */
-export function fastForwardBig(s: GameState, max = FF_MAX_YEARS): FastForward {
+export function fastForwardBig(s: GameState, max = FF_MAX_YEARS, onlyMajor = false): FastForward {
   const from = s.year;
   const rows: DigestRow[] = [];
   let reason = `走满 ${max} 年`;
   let pending: GameState | null = null;
-  while (rows.length < max && s.phase === 'plan' && s.year <= END_YEAR) {
+  while (s.year < from + max && s.phase === 'plan' && s.year <= END_YEAR) {
     const prev = structuredClone(s);
     const stop = stepYear(s);
     if (stop) {
@@ -198,8 +201,8 @@ export function fastForwardBig(s: GameState, max = FF_MAX_YEARS): FastForward {
       break;
     }
     const sm = buildSummary(prev, s);
-    const first = sm.stops[0] ?? null;
-    rows.push({ year: sm.year, text: digestLine(sm), stop: first });
+    const first = (onlyMajor ? sm.stops.find((x) => x === 'succession' || x === 'over') : sm.stops[0]) ?? null;
+    if (!onlyMajor || sm.stops.length) rows.push({ year: sm.year, text: digestLine(sm), stop: first });
     if (first) {
       reason = STOP_TEXT[first];
       break;

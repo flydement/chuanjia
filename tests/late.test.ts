@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { branchHouses, branchMembers, callAllFavors, newGame, repayAllFavors } from '../src/engine/game';
+import { branchHouses, branchMembers, callAllFavors, repayAllFavors } from '../src/engine/game';
+import { newGame } from './helper';
 import { STRATEGIES, playYear } from '../src/engine/bot';
 import { factor } from '../src/engine/state';
 import { BH, BW, layoutTree, nearKin } from '../src/ui/treeLayout';

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Sex } from '../engine/types';
 import { portraitUrlOf, resolvePortraitSlot } from './portraitManifest';
+import { eraBucketOf } from '../engine/life';
 import './portrait.css';
 
 interface PortraitFrameProps {
@@ -141,6 +142,14 @@ function UnifiedSvgPortrait({
         />
       )}
 
+      {/* 古代男子束发：头顶的发髻 */}
+      {sex === 'm' && era === 'ancient' && stage !== 'child' && (
+        <g fill={hair} stroke={ink} strokeWidth="2">
+          <ellipse cx="60" cy={m.headY - m.ry - 4} rx="7.5" ry="7" />
+          <rect x="54" y={m.headY - m.ry - 1} width="12" height="3.4" rx="1.6" fill={pal.trim} strokeWidth="1.2" />
+        </g>
+      )}
+
       {/* 颈部 */}
       <path
         d={`M${60 - m.neckW} ${neckTop} L${60 + m.neckW} ${neckTop} L${60 + m.neckW + 2} ${neckBot} L${60 - m.neckW - 2} ${neckBot} Z`}
@@ -164,6 +173,13 @@ function UnifiedSvgPortrait({
         <g stroke={pal.trim} strokeWidth="2.2" fill="none" strokeLinecap="round">
           <path d={`M${60 - m.neckW - 1} ${m.shY} L60 ${m.shY + 10} L${60 + m.neckW + 1} ${m.shY}`} />
           <path d={`M60 ${m.shY + 10} L76 ${m.shY + 28} L82 150`} />
+        </g>
+      )}
+      {era === 'ancient' && (
+        <g fill="none" strokeLinecap="round">
+          <path d={`M${60 + m.neckW + 2} ${m.shY - 2} L${60 - 14} ${m.shY + 34}`} stroke={pal.trim} strokeWidth="6" />
+          <path d={`M${60 - m.neckW - 2} ${m.shY - 2} L${60 + 16} ${m.shY + 36}`} stroke={pal.trim} strokeWidth="6" />
+          <path d={`M${60 - m.neckW - 5} ${m.shY} L${60 + 13} ${m.shY + 38}`} stroke={ink} strokeWidth="1.2" />
         </g>
       )}
       {era === 'republic' && (
@@ -276,7 +292,10 @@ export function PortraitFrame({
 }: PortraitFrameProps) {
   const slot = resolvePortraitSlot(sex, age, year);
   const svgStage = svgAgeStageOf(age);
-  const src = usePortrait ? portraitUrlOf(slot) : null;
+  // 1645 年剃发令以前：束发、交领，不用清代立绘
+  const old = year < 1645;
+  const eraLabel = eraBucketOf(year).label;
+  const src = usePortrait && !old ? portraitUrlOf(slot) : null;
   const [failed, setFailed] = useState(false);
   useEffect(() => { setFailed(false); }, [src]);
 
@@ -290,7 +309,7 @@ export function PortraitFrame({
   return (
     <figure
       className={`pf-frame pf-${size} ${showImg ? `pf-stage-${slot.stage}` : 'pf-placeholder'} ${dead ? 'pf-dead' : ''}`}
-      title={`${name ? `${name} · ` : ''}${slot.eraLabel} · ${stageText}${usePortrait ? '' : '（成为当家后解锁立绘）'}`}
+      title={`${name ? `${name} · ` : ''}${eraLabel} · ${stageText}${usePortrait || old ? '' : '（成为当家后解锁立绘）'}`}
       data-portrait-slot={slot.id}
       data-portrait-mode={showImg ? 'image' : `svg-${sex}-${svgStage}`}
     >
@@ -299,7 +318,7 @@ export function PortraitFrame({
           <img
             className="pf-img"
             src={src}
-            alt={name ? `${name}的立绘` : `${slot.eraLabel}${stageText}立绘`}
+            alt={name ? `${name}的立绘` : `${eraLabel}${stageText}立绘`}
             loading="lazy"
             onError={() => setFailed(true)}
           />
@@ -308,16 +327,16 @@ export function PortraitFrame({
             className="pf-fallback"
             viewBox="0 0 120 150"
             role="img"
-            aria-label={name ? `${name}（${sexText}·${stageText}）` : `${slot.eraLabel}${sexText}${stageText}`}
+            aria-label={name ? `${name}（${sexText}·${stageText}）` : `${eraLabel}${sexText}${stageText}`}
           >
-            <UnifiedSvgPortrait sex={sex} stage={svgStage} era={slot.era} pal={pal} ch={ch} />
+            <UnifiedSvgPortrait sex={sex} stage={svgStage} era={old ? 'ancient' : slot.era} pal={pal} ch={ch} />
           </svg>
         )}
       </div>
       {showBadge && (
         <figcaption className="pf-badge">
           <span>{stageText}</span>
-          <small>{usePortrait ? slot.eraLabel : sexText}</small>
+          <small>{usePortrait ? eraLabel : sexText}</small>
         </figcaption>
       )}
     </figure>

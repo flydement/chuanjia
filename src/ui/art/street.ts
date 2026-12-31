@@ -31,6 +31,8 @@ const sh = (name: string, icon: Icon): Shop => ({ name, icon });
 
 /** 六间铺面，随年代更换 */
 export function shopsOf(year: number): Shop[] {
+  if (year < 960) return [sh('粮肆', 'rice'), sh('布肆', 'cloth'), sh('酒肆', 'bottle'), sh('药肆', 'cross'), sh('铁匠铺', 'pole'), sh('陶器肆', 'cup')];
+  if (year < 1368) return [sh('米铺', 'rice'), sh('绸缎铺', 'cloth'), sh('茶坊', 'tea'), sh('药铺', 'cross'), sh('酒楼', 'bottle'), sh('杂货铺', 'box')];
   if (year < 1911) return [sh('米行', 'rice'), sh('布庄', 'cloth'), sh('茶楼', 'tea'), sh('药铺', 'cross'), sh('当铺', 'coin'), sh('杂货铺', 'box')];
   if (year < 1950) return [sh('洋货铺', 'bottle'), sh('电报局', 'bolt'), sh('照相馆', 'camera'), sh('茶楼', 'tea'), sh('米行', 'rice'), sh('西药房', 'cross')];
   if (year < 1979) return [sh('供销社', 'star'), sh('粮店', 'rice'), sh('国营理发店', 'pole'), sh('百货商店', 'box'), sh('邮电所', 'bolt'), sh('国营饭店', 'bowl')];
@@ -41,6 +43,7 @@ export type Vehicle = 'sedan' | 'cart' | 'rickshaw' | 'bike' | 'bus' | 'moto' | 
 export const VEHICLE_NAME: Record<Vehicle, string> = { sedan: '轿子', cart: '板车', rickshaw: '黄包车', bike: '自行车', bus: '公交', moto: '摩托', scooter: '电动车', car: '小汽车' };
 /** 这一年路上跑的车 */
 export function vehiclesOf(year: number): Vehicle[] {
+  if (year < 960) return ['cart'];
   if (year < 1900) return ['sedan', 'cart'];
   if (year < 1911) return ['sedan', 'rickshaw', 'cart'];
   if (year < 1950) return ['rickshaw', 'bike', 'cart'];

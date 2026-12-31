@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newGame } from '../src/engine/game';
+import { newGame } from './helper';
 import { STRATEGIES, playYear } from '../src/engine/bot';
 import { byId } from '../src/engine/state';
 import { relationLabel } from '../src/engine/relations';

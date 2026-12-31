@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { act, applyFx, buyMarketItem, heirloomValue, newGame, repeatLastYear, sellHeirloom, settleYear, visitNeighbor } from '../src/engine/game';
+import { act, applyFx, buyMarketItem, heirloomValue, repeatLastYear, sellHeirloom, settleYear, visitNeighbor } from '../src/engine/game';
+import { newGame } from './helper';
 import { familyMottoOf, familyStandingOf } from '../src/engine/life';
 import { deserializeSave, serializeSave } from '../src/engine/save';
 import { factor, formatMoney } from '../src/engine/state';

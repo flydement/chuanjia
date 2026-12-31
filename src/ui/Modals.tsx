@@ -1,11 +1,12 @@
+import { CLASS_LIST, CLASS_NOTE } from '../engine/ancient';
 import { useEffect, useRef, useState, type JSX } from 'react';
 import type { Card, Fx, GameState, Member, Opt } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import {
   SHARES, luckChance, canAct, careerOptions, candidates, choose, curCard, doCareer, marry, succeed, takeOrphan, depthOf, marriageStyle } from '../engine/game';
-import { actor, ageOf, alive, byId, factor, head, home, spouseOf } from '../engine/state';
+import { actor, ageOf, alive, byId, factor, head, home, spouseOf, placeOf, startOf, totalGen } from '../engine/state';
 import { relationLabel } from '../engine/relations';
-import { ENDING_DEFS, END_YEAR, START_YEAR, jobById, paletteOf } from '../engine/world';
+import { ENDING_DEFS, END_YEAR, jobById, paletteOf, yearName } from '../engine/world';
 import Illustration from './Illustration';
 import { drawIllust, type IllustKind } from './art/illust';
 import { drawPerson } from './art/person';
@@ -46,6 +47,9 @@ export function hintsOf(fx: Fx): { t: string; up?: boolean }[] {
   if (fx.job) out.push({ t: '换行当' });
   if (fx.adopt) out.push({ t: '会收养一个孩子' });
   if (fx.migrate) out.push({ t: '举家迁走' });
+  if (fx.flee !== undefined) out.push({ t: '田宅铺子全丢' }, { t: '旧谱封存，另立一世' }, { t: `路上每人约${Math.max(1, Math.round(fx.flee * 10))}成会死`, });
+  if (fx.toll) out.push({ t: fx.toll >= 0.15 ? '会死不少人' : '可能死人' });
+  if (fx.lose) out.push({ t: `家财损失${Math.round(fx.lose * 10)}成` });
   if (fx.moveAway) out.push({ t: '有人要外出' });
   if (fx.sell) out.push({ t: fx.sell === 'land' ? '卖地' : '当传家宝', up: undefined });
   if (fx.danger) out.push({ t: '有性命之险', up: false });
@@ -59,6 +63,7 @@ const STAMP_OF = (c: Card): Stamp =>
 
 const ECHO_WHAT: [string, string][] = [
   ['lent_', '借出过一笔钱'], ['hoard_', '囤过一批粮'], ['helped_refugee', '收留过逃难的外乡人'], ['yanghuo', '赊过洋货铺的货'],
+  ['moved_', '丢下祖宅，逃到了这里'], ['an_scholar', '留一个赶考的书生吃过饭'], ['an_yizhuang', '给义庄出过一份粮'],
   ['migrated', '举家迁了出去'], ['house_kept', '没卖祖宅'], ['photo_family', '拍过一张全家福'], ['school_donate', '捐过学堂'],
   ['le_purse', '在街心等过失主'], ['le_bridge', '捐钱修过桥'], ['le_plague', '在时疫里施过药'], ['le_wall', '帮人砌过墙'], ['le_well', '打过一口井'],
   ['le_inlaw', '接济过亲家'], ['le_story', '给小辈讲过祖上的事'], ['le_medal', '救人得过一块匾'], ['le_tenant', '宽限过租客'], ['le_broker', '给人做过中人'], ['jar_kept', '把一罐钱藏回了墙里'],
@@ -73,7 +78,7 @@ export function echoLine(s: GameState, card: Card): string | null {
   const n = s.year - f.year;
   const what = ECHO_WHAT.find(([p]) => card.callback!.startsWith(p) || f.id.startsWith(p))?.[1] ?? '种下过一桩因';
   const gap = n >= 25 ? `，那是上一辈、上上辈的事了` : n >= 10 ? '，家里的老人还记得' : '';
-  return `${n} 年前（${f.year} 年），${s.familyName}家的当家人${what}${gap}。`;
+  return `${n} 年前（${yearName(f.year)}），${s.familyName}家的当家人${what}${gap}。`;
 }
 
 const SCENE_KEYS: [RegExp, IllustKind][] = [
@@ -83,6 +88,7 @@ const SCENE_KEYS: [RegExp, IllustKind][] = [
   [/葬|丧|去世|走了/, 'funeral'], [/团圆|年夜|春节|过年/, 'newyear'], [/收养|抱养|孤儿|弃婴|托孤/, 'adopt'],
 ];
 const sceneKind = (c: Card): IllustKind | null => {
+  if (c.options.some((o) => o.fx.flee !== undefined || o.luck?.bad.fx.flee !== undefined)) return 'war';
   const t = `${c.title}${c.text}`;
   return SCENE_KEYS.find(([re]) => re.test(t))?.[1] ?? null;
 };
@@ -111,7 +117,7 @@ function CardScene({ s, card }: { s: GameState; card: Card }): JSX.Element {
     g.restore();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card.id, s.year, palKey]);
-  return <div className="m-scene"><canvas ref={ref} width={480} height={270} role="img" aria-label={`${s.year}年场景`} /></div>;
+  return <div className="m-scene"><canvas ref={ref} width={480} height={270} role="img" aria-label={`${yearName(s.year)}场景`} /></div>;
 }
 
 function OptionButton({ s, card, o, n, picked, locked, onPick }: { s: GameState; card: Card; o: Opt; n: number; picked: boolean; locked: boolean; onPick: () => void }): JSX.Element {
@@ -293,6 +299,7 @@ export function Career({ s, run, close }: { s: GameState; run: Run; close: () =>
   const inh = jobById(co.inherit);
   const a = actor(s);
   const cur = jobById(a.job);
+  const old = s.year < 1912;
   return (
     <Dialog label="立业" year={s.year} stamp="立业" onClose={close} size="md" title="立业：承家业，还是闯新行？"
       footer={<div className="m-row end"><button type="button" className="m-btn text" onClick={close}>再想想</button></div>}>
@@ -303,9 +310,17 @@ export function Career({ s, run, close }: { s: GameState; run: Run; close: () =>
           : <button type="button" className="m-opt" disabled><span className="m-opt-l">承家业</span><span className="m-opt-h"><span className="m-why">祖业已经不在了</span></span></button>}
       </div>
       <div className="m-note"><b>闯新行</b>　从学徒做起，名声先掉一点，家里也可能反对；成了，能给整个家转一次型。</div>
-      <div className="m-opts">
-        {co.fresh.map((j) => <button type="button" key={j.id} className="m-opt" onClick={() => { run((g) => doCareer(g, j.id)); close(); }}><span className="m-opt-l">{j.name}</span><span className="m-opt-h"><span>名声 ▽</span><span>从头学起</span></span></button>)}
-      </div>
+      {CLASS_LIST.map((cls) => {
+        const list = co.fresh.filter((j) => j.cls === cls).sort((p, q) => Number(!!p.need) - Number(!!q.need));
+        return list.length > 0 && (
+          <section key={cls} className="m-class" aria-label={`${cls}类行当`}>
+            <h4><b>{cls}</b>{old && <span>{CLASS_NOTE[cls]}</span>}</h4>
+            <div className="m-opts two">
+              {list.map((j) => <button type="button" key={j.id} className="m-opt" disabled={!!j.need} onClick={() => { run((g) => doCareer(g, j.id)); close(); }}><span className="m-opt-l">{j.name}</span><span className="m-opt-h">{j.need ? <span className="m-why">学问要到 {j.need}，现在 {a.edu}</span> : <><span>名声 ▽</span><span>从头学起</span></>}</span></button>)}
+            </div>
+          </section>
+        );
+      })}
     </Dialog>
   );
 }
@@ -387,14 +402,15 @@ export function Ending({ s, onRestart }: { s: GameState; onRestart: () => void }
       <Illustration kind={e.id === 'duandai' ? 'funeral' : 'ending'} year={endY} pal={paletteOf(endY).c} />
       <p>{e.text}</p>
       <div className="m-sum">
-        <div><b>{START_YEAR}–{endY}</b><span>走过的年份</span></div>
-        <div><b>{s.gen}</b><span>代当家人</span></div>
+        <div><b>{startOf(s)}–{endY}</b><span>走过的年份</span></div>
+        <div><b>{totalGen(s)}</b><span>代当家人</span></div>
         <div><b>{depthOf(s)}</b><span>代家谱</span></div>
         <div><b>{alive(s).length}</b><span>家里还有几口人</span></div>
         <div><b>{s.ledger.length}</b><span>传家簿条目</span></div>
       </div>
       <h3>历代当家人</h3>
       <ol className="m-heads">{heads.map((n, i) => <li key={i}>{n}</li>)}</ol>
+      {!!s.oldBooks?.length && <><h3>走过的地方</h3><ol className="m-heads">{[...s.oldBooks.map((b) => b.place), placeOf(s)].map((n, i) => <li key={i}>{n}</li>)}</ol></>}
       <h3>传家宝</h3>
       {s.heirlooms.length ? <ul className="m-chips">{s.heirlooms.map((h) => <li key={h.id} title={h.desc}>{h.name}</li>)}</ul> : <p className="m-muted">没有留下什么。</p>}
       <h3>家风</h3>

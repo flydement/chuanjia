@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GameState } from '../engine/types';
 import { choose, curCard, endPlan, nextMonth } from '../engine/game';
-import { AUTO_MS, autoPickable, buildSummary, fastForwardBig, trimPics } from '../engine/flow';
+import { AUTO_MS, FF_GEN_YEARS, autoPickable, buildSummary, fastForwardBig, trimPics } from '../engine/flow';
 import type { Digest, YearSummary } from '../engine/flow';
 import { pickOption } from '../engine/bot';
 import { deserializeSave, serializeSave } from '../engine/save';
@@ -208,19 +208,22 @@ export function useGame(modal: Modal) {
 
 
   /** 快进到下一件大事，最多 5 年；结束后给“这几年”汇总，停在大事卡上时不替玩家选 */
-  const fastForward = (): void => {
+  const forward = (byGen: boolean): void => {
     const cur = sRef.current;
     if (!cur || cur.phase !== 'plan' || yearSummary || digest) return;
     const now = performance.now();
     if (now < lockUntil.current) return;
     lockUntil.current = now + 300;
     const g = structuredClone(cur);
-    const d = fastForwardBig(g);
+    const d = byGen ? fastForwardBig(g, FF_GEN_YEARS, true) : fastForwardBig(g);
     snap.current = d.pending;
     setS(g);
     if (d.rows.some((r) => !r.stop || r.year !== g.year)) setDigest({ from: d.from, to: d.to, rows: d.rows, reason: d.reason });
     else setToast(d.from === g.year ? `先把眼前这件事办了：${d.reason}。` : `${d.reason}。`);
   };
+
+  const fastForward = (): void => forward(false);
+  const fastForwardGen = (): void => forward(true);
 
   /** 推进一个月（1–12月）；腊月后自动进入年度世事与结算 */
   const advanceMonth = (): void => {
@@ -239,5 +242,5 @@ export function useGame(modal: Modal) {
   const closeSummary = (): void => setYearSummary(null);
   const closeDigest = (): void => setDigest(null);
 
-  return { s, setS, startGame, resetGame, pausedWhy, run, toast, setToast, cfg, setCfg, saved, fastForward, advanceMonth, advance, yearSummary, digest, closeSummary, closeDigest };
+  return { s, setS, startGame, resetGame, pausedWhy, run, toast, setToast, cfg, setCfg, saved, fastForward, fastForwardGen, advanceMonth, advance, yearSummary, digest, closeSummary, closeDigest };
 }

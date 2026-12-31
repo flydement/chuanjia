@@ -103,7 +103,7 @@ export function Dialog({ label, year, stamp, onClose, size = 'md', className = '
       <div ref={ref} className={`m-dialog m-${size} ${className}`} role="dialog" aria-modal="true" aria-labelledby={tid} aria-label={undefined} tabIndex={-1} data-label={label}>
         <div className="m-frame">
           <header className="m-head">
-            {year !== undefined && <span className="m-year">{year}</span>}
+            {year !== undefined && <span className="m-year">{year === 1 ? '元年' : year}</span>}
             {stamp && <span className="m-stamp" data-stamp={stamp}>{stamp}</span>}
             <span className="m-head-fill" />
             {onClose && <button type="button" className="m-x" onClick={onClose} aria-label="关闭（Esc）">关闭 ✕</button>}

@@ -65,6 +65,8 @@ export function sfx(kind: Sfx, year = 1840): void {
 
 /** 年代主题小调：五声音阶，随年代换调式与速度 */
 const THEMES: { from: number; scale: number[]; tempo: number; wave: OscillatorType }[] = [
+  { from: 1, scale: [196, 220, 262, 294, 330], tempo: 680, wave: 'triangle' },
+  { from: 618, scale: [262, 294, 330, 392, 440], tempo: 580, wave: 'triangle' },
   { from: 1840, scale: [294, 330, 392, 440, 494], tempo: 520, wave: 'triangle' },
   { from: 1900, scale: [262, 294, 330, 392, 440], tempo: 460, wave: 'triangle' },
   { from: 1930, scale: [220, 262, 294, 330, 392], tempo: 600, wave: 'triangle' },

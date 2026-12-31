@@ -10,7 +10,7 @@ for (const st of STRATEGIES) {
   for (let i = 0; i < N; i++) {
     const s = newGame(2000 + i, i % 2 ? 'f' : 'm');
     let g = 0;
-    while (s.phase !== 'over' && g++ < 1000) {
+    while (s.phase !== 'over' && g++ < 5000) {
       playYear(s, st);
       const h = head(s);
       const ms = home(s).filter((m) => ageOf(s, m) < 18);

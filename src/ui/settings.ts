@@ -1,3 +1,4 @@
+import { yearName } from '../engine/world';
 import type { GameState } from '../engine/types';
 import { migrateSave } from '../engine/save';
 
@@ -51,7 +52,7 @@ export function readAutosaves(): AutoSave[] {
 }
 export function pushAutosave(s: GameState, manual = false): void {
   const head = s.members.find((m) => m.id === s.headId);
-  const item: AutoSave = { label: `${manual ? '手动' : '自动'} · ${s.familyName}家 ${s.year}年 · 第${s.gen}代 ${head?.name ?? ''}`, at: Date.now(), state: s };
+  const item: AutoSave = { label: `${manual ? '手动' : '自动'} · ${s.familyName}家 ${yearName(s.year)} · 第${s.gen}代 ${head?.name ?? ''}`, at: Date.now(), state: s };
   const list = [item, ...readAutosaves()].slice(0, 6);
   for (let n = list.length; n > 0; n--) {
     try {

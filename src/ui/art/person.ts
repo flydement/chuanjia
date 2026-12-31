@@ -56,8 +56,9 @@ export function drawPerson(
   const longGown = !baby && ((era === 0 && !fem) || (era === 1 && !fem && adultish && s % 2 === 0) || (era === 1 && fem && adultish));
   const skirt = !baby && fem && !longGown && (era === 0 || era === 1 || (era === 3 && s % 2 === 0) || (era === 4 && s % 3 === 0 && st !== 'elder'));
 
-  // 背后物件：辫子 / 马尾 / 扫帚杆
-  if (era === 0 && !fem && !baby) R(hx + d.hw - 1, headTop + 2, 2, d.hh + bodyH, hair);
+  // 背后物件：发髻（剃发令以前）/ 辫子 / 马尾 / 扫帚杆
+  if (o.year < 1645 && !fem && !baby && st !== 'kid') { R(hx + (d.hw >> 1) - 2, headTop - 3, 4, 3, hair); R(hx + (d.hw >> 1) - 3, headTop - 1, 6, 1, RED); }
+  if (era === 0 && o.year >= 1645 && !fem && !baby) R(hx + d.hw - 1, headTop + 2, 2, d.hh + bodyH, hair);
   if (fem && !baby && ((era >= 2 && s % 3 === 1) || (era === 4 && s % 3 === 2))) {
     const sw = a === 'walk' ? fr % 2 : 0;
     R(hx + d.hw, headTop + 2, 2 + sw, 8, hair);

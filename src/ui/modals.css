@@ -163,3 +163,8 @@ html.reduce .m-overlay,html.reduce .m-dialog,html.reduce .m-tour-box{animation:n
 .m-last.no{border-left-style:dashed}
 .m-cast{margin-top:6px}
 .m-odds{font-weight:700}
+
+.m-class{margin-top:10px}
+.m-class h4{margin:0 0 4px;font-size:13px;font-weight:400;display:flex;gap:8px;align-items:baseline}
+.m-class h4 b{flex:none;padding:0 7px;border:2px solid var(--m-ink);border-radius:6px;font-size:15px}
+.m-opts.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}

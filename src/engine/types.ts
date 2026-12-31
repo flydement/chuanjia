@@ -31,6 +31,8 @@ export interface Member {
   wed?: number;
   /** 嫁出去 / 入赘到别家：孩子随对方姓 */
   out?: boolean;
+  /** 迁到新地方后谱上的第一辈：父母在旧谱里 */
+  root?: boolean;
   /** 眼下的病；treated 表示今年请过大夫 */
   ill?: { name: string; since: number; treated?: boolean };
 }
@@ -40,6 +42,9 @@ export interface Favor { who: string; kind: '欠人情' | '人欠我们'; value:
 export interface Secret { id: string; text: string; revealYear: number; revealed: boolean; gain?: Fx }
 export interface Wish { owner: string; text: string; done: boolean; check: string }
 export interface LedgerEntry { year: number; text: string; big?: boolean }
+/** 封存的旧谱：只留当家人这一支直系，不能再改 */
+export interface OldBookPerson { name: string; mate?: string; birth: number; death?: number; sex: Sex; job?: string }
+export interface OldBook { place: string; from: number; to: number; heads: number; people: number; why: string; line: OldBookPerson[]; notes: LedgerEntry[] }
 export interface Flag { id: string; year: number }
 
 export interface Fx {
@@ -59,6 +64,12 @@ export interface Fx {
   incomePct?: number; // 传家宝：收入加成
   /** 家人去世 / 外迁等 */
   moveAway?: boolean;
+  /** 战乱里逃往外县：数字是同行家人各自的死亡几率。田宅铺子、存款全丢，另立新谱 */
+  flee?: number;
+  /** 兵祸、疫病：家里每人的死亡几率（老人孩子更高） */
+  toll?: number;
+  /** 现钱、存款、田地损失的比例 */
+  lose?: number;
   migrate?: boolean;
   unflag?: string; // 回响触发后消掉的 flag 前缀
   danger?: number; // 当家人去世的概率
@@ -188,6 +199,14 @@ export interface GameState {
   headStartYear: number;
   heirNote: string;
   ending: { id: string; title: string; text: string } | null;
+  /** 这一局从哪年开始；旧存档没有，按 1840 年算 */
+  startYear?: number;
+  /** 现在住的县 */
+  place?: string;
+  /** 历次迁徙时封存的旧谱，早的在前 */
+  oldBooks?: OldBook[];
+  /** 被债压垮的年份 */
+  crisisYear?: number;
   /** 年度小目标 */
   goal?: { kind: string; text: string; target: number; done: boolean } | null;
   goalsDone?: number;

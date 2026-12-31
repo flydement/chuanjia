@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LAND_CAP, SHOP_CAP, buyLand, buyShop, choose, endingIdOf, kinJobs, newGame, recallKin, rentIncome, setKinJob, settleYear, splitKin, teachKin } from '../src/engine/game';
+import { LAND_CAP, SHOP_CAP, buyLand, buyShop, choose, endingIdOf, kinJobs, recallKin, rentIncome, setKinJob, settleYear, splitKin, teachKin } from '../src/engine/game';
+import { newGame } from './helper';
 import { cardById } from '../src/engine/events';
 import { factor, head, makeMember } from '../src/engine/state';
 import { ENDING_DEFS } from '../src/engine/world';

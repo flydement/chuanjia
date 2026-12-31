@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CARD_GAP, cardKey, choose, curCard, freshness, luckChance, newGame, resolveCard } from '../src/engine/game';
+import { CARD_GAP, cardKey, choose, curCard, freshness, luckChance, resolveCard } from '../src/engine/game';
+import { newGame } from './helper';
 import { cardById } from '../src/engine/events';
 import { GEN_ALTS, LIFE_CARDS } from '../src/engine/cards_life';
 import { deserializeSave, serializeSave } from '../src/engine/save';

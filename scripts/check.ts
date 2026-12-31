@@ -9,7 +9,7 @@ for (let i = 0; i < N; i++) {
   const s = newGame(5000 + i, i % 2 ? 'f' : 'm');
   let g = 0;
   games++;
-  while (s.phase !== 'over' && g++ < 1000) {
+  while (s.phase !== 'over' && g++ < 5000) {
     playYear(s, st);
     for (const b of checkInvariants(s)) { const k = b.replace(/^\d+年 /, '').replace(/\(p\d+\)/g, ''); if (!seen.has(k)) seen.set(k, 0); seen.set(k, seen.get(k)! + 1); if (seen.get(k) === 1) console.log(st.name, b); }
   }

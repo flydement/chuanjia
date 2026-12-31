@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { JSX } from 'react';
-import type { GameState, Member } from '../engine/types';
+import type { GameState, Member, OldBook } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import type { TalentKey } from '../engine/types';
-import { ageOf, byId } from '../engine/state';
+import { ageOf, byId, totalGen } from '../engine/state';
 import { relationLabel } from '../engine/relations';
-import { jobById } from '../engine/world';
+import { jobById, yearName } from '../engine/world';
 import { eduName, originBadge } from './format';
 import { Bar } from './HomeTab';
 import { PortraitFrame } from './PortraitFrame';
@@ -13,7 +13,7 @@ import type { Modal } from './types';
 import { BH, BW, chainOf, foldBranches, layoutTree, nearKin, worldOf } from './treeLayout';
 import './panel.css';
 
-type View = 'near' | 'all' | 'roll';
+type View = 'near' | 'all' | 'roll' | 'old';
 const ZOOMS = [0.35, 0.5, 0.7, 0.85, 1, 1.25, 1.5];
 /** 左边留给世系标签的宽度；选中的人离画面顶多远（下半截是人物卡） */
 const GUTTER = 26;
@@ -89,7 +89,7 @@ export default function Tree({ s, open }: { s: GameState; open: (m: Modal) => vo
   /** 选中一个人；不在当前图里就换到全族，并把他那一支展开 */
   const choose = (id: string): void => {
     setPickId(id);
-    if (view === 'roll') return;
+    if (view === 'roll' || view === 'old') return;
     if (pos.has(id)) {
       if (id === pickId) centre(id, PICK_TOP, true);
       else aim.current = { id, at: PICK_TOP };
@@ -128,6 +128,7 @@ export default function Tree({ s, open }: { s: GameState; open: (m: Modal) => vo
   };
   const click = (f: () => void): void => { if (!drag.current?.moved) f(); };
 
+  const books = s.oldBooks ?? [];
   const aliveCount = s.members.filter((m) => m.alive).length;
   const rowsY = new Map<number, number>();
   for (const [id, p] of pos) if (chain.has(id) || !rowsY.has(world.get(id)!)) rowsY.set(world.get(id)!, p.y);
@@ -135,14 +136,15 @@ export default function Tree({ s, open }: { s: GameState; open: (m: Modal) => vo
   return (
     <div className="p-treebox">
       <div className="p-tree-bar">
-        <span className="p-tree-stat">共 {s.members.length} 人 · 在世 {aliveCount} · 传 {Math.max(...world.values())} 世 · 第 {s.gen} 代当家</span>
+        <span className="p-tree-stat">共 {s.members.length} 人 · 在世 {aliveCount} · 传 {Math.max(...world.values())} 世 · 第 {s.gen} 代当家{books.length ? `（连旧谱第 ${totalGen(s)} 代）` : ''}</span>
       </div>
       <div className="p-subtabs p-tree-mode" role="group" aria-label="家谱范围">
         <button type="button" aria-pressed={view === 'near'} className={view === 'near' ? 'on' : ''} onClick={() => show('near')}>本房直系（{near.size}）</button>
         <button type="button" aria-pressed={view === 'all'} className={view === 'all' ? 'on' : ''} onClick={() => show('all')}>全族（{s.members.length}）</button>
         <button type="button" aria-pressed={view === 'roll'} className={view === 'roll' ? 'on' : ''} onClick={() => setView('roll')}>名册</button>
+        {books.length > 0 && <button type="button" aria-pressed={view === 'old'} className={view === 'old' ? 'on' : ''} onClick={() => { setPickId(null); setView('old'); }}>旧谱（{books.length}）</button>}
       </div>
-      {view === 'roll' ? <Roll s={s} world={world} rel={rel} onPick={choose} /> : (
+      {view === 'old' ? <OldBooks books={books} /> : view === 'roll' ? <Roll s={s} world={world} rel={rel} onPick={choose} /> : (
         <>
           <div className="p-tree-tools" role="group" aria-label="看图工具">
             <button type="button" onClick={() => centre(s.headId, 0.5, true)}>定位当家</button>
@@ -255,6 +257,25 @@ function Roll({ s, world, rel, onPick }: { s: GameState; world: Map<string, numb
   );
 }
 
+/** 封存的旧谱：迁走时就合上了，只留自己这一支直系，看得到，改不了 */
+function OldBooks({ books }: { books: OldBook[] }): JSX.Element {
+  return (
+    <div className="p-old">
+      <p className="p-note">逃难离开一地，那里的谱就封存了。旁支失了音信，只看得到自己这一支直系。</p>
+      {[...books].reverse().map((b, i) => (
+        <details key={`${b.place}${b.to}`} open={i === 0}>
+          <summary><b>{b.place}</b><span>{yearName(b.from)}到{yearName(b.to)} · {b.heads} 代当家 · 谱上 {b.people} 人</span></summary>
+          <p className="p-old-why">{yearName(b.to)}，{b.why}，举家逃离。</p>
+          <ol>{b.line.map((p, k) => (
+            <li key={k}><i>{cn(k + 1)}世</i><div><b>{p.name}</b>{p.mate && <span> 配 {p.mate}</span>}<small>{p.birth}–{p.death ?? '迁走'}{p.death ? `，享年${p.death - p.birth}` : ''}{p.job ? ` · ${jobById(p.job)?.name ?? ''}` : ''}</small></div></li>
+          ))}</ol>
+          {b.notes.length > 0 && <details className="p-old-notes"><summary>那些年的大事（{b.notes.length}）</summary><ul>{b.notes.map((n, k) => <li key={k}><b>{n.year}</b>{n.text}</li>)}</ul></details>}
+        </details>
+      ))}
+    </div>
+  );
+}
+
 /** 人物卡：身世、至亲（点了就跳过去）、传家簿里提到他的事 */
 function Person({ s, m, world, rel, onPick, onClose, open, onTree }: { s: GameState; m: Member; world: number; rel: Map<string, string>; onPick: (id: string) => void; onClose: () => void; open: (m: Modal) => void; onTree?: () => void }): JSX.Element {
   const box = useRef<HTMLDivElement>(null);
@@ -281,7 +302,7 @@ function Person({ s, m, world, rel, onPick, onClose, open, onTree }: { s: GameSt
         <PortraitFrame sex={m.sex} age={age} year={s.year} name={m.name} size="md" dead={!m.alive} showBadge usePortrait={m.id === s.headId} seed={m.id} />
         <div>
           <h4 className="p-name">{m.name}<small>{cn(world)}世 · {rel.get(m.id) || '族亲'}</small></h4>
-          <p className="p-sub">{m.birth}年生{m.death ? `，${m.death}年故，享年${age}` : ` · ${age}岁${m.away ? ' · 在外' : ''}`}</p>
+          <p className="p-sub">{yearName(m.birth)}生{m.death ? `，${yearName(m.death)}故，享年${age}` : ` · ${age}岁${m.away ? ' · 在外' : ''}`}</p>
           <p className="p-sub">{jobById(m.job)?.name ?? '无行当'} · {eduName(m.edu)} · {m.trait}{m.bornTo ? ` · 生家${m.bornTo}` : ''}</p>
         </div>
       </div>

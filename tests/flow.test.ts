@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { newGame, endPlan, curCard, choose } from '../src/engine/game';
+import { endPlan, curCard, choose } from '../src/engine/game';
+import { newGame } from './helper';
 import { buildSummary, fastForwardBig, FF_MAX_YEARS, openingOf, stepYear, AUTO_MS } from '../src/engine/flow';
 
 describe('时间与流程', () => {

@@ -1,3 +1,4 @@
+import { yearName } from '../engine/world';
 import { useRef, useState, type JSX } from 'react';
 import type { GameState } from '../engine/types';
 import { deserializeSave, serializeSave } from '../engine/save';
@@ -7,7 +8,7 @@ export function exportSave(s: GameState): void {
   const url = URL.createObjectURL(new Blob([serializeSave(s)], { type: 'application/json' }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = `传家-${s.familyName}家-${s.year}年-第${s.gen}代.json`;
+  a.download = `传家-${s.familyName}家-${yearName(s.year)}-第${s.gen}代.json`;
   document.body.append(a);
   a.click();
   a.remove();

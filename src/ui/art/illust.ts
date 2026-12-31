@@ -174,7 +174,7 @@ function adopt(c: C): void {
 }
 
 function war(c: C): void {
-  const { p, R, g, f } = c;
+  const { p, R, g, f, year } = c;
   R(0, 0, W, H, p[0]); R(0, 40, W, 60, p[1]); R(0, 100, W, 60, p[2]);
   for (let i = 0; i < 8; i++) R(i * 60 + 10, 30 + (i % 3) * 8, 36, 4, p[1]);
   hills(g, 170, p[1], 60);
@@ -190,6 +190,10 @@ function war(c: C): void {
     }
     for (let k = 0; k < 4; k++) R(x + 30 + (k * 5 + f) % 14, 210 - h - 40 - k * 16, 18, 10, p[1]);
   }
+  if (year < 1911) {
+    // 山脊上的旌旗与长矛
+    for (let i = 0; i < 7; i++) { const x = 300 + i * 24, y = 118 + (i % 3) * 8; R(x, y, 2, 52, p[4]); if (i % 2) R(x - 2, y - 6, 6, 8, p[4]); else R(x + 2, y + ((f >> 1) & 1), 18, 12, RED); }
+  } else {
   // 探照灯 + 飞机
   R(300, 20, 4, 150, p[3]); for (let i = 0; i < 6; i++) R(296 - i * 2 + ((f & 1)), 24 + i * 24, 12 + i * 4, 3, p[2]);
   const px = (f * 12) % 600 - 60;
@@ -198,10 +202,11 @@ function war(c: C): void {
   R(380, 214, 60, 8, p[1]);
   for (let i = 0; i < 8; i++) { R(380 + i * 8, 206, 2, 12, p[3]); }
   R(380, 210, 62, 1, p[3]);
+  }
   // 逃难
   c.P(60, 196, 'm', 40, 2, 'walk'); c.P(100, 200, 'f', 36, 5, 'walk'); c.P(136, 206, 'f', 8, 7, 'walk'); c.P(166, 190, 'm', 68, 3, 'walk');
   R(54, 200, 12, 12, p[3]);
-  if (f % 8 === 0) R(0, 0, W, 10, p[4]); // 闪光
+  if (year >= 1911 && f % 8 === 0) R(0, 0, W, 10, p[4]); // 闪光
 }
 
 function school(c: C): void {

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { GameState, LedgerEntry } from '../engine/types';
 import { eraBucketOf, familyAchievementsOf, familyMottoOf, familyStandingOf } from '../engine/life';
 import { endingIdOf } from '../engine/game';
-import { ENDING_DEFS } from '../engine/world';
+import { ENDING_DEFS, yearName } from '../engine/world';
 import './panel.css';
 
 interface Section { gen: number; name: string; from: number; entries: LedgerEntry[] }
@@ -85,7 +85,7 @@ export function Book({ s }: { s: GameState }) {
             </header>
             {cur && s.handover && sec.gen > 1 && (
               <div className="p-handover">
-                <b>交班页 · {s.handover.year}年</b>
+                <b>交班页 · {yearName(s.handover.year)}</b>
                 {s.handover.lines.map((l, i) => <p key={i}>{l}</p>)}
               </div>
             )}

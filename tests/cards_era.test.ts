@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ERA_CARDS } from '../src/engine/cards_era';
-import { newGame } from '../src/engine/game';
+import { newGame } from './helper';
 
 const STYLES = ['study', 'thrift', 'social', 'charity', 'risk', 'craft', 'work', 'honest', 'family'];
 const era = ERA_CARDS.filter((c) => c.kind === 'era');

@@ -6,7 +6,7 @@ import { actor } from '../engine/state';
 import { askKin, callDoctor, currentMonth, doctorCost, kinChance, kinJobChance, kinJobs, kinMatch, kinWedWhy, marriageStyle, marryKin, outGift, recallChance, recallKin, recallWhy, setKinJob, settleCost, splitKin, splitWhy, teachKin, type KinMode } from '../engine/game';
 import { ageOf, byId, factor, kidsOf } from '../engine/state';
 import { relationLabel } from '../engine/relations';
-import { jobById } from '../engine/world';
+import { jobById, yearName } from '../engine/world';
 import { PortraitFrame } from './PortraitFrame';
 import { eduName, money } from './format';
 import { Dialog, Meter, oddsWord } from './modalkit';
@@ -67,7 +67,7 @@ export function KinModal({ s, id, run, close }: { s: GameState; id: string; run:
       {m.alive && !m.away && !m.inLaw && !wedWhy && (
         <section>
           <h3>说亲</h3>
-          <p className="m-muted">{s.year} 年的婚俗：{marriageStyle(s)}。{girl ? '可以嫁出去，也可以招婿进门' : '可以娶进门，也可以入赘到别家'}。进门的会添丁，孙辈在家里长大；离家的记作旁支，还能走动。亲事要两家都点头，生儿育女也看缘分。</p>
+          <p className="m-muted">{yearName(s.year)}的婚俗：{marriageStyle(s)}。{girl ? '可以嫁出去，也可以招婿进门' : '可以娶进门，也可以入赘到别家'}。进门的会添丁，孙辈在家里长大；离家的记作旁支，还能走动。亲事要两家都点头，生儿育女也看缘分。</p>
           {suitors.length === 0 && (
             <button type="button" className="m-btn primary" disabled={!!noMonth} title={noMonth ?? ''} onClick={() => run((g) => kinMatch(g, id))}>托媒人说亲 · 1月</button>
           )}

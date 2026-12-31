@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { GameState } from '../engine/types';
 import { LAND_CAP, SHOP_CAP, addWish, buyLand, buyShop, callAllFavors, callFavor, heirloomValue, landPrice, rentIncome, repayAllFavors, repayDebt, repayFavor, sellHeirloom, sellLand, shopPrice } from '../engine/game';
 import { byId, fixedAssetsValue } from '../engine/state';
-import { STYLES } from '../engine/world';
+import { STYLES, yearName } from '../engine/world';
 import { money, num } from './format';
 import type { Run } from './types';
 import './panel.css';
@@ -83,7 +83,7 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
           <li key={h.id} className="p-item">
             <div className="p-item-h"><b>{h.name}</b><span className="p-chip">约值 {money(heirloomValue(s, h), s.year)}</span></div>
             <p className="p-item-d">{h.desc}</p>
-            <p className="p-item-m">{h.year}年入家，{h.from}传下，第{h.gen}代手里</p>
+            <p className="p-item-m">{yearName(h.year)}入家，{h.from}传下，第{h.gen}代手里</p>
             {confirm === h.id ? (
               <div className="p-row">
                 <span className="p-warn">当掉“{h.name}”，名声会下降，换不回来。</span>
@@ -111,7 +111,7 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
             {owe.length ? (
               <ul>{owe.map(({ f, idx }) => (
                 <li key={`${idx}-${f.who}`}>
-                  <span><b>{f.who}</b><small> {f.year}年</small></span>
+                  <span><b>{f.who}</b><small> {yearName(f.year)}</small></span>
                   <button type="button" className="p-btn ghost" style={{ minHeight: 24, padding: '1px 6px', fontSize: 11 }} onClick={() => run((g) => repayFavor(g, idx))}>还情</button>
                 </li>
               ))}</ul>
@@ -123,7 +123,7 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
             {owed.length ? (
               <ul>{owed.map(({ f, idx }) => (
                 <li key={`${idx}-${f.who}`}>
-                  <span><b>{f.who}</b><small> {f.year}年</small></span>
+                  <span><b>{f.who}</b><small> {yearName(f.year)}</small></span>
                   <button type="button" className="p-btn" style={{ minHeight: 24, padding: '1px 6px', fontSize: 11 }} onClick={() => run((g) => callFavor(g, idx))}>兑现</button>
                 </li>
               ))}</ul>

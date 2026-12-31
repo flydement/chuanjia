@@ -1,3 +1,5 @@
+import { CLASS_NOTE } from '../engine/ancient';
+import { classOfHead } from '../engine/game';
 import type { GameState, Member } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import type { TalentKey } from '../engine/types';
@@ -116,6 +118,7 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
     } else if (id === 'career') open('career');
     else run((g) => act(g, id));
   };
+  const cls = a.job ? classOfHead(s) : null;
   return (
     <div className="tab p-tab">
       <section className="p-person">
@@ -123,6 +126,7 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
         <div className="p-person-main">
           <h2 className="p-name">{h.name}<small>{h.sex === 'm' ? '男当家' : '女当家'} · 第{s.gen}代</small></h2>
           {s.regentId && <p className="p-note">年幼，由{byId(s, s.regentId)?.name}代管</p>}
+          {cls && <p className="p-class"><b>{cls}</b>{CLASS_NOTE[cls]}</p>}
           <p className="p-sub">{roleName(s, a)} · {eduName(a.edu)} · {a.trait}{sp ? ` · 配偶${sp.name}${s.marriage !== 'none' ? `（${s.marriage}）` : ''}` : ' · 未婚'}</p>
           <div className="p-stage">
             <span className="p-stage-l">{lifeStageOf(ageOf(s, h)).name} · {lifeStageOf(ageOf(s, h)).range}</span>

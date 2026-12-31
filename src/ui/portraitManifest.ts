@@ -1,5 +1,8 @@
 import type { Sex } from '../engine/types';
-import { eraBucketOf, type EraBucket } from '../engine/life';
+import { eraBucketOf, type EraBucket as AnyEra } from '../engine/life';
+
+/** 有立绘的四个时期；清代以前没有画立绘，用束发交领的占位图 */
+export type EraBucket = Exclude<AnyEra, 'han' | 'jin' | 'tang' | 'song' | 'ming'>;
 
 export type PortraitStage = 'youth' | 'prime' | 'steward' | 'twilight';
 
@@ -119,8 +122,9 @@ export function portraitStageOfAge(age: number): PortraitStage {
 }
 
 export function resolvePortraitSlot(sex: Sex, age: number, year: number): PortraitSlot {
-  const era = eraBucketOf(year).id;
+  const b = eraBucketOf(year);
   const stage = portraitStageOfAge(age);
+  const era = (year < 1645 ? 'qing' : b.id) as EraBucket;
   return SLOT_BY_ID.get(`${era}_${sex}_${stage}`) ?? PORTRAIT_MANIFEST[0];
 }
 
