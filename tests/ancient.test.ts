@@ -122,7 +122,10 @@ describe('体质', () => {
 
 describe('战乱迁徙', () => {
   const before = (): GameState => {
-    const s = playTo(newGame(21, 'm', '周'), 200);
+    // 挑一局当家人是本家血脉、往上能数四代以上的
+    const depth = (x: GameState): number => { let n = 0; for (let m: ReturnType<typeof head> | undefined = head(x); m && !m.inLaw; n++) m = m.parents.map((p) => byId(x, p)!).find((p) => !p.inLaw); return n; };
+    let s = playTo(newGame(21, 'm', '周'), 200);
+    for (let i = 22; i < 60 && (s.phase !== 'plan' || depth(s) < 4); i++) s = playTo(newGame(i, 'm', '周'), 200);
     expect(s.phase).toBe('plan');
     s.oldBooks = [];
     s.assets = { ...s.assets, cash: 500, bank: 300, land: 20, shops: 4, debt: 50, house: '高门大宅', houseOwned: true };
@@ -261,5 +264,41 @@ describe('学问的说法', () => {
     expect(eduName({ edu: 15, birth: 1090 })).toBe('饱读诗书');
     expect(eduName({ edu: 8, birth: 1090 })).toBe('通文墨');
     expect(eduName({ edu: 15, birth: 1980 })).toBe('大学');
+  });
+});
+
+describe('旁支开枝散叶', () => {
+  /** 当家人的弟弟在外另过，父母都不在谱上 */
+  const orphan = (seed: number): { s: GameState; id: string } => {
+    const s = newGame(seed, 'm', '周');
+    const m = makeMember(s, { sex: 'm', name: '周旁支', birth: s.year - 19, away: true });
+    m.talents.body = 10;
+    s.members.push(m);
+    return { s, id: m.id };
+  };
+  it('父母不在了，旁支的后人照样成家生子，不止一个后代', () => {
+    let wed = 0;
+    let kids = 0;
+    let many = 0;
+    for (let i = 0; i < 20; i++) {
+      const { s, id } = orphan(600 + i);
+      const born = new Set<string>();
+      for (let g = 0; g < 21 && s.phase !== 'over'; g++) {
+        playYear(s, STRATEGIES[1]);
+        for (const m of s.members) if (m.parents.includes(id)) born.add(m.id);
+        if (byId(s, id)?.spouseId) wed |= 1 << i;
+      }
+      kids += born.size;
+      if (born.size > 1) many++;
+    }
+    expect(wed.toString(2).replaceAll('0', '').length).toBeGreaterThan(14);
+    expect(kids / 20).toBeGreaterThan(1.8);
+    expect(many).toBeGreaterThanOrEqual(10);
+  });
+  it('旁支不会没完没了地涨', () => {
+    const s = newGame(77, 'm', '周', 1840);
+    let max = 0;
+    for (let g = 0; s.phase !== 'over' && g < 900; g++) { playYear(s, STRATEGIES[0]); max = Math.max(max, alive(s).filter((m) => m.away).length); }
+    expect(max).toBeLessThan(75);
   });
 });

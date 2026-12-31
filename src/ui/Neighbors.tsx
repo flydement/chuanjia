@@ -70,7 +70,7 @@ export function Neighbors({ s, run, open }: { s: GameState; run: Run; open: (m: 
       <div className="p-stats">
         <div><small>邻里平均好感</small><b>{avgRel}</b></div>
         <div><small>热络知交</small><b>{closeCount} / {nbs.length}</b></div>
-        <div><small>旁支亲眷</small><b>{branches.length} 人</b></div>
+        <div><small>旁支亲眷</small><b>{houses.length} 户 {branches.length} 人</b></div>
       </div>
       <p className="p-empty">远亲不如近邻。串门送礼涨好感，熟了能搭伙生财，急难时还能周转一笔不计息的现钱。</p>
 

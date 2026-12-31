@@ -172,7 +172,7 @@ const digestLine = (sm: YearSummary): string => {
   const bits: string[] = [];
   for (const t of ['添丁', '故去', '成亲', '外出', '入门'] as const) {
     const ns = sm.people.filter((p) => p.tag === t).map((p) => p.name);
-    if (ns.length) bits.push(`${t}：${ns.join('、')}`);
+    if (ns.length) bits.push(`${t}：${ns.slice(0, 4).join('、')}${ns.length > 4 ? `等 ${ns.length} 人` : ''}`);
   }
   const d = Math.round(sm.dCash);
   bits.unshift(`现金${d >= 0 ? '▲' : '▼'}${formatMoney(Math.abs(d), sm.year)}`);

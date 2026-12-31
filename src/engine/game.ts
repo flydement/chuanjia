@@ -1774,6 +1774,11 @@ export function settleYear(s: GameState): void {
     s.regentId = reg ? reg.id : null;
     if (reg) lines.push(`代管的人去世了，改由${reg.name}代管。`);
   }
+  // 旁支也照常开枝散叶；在外的人越多，走散失了音信的越多，谱上添得就慢，免得没完没了地涨
+  const room = clamp((40 - branchMembers(s).length) / 24, 0.12, 1);
+  /** 本家姓的后人（出嫁女儿的孩子随夫家姓，隔一代就慢慢不来往了） */
+  const ownName = (m: Member): boolean => !m.inLaw && (m.name.startsWith(s.familyName) || kinNear(m));
+  const kinNear = (m: Member): boolean => m.parents.some((p) => { const x = byId(s, p); return !!x && !x.inLaw && !x.out && x.name.startsWith(s.familyName); });
   // 出生
   for (const [x, y] of pairs(s)) {
     const woman = x.sex === 'f' ? x : y;
@@ -1784,8 +1789,9 @@ export function settleYear(s: GameState): void {
     if (!s.wantKids && isHeadCouple) continue;
     const grand = !isHeadCouple && [...x.parents, ...y.parents].includes(s.headId);
     const kidsAlive = kidsOf(s, woman).filter((k) => k.alive).length;
-    if (kidsAlive >= (isHeadCouple ? 6 : grand ? 3 : 2)) continue;
-    let p = birthChance(s, woman) * (isHeadCouple ? 1.15 : x.away ? (grand ? 0.5 : 0.12) : 0.85);
+    if (kidsAlive >= (isHeadCouple ? 6 : s.year >= 1980 ? 2 : 4)) continue;
+    const far = ownName(x) || ownName(y) ? 0.75 * room : 0.12;
+    let p = birthChance(s, woman) * (isHeadCouple ? 1.15 : x.away ? (grand ? 0.75 : far) : 0.85);
     if (kidsAlive >= 4) p *= 0.4;
     if (chance(s, p)) {
       const k = bornChild(s, woman, man);
@@ -1800,7 +1806,8 @@ export function settleYear(s: GameState): void {
   for (const m of alive(s)) {
     const age = ageOf(s, m);
     if (m.id === s.headId || m.id === s.regentId || m.inLaw || m.spouseId) continue;
-    if (m.away && !m.parents.some((p) => byId(s, p)?.alive && byId(s, p)?.away)) continue;
+    // 父母不在了，旁支的后人照样成家；外姓的远亲才断了来往
+    if (m.away && !ownName(m) && !m.parents.some((p) => byId(s, p)?.alive && byId(s, p)?.away)) continue;
     if (s.holdKin && !m.away) continue;
     if (age >= KIN_WED_AGE && age <= 40 && chance(s, age < usual ? 0.05 : s.year < 1950 ? 0.3 : 0.2)) {
       // 当家人在家的最后一个血脉不会自己嫁出去
@@ -2135,12 +2142,12 @@ export function endingIdOf(s: GameState, extinct = false): string {
   if (s.assets.debt > 30 * factor(s) && s.rep < 25) return 'piaoling';
   if (s.debtCrisis && s.year - (s.crisisYear ?? s.year) <= 100 && w > 1200) return 'dongshan';
   if (w > FUJIA_WEALTH) return 'fujia';
-  if (living.length >= 36 && depthOf(s) >= 8) return 'xiangyan';
+  if (living.length >= 40 && depthOf(s) >= 8) return 'xiangyan';
   if (s.jobChain.length >= 4 && new Set(s.jobChain.slice(-4)).size === 1) return 'shouyi';
   if (s.houseStyles.includes('书香门第') && living.filter((m) => m.edu >= 14).length >= 5) return 'shuxiang';
   if ((hasFlag(s, 'house_kept') || hasFlag(s, 'house_guard')) && s.assets.land > 0) return 'laozhai';
   if (s.adoptedCount >= 4 && living.filter((m) => m.origin !== 'birth').length >= 3) return 'xinzhi';
-  if (living.filter((m) => m.away).length >= 12) return 'sanluo';
+  if (living.filter((m) => m.away).length >= 30) return 'sanluo';
   if (s.rep >= 70 && w > 500) return 'yijin';
   return 'pingfan';
 }
@@ -2164,7 +2171,7 @@ function endingText(s: GameState, id: string): string {
     shouyi: `同一门手艺传了好几代，老门牌下，还在敲敲打打。`,
     yijin: `${s.familyName}家在外头有了名声，回乡的时候，街坊都出来迎。`,
     fujia: `家业积了又积，${s.familyName}家成了县里数一数二的人家。`,
-    sanluo: `${s.familyName}家的后人散在各地。过年时，微信群里有十几个头像。`,
+    sanluo: `${s.familyName}家的后人散在各地。过年时，微信群里挤着几十个头像。`,
     dongshan: `这家人曾经落魄，债压得喘不过气，后来又一点一点缓了过来。`,
     pingfan: `没有惊天动地的大事，一家人过完了该过的日子。平凡，也是福。`,
     laozhai: `老宅还在，门牌换了三次，墙上贴着一代代人的年画。`,
