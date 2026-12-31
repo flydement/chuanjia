@@ -118,6 +118,8 @@ export interface GameState {
   year: number;
   /** 当前月份 1–12（按月行动） */
   month?: number;
+  /** 当年月度手记 */
+  monthLog?: { month: number; text: string }[];
   phase: Phase;
   headId: string;
   regentId: string | null;

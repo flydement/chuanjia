@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react';
 import type { GameState, Member } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import type { TalentKey } from '../engine/types';
@@ -6,32 +5,12 @@ import { ACTIONS, act, canAct } from '../engine/game';
 import type { ActionId } from '../engine/game';
 import { actor, ageOf, byId, head, home, spouseOf } from '../engine/state';
 import { relationLabel } from '../engine/relations';
-import { jobById, jobLevel, LEVEL_NAME, paletteOf } from '../engine/world';
-import { familyMottoOf, lifeStageOf, lifeStageProgress } from '../engine/life';
+import { jobById, jobLevel, LEVEL_NAME } from '../engine/world';
+import { familyMottoOf, lifeStageOf, lifeStageProgress, monthNameOf } from '../engine/life';
 import { PortraitFrame } from './PortraitFrame';
-import { drawPerson } from './art/person';
 import { eduName, originBadge, pct } from './format';
 import type { Run, Modal } from './types';
 import './panel.css';
-
-/** 像素小头像：24×32 的 drawPerson 画进 canvas，整数倍放大 */
-export function Avatar({ s, m, scale = 2 }: { s: GameState; m: Member; scale?: number }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const age = ageOf(s, m);
-  useEffect(() => {
-    const c = ref.current;
-    const g = c?.getContext('2d');
-    if (!c || !g) return;
-    g.clearRect(0, 0, 24, 32);
-    const pal = paletteOf(s.year).c;
-    g.fillStyle = pal[3];
-    g.fillRect(0, 0, 24, 32);
-    g.fillStyle = pal[4];
-    g.fillRect(0, 26, 24, 6);
-    drawPerson(g, 0, 0, { sex: m.sex, age, year: s.year, seed: Number(m.id.replace(/\D/g, '')) || 1, frame: 0, pal });
-  }, [s.year, m.id, m.sex, age]);
-  return <canvas ref={ref} width={24} height={32} className={`p-avatar ${m.alive ? '' : 'dead'}`} style={{ width: 24 * scale, height: 32 * scale }} aria-hidden="true" />;
-}
 
 export function Bar({ label, value, max, text, tone }: { label: string; value: number; max: number; text?: string; tone?: 'ok' | 'warn' | 'bad' }) {
   return (
@@ -161,6 +140,16 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
           })}
         </div>
       </div>
+      {s.monthLog && s.monthLog.length > 0 && (
+        <section className="p-mlog" aria-label="今年手记">
+          <div className="p-mlog-h"><b>今年手记</b><small>已记 {s.monthLog.length} 条</small></div>
+          <ul>
+            {[...s.monthLog].reverse().slice(0, 6).map((item, idx) => (
+              <li key={idx}><i>{monthNameOf(item.month)}</i><span>{item.text}</span></li>
+            ))}
+          </ul>
+        </section>
+      )}
       {GROUPS.map((g) => (
         <section key={g.name} className="p-group">
           <h4 className="p-h4">{g.name}</h4>

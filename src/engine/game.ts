@@ -407,6 +407,13 @@ export const ACTIONS: { id: ActionId; name: string; desc: string }[] = [
 
 export const currentMonth = (s: GameState): number => Math.max(1, Math.min(12, s.month ?? 1));
 
+function pushMonthLog(s: GameState, text: string, m?: number): void {
+  if (!text) return;
+  const list = (s.monthLog ??= []);
+  list.push({ month: m ?? currentMonth(s), text });
+  if (list.length > 24) list.splice(0, list.length - 24);
+}
+
 function consumeMonth(s: GameState): void {
   s.ap = Math.max(0, s.ap - 1);
   const cur = currentMonth(s);
@@ -422,9 +429,12 @@ export function nextMonth(s: GameState): string {
     endPlan(s);
     return '一年的月份走完了，且看今年世事。';
   }
+  const m = currentMonth(s);
   consumeMonth(s);
-  for (const m of home(s)) m.health = clampHealth(m.health + 1);
-  return `光阴一晃，到了 ${s.month} 月。`;
+  for (const x of home(s)) x.health = clampHealth(x.health + 1);
+  const msg = `光阴一晃，到了 ${s.month} 月。`;
+  pushMonthLog(s, '静度本月，一家人休养生息。', m);
+  return msg;
 }
 
 /** 钱不够时成亲会赊欠：返回要赊的数额（0 表示够用） */
@@ -558,8 +568,10 @@ export function act(s: GameState, id: ActionId, target?: string): string {
       break;
     }
   }
+  const m = currentMonth(s);
   consumeMonth(s);
   s.acted.push(id);
+  pushMonthLog(s, msg, m);
   return msg;
 }
 
@@ -580,14 +592,17 @@ export function visitNeighbor(s: GameState, id: string): string {
   if (s.assets.cash >= cost) s.assets.cash -= cost;
   nb.relation = clamp(nb.relation + ri(s, 7, 13), 0, 100);
   s.rep = clamp(s.rep + 1, 0, 100);
+  const mon = currentMonth(s);
   consumeMonth(s);
   s.acted.push('neighbor');
+  let msg = `带着点心去${nb.name}家坐了坐，相谈甚欢（好感 ${nb.relation}）。`;
   if (nb.relation >= 75 && chance(s, 0.35)) {
     const gift = 1.2 * f;
     s.assets.cash += gift;
-    return `去${nb.name}家串门，临走塞回一包干粮和谢礼（值 ${moneyText(s, gift)}）。`;
+    msg = `去${nb.name}家串门，临走塞回一包干粮和谢礼（值 ${moneyText(s, gift)}）。`;
   }
-  return `带着点心去${nb.name}家坐了坐，相谈甚欢（好感 ${nb.relation}）。`;
+  pushMonthLog(s, msg, mon);
+  return msg;
 }
 
 /** 左邻右舍互动：搭伙帮衬（好感 >= 50） */
@@ -604,9 +619,12 @@ export function tradeNeighbor(s: GameState, id: string): string {
   nb.relation = clamp(nb.relation + 3, 0, 100);
   const a = actor(s);
   if (chance(s, 0.3)) a.talents.social = clamp(a.talents.social + 1, 1, 10);
+  const mon = currentMonth(s);
   consumeMonth(s);
   s.acted.push('neighbor');
-  return `与${nb.name}（${nb.role}）搭伙忙活了一阵，分得 ${moneyText(s, gain)}。`;
+  const msg = `与${nb.name}（${nb.role}）搭伙忙活了一阵，分得 ${moneyText(s, gain)}。`;
+  pushMonthLog(s, msg, mon);
+  return msg;
 }
 
 /** 左邻右舍互动：周转借钱（好感 >= 60，每年限一次，记人情不计息） */
@@ -624,9 +642,12 @@ export function borrowNeighbor(s: GameState, id: string): string {
   nb.helped = true;
   nb.relation = clamp(nb.relation - 5, 0, 100);
   s.favors.push({ who: `${nb.name}（邻里）`, kind: '欠人情', value: 1, year: s.year });
+  const mon = currentMonth(s);
   consumeMonth(s);
   s.acted.push('neighbor');
-  return `向${nb.name}周转了 ${moneyText(s, loan)}，记下人情，不计利息。`;
+  const msg = `向${nb.name}周转了 ${moneyText(s, loan)}，记下人情，不计利息。`;
+  pushMonthLog(s, msg, mon);
+  return msg;
 }
 
 /** 家族旁支互动：走动/寄家书 */
@@ -638,15 +659,20 @@ export function visitBranch(s: GameState, memberId: string): string {
   if (!m || !m.alive || !m.away) return '这位亲眷不在旁支名单里';
   const f = factor(s);
   s.rep = clamp(s.rep + 2, 0, 100);
+  const mon = currentMonth(s);
   consumeMonth(s);
   s.acted.push('branch');
+  let msg = '';
   if (chance(s, 0.45)) {
     s.favors.push({ who: `${m.name}（旁支）`, kind: '人欠我们', value: 1, year: s.year });
-    return `走动了${m.name}一家，帮着照应了些难处，他们记着这份情。`;
+    msg = `走动了${m.name}一家，帮着照应了些难处，他们记着这份情。`;
+  } else {
+    const gift = 1.1 * f;
+    s.assets.cash += gift;
+    msg = `去看了${m.name}一家，带回些特产与心意（值 ${moneyText(s, gift)}）。`;
   }
-  const gift = 1.1 * f;
-  s.assets.cash += gift;
-  return `去看了${m.name}一家，带回些特产与心意（值 ${moneyText(s, gift)}）。`;
+  pushMonthLog(s, msg, mon);
+  return msg;
 }
 
 export function careerOptions(s: GameState): { inherit: string | null; fresh: { id: string; name: string }[] } {
@@ -969,6 +995,7 @@ export function settleYear(s: GameState): void {
   s.suitors = [];
   s.orphans = [];
   s.month = 1;
+  s.monthLog = [];
   s.ap = MONTH_AP;
   // 左邻右舍：随年份增长年龄，年事太高则由后辈接手邻屋
   const nbs = ensureNeighbors(s);

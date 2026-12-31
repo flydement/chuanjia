@@ -100,8 +100,18 @@ export default function Tree({ s }: { s: GameState }) {
     if (!drag.current?.moved) setPick(m);
   };
   const pj = pick ? jobById(pick.job) : null;
+  const aliveCount = s.members.filter((m) => m.alive).length;
+  const branchCount = s.members.filter((m) => m.alive && m.away).length;
+  const focusHead = (): void => {
+    const w = wrap.current;
+    if (w && hp) w.scrollTo({ left: Math.max(0, hp.x - w.clientWidth / 2 + BW / 2), top: Math.max(0, hp.y - w.clientHeight / 2 + BH / 2), behavior: 'smooth' });
+  };
   return (
     <div className="p-treebox">
+      <div className="p-tree-bar">
+        <span className="p-tree-stat">共 {s.members.length} 人 · 在世 {aliveCount} · 旁支 {branchCount} · 第 {rows.length} 代</span>
+        <button type="button" className="p-btn ghost" style={{ minHeight: 28, padding: '2px 8px', fontSize: 12 }} onClick={focusHead}>定位当家</button>
+      </div>
       <div className="p-hint">按住拖动 · 点人看详情　<i className="k head" />当家人链　<i className="k adopt" />领养　<i className="k dead" />已故</div>
       <div className="p-tree-wrap" ref={wrap} tabIndex={0} aria-label="家谱卷轴，可左右拖动" onPointerDown={down} onPointerMove={move} onPointerUp={() => setTimeout(() => { drag.current = null; }, 0)}>
         <svg width={width} height={height} className="p-tree" role="img" aria-label="家谱树">
@@ -128,10 +138,10 @@ export default function Tree({ s }: { s: GameState }) {
             const b = originBadge(m);
             return (
               <g key={m.id} transform={`translate(${p.x},${p.y})`} className={`p-tn ${m.sex} ${m.alive ? '' : 'dead'} ${chain.has(m.id) ? 'chain' : ''} ${isHead ? 'head' : ''} ${m.origin !== 'birth' ? 'adopt' : ''}`} onClick={() => click(m)} tabIndex={0} role="button" aria-label={`${m.name}，${m.alive ? `${ageOf(s, m)}岁` : '已故'}`} onKeyDown={(e) => { if (e.key === 'Enter') setPick(m); }}>
-                <rect width={BW} height={BH} />
+                <rect width={BW} height={BH} rx={6} ry={6} />
                 <text x={5} y={16} className="n">{m.name}</text>
                 <text x={5} y={30} className="s">{m.birth}{m.death ? `–${m.death}` : ''}</text>
-                <text x={5} y={43} className="s">{m.alive ? `${ageOf(s, m)}岁${m.away ? '·外' : ''}` : '已故'}{isHead ? '·当家' : ''}</text>
+                <text x={5} y={43} className="s">{m.alive ? `${ageOf(s, m)}岁${m.away ? '·旁支' : ''}` : '已故'}{isHead ? '·当家' : ''}</text>
                 {b && <text x={BW - 14} y={16} className="b">{b}</text>}
               </g>
             );

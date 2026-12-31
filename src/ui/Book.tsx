@@ -21,13 +21,18 @@ function sections(s: GameState): Section[] {
 
 export function Book({ s }: { s: GameState }) {
   const [onlyBig, setOnlyBig] = useState(false);
+  const [query, setQuery] = useState('');
   const secs = useMemo(() => sections(s), [s.ledger.length, s.ledger[s.ledger.length - 1]?.text, s.headId]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = [...secs].reverse();
+  const q = query.trim();
   return (
     <div className="tab p-tab p-book">
       <div className="p-book-bar">
         <h3 className="p-h3">传家簿</h3>
         <label className="p-check"><input type="checkbox" checked={onlyBig} onChange={(e) => setOnlyBig(e.target.checked)} />只看大事</label>
+      </div>
+      <div className="p-search">
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="检索传家簿（如：成亲、出生、地产、人名）" aria-label="检索传家簿" />
       </div>
       <div className="p-book-meta">
         <span><b>传承</b> 第 {s.gen} 代</span>
@@ -39,13 +44,14 @@ export function Book({ s }: { s: GameState }) {
       {shown.map((sec, si) => {
         const cur = si === 0;
         const dup = cur && sec.gen > 1 && s.handover ? new Set(s.handover.lines) : null;
-        const list = sec.entries.filter((e) => (onlyBig ? e.big : true) && !(dup && !e.big && dup.has(e.text)));
+        const list = sec.entries.filter((e) => (onlyBig ? e.big : true) && !(dup && !e.big && dup.has(e.text)) && (!q || e.text.includes(q) || String(e.year).includes(q)));
         const byYear: { year: number; items: LedgerEntry[] }[] = [];
         for (const e of [...list].reverse()) {
           const last = byYear[byYear.length - 1];
           if (last && last.year === e.year) last.items.push(e);
           else byYear.push({ year: e.year, items: [e] });
         }
+        if (q && byYear.length === 0) return null;
         return (
           <section key={sec.gen} className="p-page">
             <header className="p-page-h">

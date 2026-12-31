@@ -135,6 +135,9 @@ describe('月度行动与邻里旁支', () => {
     nextMonth(s);
     expect(s.ap).toBe(10);
     expect(currentMonth(s)).toBe(3);
+    expect(s.monthLog?.length).toBe(2);
+    expect(s.monthLog?.[0].month).toBe(1);
+    expect(s.monthLog?.[1].month).toBe(2);
   });
 
   it('左邻右舍可串门、搭伙、周转，家族旁支可走动', () => {
