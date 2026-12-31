@@ -1,3 +1,4 @@
+import { CARDS } from './events';
 import type { GameState, Member } from './types';
 import { act, choose, curCard, endPlan } from './game';
 import { pickOption } from './bot';
@@ -152,11 +153,11 @@ export function trimPics(s: GameState): NonNullable<GameState['pics']> {
  * 推进一年：开始计划 → 逐张自动选普通卡 → 年终结算。
  * 遇到必须玩家拿主意的卡就停在卡上（年份不动）。年份最多 +1。
  */
-export function stepYear(s: GameState): StopKind | null {
+export function stepYear(s: GameState, skipEcho = false): StopKind | null {
   if (s.phase === 'plan') endPlan(s);
   while ((s.phase as string) === 'cards') {
     const stop = mustDecide(s);
-    if (stop) return stop;
+    if (stop && !(skipEcho && stop === 'echo')) return stop;
     const c = curCard(s);
     if (!c) break;
     choose(s, pickOption(s, c.options, true));
@@ -168,6 +169,9 @@ const STOP_TEXT: Record<StopKind, string> = {
   epoch: '遇到时代大事', echo: '旧事有了回响', adopt: '有人托孤，要你拿主意', birth: '家里添了人口', death: '家里有人故去',
   marriage: '家里办了喜事', succession: '该交班了', over: '这一世走到了头',
 };
+/** 快进时替你应下的旧事回响 */
+const echoText = (sm: YearSummary): string => sm.picks.filter((p) => ECHO_TITLES.has(p.title)).map((p) => `；旧事回响——${p.title}：${p.text}`).join('');
+const ECHO_TITLES = new Set(CARDS.filter((c) => c.kind === 'echo').map((c) => c.title));
 const digestLine = (sm: YearSummary): string => {
   const bits: string[] = [];
   for (const t of ['添丁', '故去', '成亲', '外出', '入门'] as const) {
@@ -183,7 +187,7 @@ const digestLine = (sm: YearSummary): string => {
 
 /**
  * 快进到下一件大事，最多 FF_MAX_YEARS 年。
- * onlyMajor：生老嫁娶只记一笔不停下，一直走到交班或非玩家拿主意不可的事。
+ * onlyMajor：生老嫁娶、旧事回响只记一笔不停下，一直走到交班或非玩家拿主意不可的事。
  * 停的条件：时代大事/回响/托孤卡（停在卡上，不替玩家选）、出生、死亡、成亲、交班、终局。
  */
 export function fastForwardBig(s: GameState, max = FF_MAX_YEARS, onlyMajor = false): FastForward {
@@ -193,7 +197,7 @@ export function fastForwardBig(s: GameState, max = FF_MAX_YEARS, onlyMajor = fal
   let pending: GameState | null = null;
   while (s.year < from + max && s.phase === 'plan' && s.year <= END_YEAR) {
     const prev = structuredClone(s);
-    const stop = stepYear(s);
+    const stop = stepYear(s, onlyMajor);
     if (stop) {
       reason = STOP_TEXT[stop];
       rows.push({ year: s.year, text: `${STOP_TEXT[stop]}，先停一停。`, stop });
@@ -202,7 +206,7 @@ export function fastForwardBig(s: GameState, max = FF_MAX_YEARS, onlyMajor = fal
     }
     const sm = buildSummary(prev, s);
     const first = (onlyMajor ? sm.stops.find((x) => x === 'succession' || x === 'over') : sm.stops[0]) ?? null;
-    if (!onlyMajor || sm.stops.length) rows.push({ year: sm.year, text: digestLine(sm), stop: first });
+    if (!onlyMajor || sm.stops.length || echoText(sm)) rows.push({ year: sm.year, text: digestLine(sm) + (onlyMajor ? echoText(sm) : ''), stop: first });
     if (first) {
       reason = STOP_TEXT[first];
       break;

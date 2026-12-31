@@ -1529,12 +1529,16 @@ const KEYS = new Map(CARDS.map((c) => [c.id, c.id.replace(/^\d+s_/, 't_')]));
 export const cardKey = (id: string): string => KEYS.get(id) ?? id;
 /** 同一类事至少隔这么多年再来 */
 export const CARD_GAP = 12;
-/** 越久没见、见得越少，越容易抽到；刚见过的不出。回响由旧事触发，不受限 */
+/** 1840 年以前年头长，隔得更久：差不多一代人遇上一回。回响也一样，免得同一桩旧事年年有人上门 */
+export const cardGap = (year: number, c: Card): number => (c.kind === 'echo' ? 40 : year < MODERN_YEAR ? 30 : CARD_GAP);
+/** 越久没见、见得越少，越容易抽到；刚见过的不出 */
 export function freshness(s: GameState, c: Card): number {
   const log = s.cardLog?.[cardKey(c.id)];
-  if (!log || c.kind === 'echo') return 1;
+  if (!log) return 1;
   const gap = s.year - log[0];
-  return gap < CARD_GAP ? 0 : Math.min(1, gap / 50) / (1 + log[1] * 0.5);
+  if (gap < cardGap(s.year, c)) return 0;
+  if (c.kind === 'echo') return 1;
+  return Math.min(1, gap / 50) / (1 + Math.min(log[1], 6) * 0.5);
 }
 /** 把卡变成眼下的样子：换上年代说法，点到具体的家人。同一年里反复调用结果一样 */
 export function resolveCard(s: GameState, c: Card): Card {
@@ -1569,7 +1573,8 @@ export function endPlan(s: GameState): void {
   if (s.phase !== 'plan') return;
   const epoch = CARDS.filter((c) => c.kind === 'epoch' && c.when(s) && !s.seen.includes(c.id)).map((c) => c.id);
   const roll = rnd(s);
-  const n = ageOf(s, actor(s)) < 18 ? 1 : roll < 0.3 ? 3 : roll < 0.8 ? 2 : 1;
+  // 古代的日子过得慢些，平常年份一件事，有的年份风平浪静
+  const n = s.year < MODERN_YEAR ? (roll < 0.25 ? 2 : roll < 0.85 ? 1 : 0) : ageOf(s, actor(s)) < 18 ? 1 : roll < 0.3 ? 3 : roll < 0.8 ? 2 : 1;
   s.picks = [];
   const pool = availableCards(s).map((c) => ({ id: c.id, w: c.weight * freshness(s, c) }));
   const picked: string[] = [];

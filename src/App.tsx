@@ -182,7 +182,7 @@ export default function App() {
               </button>
               <button className="btn in-bar" disabled={busy} onClick={advance} title="直接跳过剩余月份，进入本年事件与结算（快捷键 Y）">过这一年</button>
               <button className="btn" disabled={busy} onClick={fastForward} title="快进到下一件大事，最多 5 年（快捷键 F）">快进 ⏩</button>
-              <button className="btn" disabled={busy} onClick={fastForwardGen} title="一直走到交班；中途碰上大事、病重这些要你拿主意的会停下（快捷键 G）">快进到交班</button>
+              <button className="btn" disabled={busy} onClick={fastForwardGen} title="一直走到交班；碰上时代大事、有人托孤会停下，旧事回响先替你应下，写在汇总里（快捷键 G）">快进到交班</button>
               <button className="btn" data-tour="retire" disabled={busy || ageOf(s, h) < 60} onClick={() => run((g) => retire(g))} title="六十岁后可主动交班">交班</button>
               <span className="bar-sep" />
               <label className="chk"><input type="checkbox" checked={s.wantKids} onChange={() => run((g) => toggleKids(g))} />要孩子</label>

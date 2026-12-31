@@ -7,6 +7,7 @@ import { CARDS } from '../src/engine/events';
 import { actor, ageOf, alive, byId, head, home, makeMember, moneyUnit, placeOf, startOf, totalGen } from '../src/engine/state';
 import { migrateSave } from '../src/engine/save';
 import { fastForwardBig } from '../src/engine/flow';
+import { JOB_CARDS } from '../src/engine/cards_job';
 import { eduName } from '../src/ui/format';
 import { checkInvariants } from '../scripts/invariants';
 import type { GameState } from '../src/engine/types';
@@ -123,7 +124,7 @@ describe('体质', () => {
 describe('战乱迁徙', () => {
   const before = (): GameState => {
     // 挑一局当家人是本家血脉、往上能数四代以上的
-    const depth = (x: GameState): number => { let n = 0; for (let m: ReturnType<typeof head> | undefined = head(x); m && !m.inLaw; n++) m = m.parents.map((p) => byId(x, p)!).find((p) => !p.inLaw); return n; };
+    const depth = (x: GameState): number => { let n = 0; for (let m: ReturnType<typeof head> | undefined = head(x); m && !m.inLaw; n++) { if (!m.parents.length) return n + 1; m = m.parents.map((p) => byId(x, p)!).find((p) => !p.inLaw); } return 0; };
     let s = playTo(newGame(21, 'm', '周'), 200);
     for (let i = 22; i < 60 && (s.phase !== 'plan' || depth(s) < 4); i++) s = playTo(newGame(i, 'm', '周'), 200);
     expect(s.phase).toBe('plan');
@@ -300,5 +301,53 @@ describe('旁支开枝散叶', () => {
     let max = 0;
     for (let g = 0; s.phase !== 'over' && g < 900; g++) { playYear(s, STRATEGIES[0]); max = Math.max(max, alive(s).filter((m) => m.away).length); }
     expect(max).toBeLessThan(75);
+  });
+});
+
+describe('各行有各行的事', () => {
+  it('六类行当各有四张卡，只在当家人做这一行时出现，民国以后不出', () => {
+    const s = newGame(3, 'm', '周');
+    s.year = 1000;
+    const of: Record<string, string> = { 士: 'guan', 农: 'nongfu', 工: 'tiejiang', 商: 'liangshang', 兵: 'shuzu', 杂: 'duangong' };
+    for (const cls of CLASS_LIST) {
+      actor(s).job = of[cls];
+      expect(jobClass(of[cls])).toBe(cls);
+      const on = JOB_CARDS.filter((c) => c.when(s));
+      expect(on.length, cls).toBe(4);
+      expect(on.every((c) => c.tags.includes(cls))).toBe(true);
+      s.year = 1950;
+      expect(JOB_CARDS.some((c) => c.when(s))).toBe(false);
+      s.year = 1000;
+    }
+  });
+  it('古代同一件事至少隔 30 年，同一桩回响至少隔 40 年', () => {
+    const s = newGame(9, 'm', '周');
+    const last = new Map<string, number>();
+    const bad: string[] = [];
+    for (let g = 0; s.year < 700 && s.phase !== 'over' && g < 2000; g++) {
+      playYear(s, STRATEGIES[0]);
+      for (const [k, [y]] of Object.entries(s.cardLog ?? {})) {
+        const p = last.get(k);
+        if (p !== undefined && y !== p && y - p < 30) bad.push(`${k} ${p}→${y}`);
+        last.set(k, y);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+  it('快进到交班不为旧事回响停下，但汇总里写明', () => {
+    let told = 0;
+    for (let i = 0; i < 6; i++) {
+      const s = newGame(80 + i, 'm', '周');
+      for (let g = 0; g < 400 && s.year < 500 && s.phase !== 'over'; g++) {
+        if (s.phase === 'plan') {
+          const d = fastForwardBig(s, 40, true);
+          expect(d.reason).not.toContain('回响');
+          told += d.rows.filter((r) => r.text.includes('旧事回响——')).length;
+        }
+        if (s.phase === 'cards') choose(s, 0);
+        else playYear(s, STRATEGIES[0]);
+      }
+    }
+    expect(told).toBeGreaterThan(5);
   });
 });

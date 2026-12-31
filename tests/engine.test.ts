@@ -182,23 +182,30 @@ describe('家庭与生育', () => {
     expect(act(s, 'adopt')).toContain('够多');
   });
   it('兄弟姐妹成家两三年后分出去，家里不再堆孩子', () => {
-    const s = newGame(12, 'm');
-    s.year = 1860;
-    const sib = s.members.find((m) => m.id !== s.headId)!;
-    sib.birth = s.year - 25;
-    const p = makeMember(s, { sex: sib.sex === 'm' ? 'f' : 'm', name: '路氏', birth: s.year - 22, spouseId: sib.id, inLaw: true });
-    sib.spouseId = p.id;
-    sib.wed = p.wed = s.year;
-    s.members.push(p);
-    for (let i = 0; i < 4; i++) {
-      s.phase = 'plan';
-      endPlan(s);
-      let g = 0;
-      while ((s.phase as string) === 'cards' && g++ < 10) choose(s, 0);
+    // 年轻人也可能碰巧病故，所以多看几局：两口子都在世的，一户不落都分了出去
+    let couples = 0;
+    for (let seed = 12; seed < 32; seed++) {
+      const s = newGame(seed, 'm');
+      s.year = 1860;
+      const sib = s.members.find((m) => m.id !== s.headId)!;
+      sib.birth = s.year - 25;
+      const p = makeMember(s, { sex: sib.sex === 'm' ? 'f' : 'm', name: '路氏', birth: s.year - 22, spouseId: sib.id, inLaw: true });
+      sib.spouseId = p.id;
+      sib.wed = p.wed = s.year;
+      s.members.push(p);
+      for (let i = 0; i < 4; i++) {
+        s.phase = 'plan';
+        endPlan(s);
+        let g = 0;
+        while ((s.phase as string) === 'cards' && g++ < 10) choose(s, 0);
+      }
+      if (!sib.alive || !p.alive) continue;
+      couples++;
+      expect(sib.away, `种子 ${seed}`).toBe(true);
+      expect(p.away, `种子 ${seed}`).toBe(true);
+      expect(s.ledger.some((l) => l.text.includes('另过')), `种子 ${seed}`).toBe(true);
     }
-    expect(sib.away).toBe(true);
-    expect(p.away).toBe(true);
-    expect(s.ledger.some((l) => l.text.includes('另过'))).toBe(true);
+    expect(couples).toBeGreaterThanOrEqual(15);
   });
 });
 
