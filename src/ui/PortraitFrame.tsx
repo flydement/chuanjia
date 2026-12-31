@@ -11,21 +11,39 @@ interface PortraitFrameProps {
   size?: 'sm' | 'md' | 'lg';
   dead?: boolean;
   showBadge?: boolean;
-  /** 仅主角（当家人）使用正式立绘；其余角色使用多样式 SVG 占位 */
+  /** 仅主角（当家人）使用正式立绘；其余角色使用统一风格 SVG 占位 */
   usePortrait?: boolean;
-  /** 用于稳定生成不同配色/样式的种子 */
+  /** 用于稳定分配服饰色系的种子 */
   seed?: string | number;
-  /** 占位图显示的姓氏/字印（默认取 name 首字） */
+  /** 占位图角落姓氏小印（默认取 name 首字） */
   monogram?: string;
 }
 
-const CARD_PALETTES = [
-  { bg: '#e8dcc8', band: '#c9b08c', ink: '#4a3728', accent: '#9e5a3c', soft: '#f6efe2' }, // 暖赭
-  { bg: '#dbe3d6', band: '#a5b89e', ink: '#2d3f2e', accent: '#5a7d58', soft: '#eef4ea' }, // 竹青
-  { bg: '#d9dfe6', band: '#9eadbc', ink: '#2a3846', accent: '#4b6c88', soft: '#edf2f6' }, // 靛灰
-  { bg: '#ebe0cf', band: '#d2b483', ink: '#4d3a1f', accent: '#b37a32', soft: '#f8f2e7' }, // 秋杏
-  { bg: '#e3d9dd', band: '#b9a1aa', ink: '#422c35', accent: '#8c5368', soft: '#f4edf0' }, // 藕荷
-  { bg: '#d9e3e2', band: '#9cb7b4', ink: '#263d3b', accent: '#41736e', soft: '#ecf3f2' }, // 黛绿
+export type SvgAgeStage = 'child' | 'youth' | 'adult' | 'middle' | 'elder';
+
+const SVG_STAGE_LABEL: Record<SvgAgeStage, string> = {
+  child: '儿童',
+  youth: '青年',
+  adult: '成年',
+  middle: '中年',
+  elder: '老年',
+};
+
+function svgAgeStageOf(age: number): SvgAgeStage {
+  if (age < 12) return 'child';
+  if (age < 25) return 'youth';
+  if (age < 40) return 'adult';
+  if (age < 60) return 'middle';
+  return 'elder';
+}
+
+const GARMENT_PALETTES = [
+  { cloth: '#6f5242', trim: '#d9c1a0', bg: '#efe4d2', wall: '#d9c6a8', bokeh: '#fff8e8' }, // 暖褐
+  { cloth: '#4c6654', trim: '#cfd9c6', bg: '#e6eee3', wall: '#c7d3c2', bokeh: '#f4f9f1' }, // 竹青
+  { cloth: '#455a6b', trim: '#cfd8df', bg: '#e4eaf0', wall: '#c5d0db', bokeh: '#f3f7fa' }, // 靛蓝
+  { cloth: '#7d5f41', trim: '#e6d3b3', bg: '#f1e7d6', wall: '#d8c5a8', bokeh: '#fbf5ea' }, // 赭黄
+  { cloth: '#694e5a', trim: '#dfd0d6', bg: '#eee5e9', wall: '#d3c2ca', bokeh: '#faf4f6' }, // 藕褐
+  { cloth: '#3f5f5c', trim: '#c7d9d7', bg: '#e3eceb', wall: '#c2d3d1', bokeh: '#f2f7f6' }, // 黛青
 ];
 
 function hashSeed(input: string | number): number {
@@ -39,9 +57,210 @@ function hashSeed(input: string | number): number {
 }
 
 /**
+ * 统一风格的 SVG 半身立绘占位：
+ * - 同一构图、同一线条粗细、同一暖日庭院散景背景
+ * - 清晰区分 男女 × 五个年龄段（儿童 / 青年 / 成年 / 中年 / 老年）
+ * - 服饰色系按 seed 微调，角落配姓氏小印方便辨识
+ */
+function UnifiedSvgPortrait({
+  sex,
+  stage,
+  era,
+  pal,
+  ch,
+}: {
+  sex: Sex;
+  stage: SvgAgeStage;
+  era: string;
+  pal: (typeof GARMENT_PALETTES)[number];
+  ch: string;
+}) {
+  const ink = '#2d231d';
+  const skin = stage === 'elder' ? '#e7d0bc' : '#efd5be';
+  const skinShadow = '#dfbda1';
+  const hair = stage === 'elder' ? '#8c8780' : stage === 'middle' ? '#3a3430' : '#261f1b';
+  const hairHi = stage === 'elder' ? '#b8b3ac' : '#4a413b';
+
+  // 年龄段比例（头径、肩宽、头部位置、颈宽）
+  const metrics: Record<SvgAgeStage, { headY: number; rx: number; ry: number; shL: number; shR: number; shY: number; neckW: number }> = {
+    child:  { headY: 70, rx: 19, ry: 20, shL: 28, shR: 92, shY: 112, neckW: 6 },
+    youth:  { headY: 62, rx: 18, ry: 22, shL: 21, shR: 99, shY: 106, neckW: 7.5 },
+    adult:  { headY: 60, rx: 19, ry: 23, shL: 16, shR: 104, shY: 104, neckW: 8.5 },
+    middle: { headY: 60, rx: 20, ry: 23, shL: 13, shR: 107, shY: 103, neckW: 9.5 },
+    elder:  { headY: 63, rx: 19.5, ry: 22, shL: 17, shR: 103, shY: 108, neckW: 8.5 },
+  };
+  const m = metrics[stage];
+  const neckTop = m.headY + m.ry - 4;
+  const neckBot = m.shY + 8;
+
+  return (
+    <g>
+      {/* 统一暖日庭院散景背景 */}
+      <rect width="120" height="150" fill={pal.bg} />
+      <rect x="0" y="34" width="120" height="116" fill={pal.wall} opacity="0.45" />
+      <circle cx="24" cy="30" r="18" fill={pal.bokeh} opacity="0.72" />
+      <circle cx="96" cy="40" r="22" fill={pal.bokeh} opacity="0.48" />
+      <circle cx="16" cy="96" r="14" fill={pal.wall} opacity="0.35" />
+      <line x1="0" y1="34" x2="120" y2="34" stroke={pal.wall} strokeWidth="2" opacity="0.6" />
+
+      {/* 后发（女） */}
+      {sex === 'f' && stage === 'child' && (
+        <g fill={hair} stroke={ink} strokeWidth="2" strokeLinejoin="round">
+          <circle cx={60 - m.rx - 3} cy={m.headY - 12} r="8" />
+          <circle cx={60 + m.rx + 3} cy={m.headY - 12} r="8" />
+          <circle cx={60 - m.rx - 3} cy={m.headY - 12} r="2.2" fill={pal.trim} stroke="none" />
+          <circle cx={60 + m.rx + 3} cy={m.headY - 12} r="2.2" fill={pal.trim} stroke="none" />
+        </g>
+      )}
+      {sex === 'f' && stage === 'youth' && (
+        <path
+          d={`M${60 - m.rx - 2} ${m.headY - 2} C${60 - m.rx - 6} ${m.headY + 26}, ${60 - m.rx - 2} ${m.headY + 38}, ${60 - m.rx + 6} ${m.headY + 42} L${60 + m.rx - 6} ${m.headY + 42} C${60 + m.rx + 2} ${m.headY + 38}, ${60 + m.rx + 6} ${m.headY + 26}, ${60 + m.rx + 2} ${m.headY - 2} Z`}
+          fill={hair}
+          stroke={ink}
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+      )}
+      {sex === 'f' && (stage === 'adult' || stage === 'middle' || stage === 'elder') && (
+        <g fill={hair} stroke={ink} strokeWidth="2">
+          <ellipse cx="60" cy={m.headY - m.ry + 1} rx={stage === 'elder' ? 11 : 12.5} ry={stage === 'elder' ? 7.5 : 8.5} />
+          {stage !== 'middle' && (
+            <line x1="49" y1={m.headY - m.ry + 2} x2="73" y2={m.headY - m.ry - 3} stroke={pal.trim} strokeWidth="2.4" strokeLinecap="round" />
+          )}
+        </g>
+      )}
+
+      {/* 清代男子长辫（后侧） */}
+      {sex === 'm' && era === 'qing' && stage !== 'elder' && (
+        <path
+          d={`M${60 + m.rx - 1} ${m.headY + 6} C${60 + m.rx + 6} ${m.headY + 20}, ${60 + m.rx + 5} ${m.headY + 34}, ${60 + m.rx + 1} ${m.headY + 44}`}
+          fill="none"
+          stroke={hair}
+          strokeWidth="5"
+          strokeLinecap="round"
+        />
+      )}
+
+      {/* 颈部 */}
+      <path
+        d={`M${60 - m.neckW} ${neckTop} L${60 + m.neckW} ${neckTop} L${60 + m.neckW + 2} ${neckBot} L${60 - m.neckW - 2} ${neckBot} Z`}
+        fill={skin}
+        stroke={ink}
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <ellipse cx="60" cy={neckTop + 3} rx={m.neckW} ry="3.2" fill={skinShadow} opacity="0.65" />
+
+      {/* 肩部与服饰 */}
+      <path
+        d={`M${m.shL - 8} 150 C${m.shL - 4} ${m.shY + 14}, ${m.shL + 10} ${m.shY}, ${60 - m.neckW - 2} ${m.shY - 2} L${60 + m.neckW + 2} ${m.shY - 2} C${m.shR - 10} ${m.shY}, ${m.shR + 4} ${m.shY + 14}, ${m.shR + 8} 150 Z`}
+        fill={pal.cloth}
+        stroke={ink}
+        strokeWidth="2.2"
+        strokeLinejoin="round"
+      />
+      {/* 衣领细节（按年代微调，保持统一线条） */}
+      {era === 'qing' && (
+        <g stroke={pal.trim} strokeWidth="2.2" fill="none" strokeLinecap="round">
+          <path d={`M${60 - m.neckW - 1} ${m.shY} L60 ${m.shY + 10} L${60 + m.neckW + 1} ${m.shY}`} />
+          <path d={`M60 ${m.shY + 10} L76 ${m.shY + 28} L82 150`} />
+        </g>
+      )}
+      {era === 'republic' && (
+        <g stroke={pal.trim} strokeWidth="2" fill="none" strokeLinecap="round">
+          <path d={`M${60 - m.neckW - 2} ${m.shY} L60 ${m.shY + 13} L${60 + m.neckW + 2} ${m.shY}`} />
+          <line x1="60" y1={m.shY + 13} x2="60" y2="150" />
+        </g>
+      )}
+      {(era === 'midcentury' || era === 'contemporary') && (
+        <g stroke={pal.trim} strokeWidth="2" fill="none" strokeLinejoin="round">
+          <path d={`M${60 - m.neckW - 2} ${m.shY - 1} L${60 - 11} ${m.shY + 14} L60 ${m.shY + 9} L${60 + 11} ${m.shY + 14} L${60 + m.neckW + 2} ${m.shY - 1}`} />
+          <line x1="60" y1={m.shY + 9} x2="60" y2="150" opacity="0.65" />
+        </g>
+      )}
+
+      {/* 头部轮廓（无违和五官简笔画，保持统一清爽） */}
+      <ellipse cx={60 - m.rx} cy={m.headY + 2} rx="3.8" ry="6" fill={skin} stroke={ink} strokeWidth="1.8" />
+      <ellipse cx={60 + m.rx} cy={m.headY + 2} rx="3.8" ry="6" fill={skin} stroke={ink} strokeWidth="1.8" />
+      <ellipse cx="60" cy={m.headY} rx={m.rx} ry={m.ry} fill={skin} stroke={ink} strokeWidth="2.2" />
+
+      {/* 柔和腮红/面颊光影 */}
+      <ellipse cx={60 - m.rx * 0.45} cy={m.headY + 6} rx="4" ry="2" fill="#e59a84" opacity={stage === 'child' ? 0.36 : 0.22} />
+      <ellipse cx={60 + m.rx * 0.45} cy={m.headY + 6} rx="4" ry="2" fill="#e59a84" opacity={stage === 'child' ? 0.36 : 0.22} />
+
+      {/* 前发（男 / 女 × 5 年龄段） */}
+      {sex === 'm' && era === 'qing' ? (
+        <path
+          d={`M${60 - m.rx} ${m.headY - 4} C${60 - m.rx} ${m.headY - m.ry - 2}, ${60 + m.rx} ${m.headY - m.ry - 2}, ${60 + m.rx} ${m.headY - 4} C${60 + m.rx - 4} ${m.headY - 16}, ${60 - m.rx + 4} ${m.headY - 16}, ${60 - m.rx} ${m.headY - 4} Z`}
+          fill={hair}
+          opacity="0.32"
+        />
+      ) : sex === 'm' ? (
+        <path
+          d={
+            stage === 'child'
+              ? `M${60 - m.rx - 1} ${m.headY - 2} C${60 - m.rx - 2} ${m.headY - m.ry - 6}, ${60 + m.rx + 2} ${m.headY - m.ry - 6}, ${60 + m.rx + 1} ${m.headY - 2} C${60 + 10} ${m.headY - 11}, ${60 - 6} ${m.headY - 9}, ${60 - m.rx - 1} ${m.headY - 2} Z`
+              : stage === 'elder'
+                ? `M${60 - m.rx} ${m.headY - 3} C${60 - m.rx - 1} ${m.headY - m.ry - 3}, ${60 + m.rx + 1} ${m.headY - m.ry - 3}, ${60 + m.rx} ${m.headY - 3} C${60 + 12} ${m.headY - 14}, ${60 - 12} ${m.headY - 14}, ${60 - m.rx} ${m.headY - 3} Z`
+                : `M${60 - m.rx - 1} ${m.headY - 3} C${60 - m.rx - 2} ${m.headY - m.ry - 5}, ${60 + m.rx + 2} ${m.headY - m.ry - 5}, ${60 + m.rx + 1} ${m.headY - 3} C${60 + 8} ${m.headY - 14}, ${60 - 10} ${m.headY - 10}, ${60 - m.rx - 1} ${m.headY - 3} Z`
+          }
+          fill={hair}
+          stroke={ink}
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+      ) : (
+        <path
+          d={
+            stage === 'child'
+              ? `M${60 - m.rx - 1} ${m.headY - 1} C${60 - m.rx - 2} ${m.headY - m.ry - 4}, ${60 + m.rx + 2} ${m.headY - m.ry - 4}, ${60 + m.rx + 1} ${m.headY - 1} C${60 + 10} ${m.headY - 10}, 60 ${m.headY - 13}, ${60 - 10} ${m.headY - 10} Z`
+              : `M${60 - m.rx - 1} ${m.headY - 1} C${60 - m.rx - 2} ${m.headY - m.ry - 5}, ${60 + m.rx + 2} ${m.headY - m.ry - 5}, ${60 + m.rx + 1} ${m.headY - 1} C${60 + 11} ${m.headY - 12}, 60 ${m.headY - 15}, ${60 - 11} ${m.headY - 12} Z`
+          }
+          fill={hair}
+          stroke={ink}
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+      )}
+
+      {/* 头发高光弧线 */}
+      <path
+        d={`M${60 - 9} ${m.headY - m.ry + 6} Q60 ${m.headY - m.ry + 3} ${60 + 9} ${m.headY - m.ry + 6}`}
+        fill="none"
+        stroke={hairHi}
+        strokeWidth="2"
+        strokeLinecap="round"
+        opacity="0.7"
+      />
+
+      {/* 中年鬓角微霜 */}
+      {stage === 'middle' && (
+        <>
+          <line x1={60 - m.rx + 1} y1={m.headY - 4} x2={60 - m.rx + 1} y2={m.headY + 3} stroke="#b8b3ac" strokeWidth="2.5" strokeLinecap="round" />
+          <line x1={60 + m.rx - 1} y1={m.headY - 4} x2={60 + m.rx - 1} y2={m.headY + 3} stroke="#b8b3ac" strokeWidth="2.5" strokeLinecap="round" />
+        </>
+      )}
+
+      {/* 老年男子温和胡须剪影 */}
+      {sex === 'm' && stage === 'elder' && (
+        <path
+          d={`M${60 - 10} ${m.headY + 11} Q60 ${m.headY + 16} ${60 + 10} ${m.headY + 11} C${60 + 8} ${m.headY + 18}, ${60 - 8} ${m.headY + 18}, ${60 - 10} ${m.headY + 11} Z`}
+          fill={hair}
+          opacity="0.82"
+        />
+      )}
+
+      {/* 角落姓氏小印（统一位置与尺寸，方便辨认角色） */}
+      <rect x="88" y="10" width="22" height="22" rx="5" fill={pal.cloth} stroke={pal.trim} strokeWidth="1.5" />
+      <text x="99" y="26" textAnchor="middle" fill={pal.bokeh} fontSize="13" fontWeight="700">{ch}</text>
+    </g>
+  );
+}
+
+/**
  * 角色立绘框：
  * - usePortrait=true（主角/当家人）：使用正式高清立绘
- * - usePortrait=false（其余角色）：按种子渲染多种风格的清爽 SVG 占位（无违和五官简笔画）
+ * - usePortrait=false（其余角色）：统一风格的暖日半身 SVG 占位（男女 × 儿童/青年/成年/中年/老年）
  */
 export function PortraitFrame({
   sex,
@@ -56,30 +275,31 @@ export function PortraitFrame({
   monogram,
 }: PortraitFrameProps) {
   const slot = resolvePortraitSlot(sex, age, year);
+  const svgStage = svgAgeStageOf(age);
   const src = usePortrait ? portraitUrlOf(slot) : null;
   const [failed, setFailed] = useState(false);
   useEffect(() => { setFailed(false); }, [src]);
 
   const h = hashSeed(seed ?? name ?? `${sex}-${age}-${year}`);
-  const pal = CARD_PALETTES[h % CARD_PALETTES.length];
-  const styleKind = h % 4; // 4 种不同构图的 SVG 占位样式
+  const pal = GARMENT_PALETTES[h % GARMENT_PALETTES.length];
   const ch = (monogram ?? name?.slice(0, 1) ?? (sex === 'm' ? '男' : '女')).slice(0, 1);
   const showImg = !!src && !failed;
-  const roleTag = age < 12 ? '幼' : age < 18 ? '少' : age >= 60 ? '长' : sex === 'f' ? '女' : '男';
+  const stageText = SVG_STAGE_LABEL[svgStage];
+  const sexText = sex === 'f' ? '女' : '男';
 
   return (
     <figure
       className={`pf-frame pf-${size} ${showImg ? `pf-stage-${slot.stage}` : 'pf-placeholder'} ${dead ? 'pf-dead' : ''}`}
-      title={`${name ? `${name} · ` : ''}${slot.eraLabel} · ${slot.stageLabel}${usePortrait ? '' : '（成为当家后解锁立绘）'}`}
+      title={`${name ? `${name} · ` : ''}${slot.eraLabel} · ${stageText}${usePortrait ? '' : '（成为当家后解锁立绘）'}`}
       data-portrait-slot={slot.id}
-      data-portrait-mode={showImg ? 'image' : `svg-${styleKind}`}
+      data-portrait-mode={showImg ? 'image' : `svg-${sex}-${svgStage}`}
     >
       <div className="pf-inner">
         {showImg ? (
           <img
             className="pf-img"
             src={src}
-            alt={name ? `${name}的立绘` : `${slot.eraLabel}${slot.stageLabel}立绘`}
+            alt={name ? `${name}的立绘` : `${slot.eraLabel}${stageText}立绘`}
             loading="lazy"
             onError={() => setFailed(true)}
           />
@@ -88,68 +308,16 @@ export function PortraitFrame({
             className="pf-fallback"
             viewBox="0 0 120 150"
             role="img"
-            aria-label={name ? `${name}的头像占位` : `${slot.eraLabel}${slot.stageLabel}头像占位`}
+            aria-label={name ? `${name}（${sexText}·${stageText}）` : `${slot.eraLabel}${sexText}${stageText}`}
           >
-            {/* 底色 */}
-            <rect width="120" height="150" fill={pal.bg} />
-
-            {/* 样式 0：月窗剪影 + 姓氏小印 */}
-            {styleKind === 0 && (
-              <>
-                <circle cx="60" cy="64" r="42" fill={pal.soft} stroke={pal.band} strokeWidth="3" />
-                <path d="M26 150 C28 118, 42 104, 60 104 C78 104, 92 118, 94 150 Z" fill={pal.ink} opacity="0.88" />
-                <circle cx="60" cy="62" r="19" fill={pal.ink} opacity="0.88" />
-                {sex === 'f' && <circle cx="60" cy="40" r="8" fill={pal.ink} opacity="0.88" />}
-                {age >= 60 && <path d="M46 54 Q60 44 74 54" fill="none" stroke={pal.soft} strokeWidth="3" opacity="0.7" />}
-                <rect x="86" y="14" width="22" height="22" rx="4" fill={pal.accent} />
-                <text x="97" y="30" textAnchor="middle" fill="#fffaf0" fontSize="13" fontWeight="700">{ch}</text>
-              </>
-            )}
-
-            {/* 样式 1：典雅字印卡（姓氏大字 + 窗格角标） */}
-            {styleKind === 1 && (
-              <>
-                <rect x="10" y="10" width="100" height="130" rx="8" fill={pal.soft} stroke={pal.band} strokeWidth="3" />
-                <rect x="16" y="16" width="88" height="118" rx="5" fill="none" stroke={pal.accent} strokeWidth="1.5" strokeDasharray="4 3" opacity="0.7" />
-                <circle cx="60" cy="66" r="30" fill={pal.accent} opacity="0.14" />
-                <text x="60" y="84" textAnchor="middle" fill={pal.ink} fontSize="50" fontWeight="700">{ch}</text>
-                <rect x="34" y="106" width="52" height="18" rx="9" fill={pal.band} />
-                <text x="60" y="119" textAnchor="middle" fill={pal.ink} fontSize="11" fontWeight="700">{slot.stageLabel} · {roleTag}</text>
-              </>
-            )}
-
-            {/* 样式 2：庭院拱门极简剪影 */}
-            {styleKind === 2 && (
-              <>
-                <path d="M16 150 L16 62 A44 44 0 0 1 104 62 L104 150 Z" fill={pal.soft} stroke={pal.band} strokeWidth="3" />
-                <path d="M22 150 C25 114, 40 99, 60 99 C80 99, 95 114, 98 150 Z" fill={pal.accent} opacity="0.9" />
-                <path d="M48 99 L60 112 L72 99" fill="none" stroke={pal.soft} strokeWidth="3" strokeLinecap="round" />
-                <circle cx="60" cy="66" r="18" fill={pal.ink} opacity="0.86" />
-                {sex === 'f' && <path d="M42 64 C42 46, 78 46, 78 64 L82 88 L72 82 L60 80 L48 82 L38 88 Z" fill={pal.ink} opacity="0.8" />}
-                <rect x="14" y="12" width="22" height="22" rx="11" fill={pal.ink} />
-                <text x="25" y="27" textAnchor="middle" fill={pal.soft} fontSize="12" fontWeight="700">{ch}</text>
-              </>
-            )}
-
-            {/* 样式 3：山水祥云纹章 + 姓名首字 */}
-            {styleKind === 3 && (
-              <>
-                <rect width="120" height="150" fill={pal.soft} />
-                <circle cx="88" cy="34" r="16" fill={pal.accent} opacity="0.26" />
-                <path d="M0 112 Q32 82 64 108 T120 100 L120 150 L0 150 Z" fill={pal.band} opacity="0.85" />
-                <path d="M0 128 Q40 104 82 126 T120 122 L120 150 L0 150 Z" fill={pal.ink} opacity="0.72" />
-                <circle cx="60" cy="62" r="28" fill={pal.accent} stroke={pal.soft} strokeWidth="4" />
-                <text x="60" y="73" textAnchor="middle" fill="#fffaf0" fontSize="30" fontWeight="700">{ch}</text>
-                <text x="60" y="140" textAnchor="middle" fill={pal.soft} fontSize="11" fontWeight="700">{slot.stageLabel}</text>
-              </>
-            )}
+            <UnifiedSvgPortrait sex={sex} stage={svgStage} era={slot.era} pal={pal} ch={ch} />
           </svg>
         )}
       </div>
       {showBadge && (
         <figcaption className="pf-badge">
-          <span>{slot.stageLabel}</span>
-          <small>{usePortrait ? slot.eraLabel : roleTag}</small>
+          <span>{stageText}</span>
+          <small>{usePortrait ? slot.eraLabel : sexText}</small>
         </figcaption>
       )}
     </figure>
