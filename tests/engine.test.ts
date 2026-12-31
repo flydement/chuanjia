@@ -116,15 +116,19 @@ describe('人物与规则', () => {
 
 describe('自动模拟', () => {
   for (const st of STRATEGIES) {
-    // 晚婚得子的本来就容易断代（约八成走到底），样本要大些，免得碰巧不及格
-    const N = st.name.startsWith('老夫少妻') ? 80 : 12;
-    it(`${st.name}：能跑完，不卡死，结局合法`, () => {
-      let reached = 0;
-      for (let i = 0; i < N; i++) {
+    // 晚婚得子的本来就容易断代（约八成走到底），样本要大些，免得碰巧不及格；分组跑，慢机器上单条也不超时
+    const groups = st.name.startsWith('老夫少妻') ? [0, 1, 2, 3] : [0];
+    const size = groups.length > 1 ? 20 : 12;
+    const N = groups.length * size;
+    let reached = 0;
+    it.each(groups)(`${st.name}：能跑完，不卡死，结局合法（第 %i 组）`, (g) => {
+      for (let i = g * size; i < (g + 1) * size; i++) {
         const r = simulate(500 + i, st, i % 2 ? 'f' : 'm', newGame);
         expect(ENDING_DEFS.some((e) => e.id === r.ending)).toBe(true);
         if (r.reached) reached++;
       }
+    });
+    it(`${st.name}：走到底的比例合理`, () => {
       if (st.name.startsWith('绝嗣')) expect(reached).toBeLessThan(N);
       else expect(reached).toBeGreaterThanOrEqual(Math.floor(N * 0.7));
     });
