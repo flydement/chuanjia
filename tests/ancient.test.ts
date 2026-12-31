@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyFx, choose, classOfHead, curCard, careerOptions, doCareer, newGame, resolveCard } from '../src/engine/game';
+import { applyFx, choose, classOfHead, curCard, deathChance, careerOptions, doCareer, newGame, resolveCard } from '../src/engine/game';
 import { STRATEGIES, playYear } from '../src/engine/bot';
 import { ALL_ERAS, END_YEAR, HEIRLOOMS, JOBS, costFactor, eraOf, jobsFor, paletteOf, yearName } from '../src/engine/world';
 import { CLASS_LIST, jobClass } from '../src/engine/ancient';
@@ -7,6 +7,7 @@ import { CARDS } from '../src/engine/events';
 import { actor, ageOf, alive, byId, head, home, makeMember, moneyUnit, placeOf, startOf, totalGen } from '../src/engine/state';
 import { migrateSave } from '../src/engine/save';
 import { fastForwardBig } from '../src/engine/flow';
+import { eduName } from '../src/ui/format';
 import { checkInvariants } from '../scripts/invariants';
 import type { GameState } from '../src/engine/types';
 
@@ -89,6 +90,33 @@ describe('公元元年起', () => {
     expect(moved).toBeGreaterThan(0);
     expect(max).toBeLessThan(400_000);
     if (s.ending!.id !== 'duandai') expect(s.year).toBeGreaterThan(END_YEAR);
+  });
+});
+
+describe('体质', () => {
+  it('体质越好越不容易去世', () => {
+    const s = newGame(1, 'm', '周');
+    const m = head(s);
+    const at = (body: number): number => { m.talents.body = body; return deathChance(s, m); };
+    for (const age of [3, 25, 50, 70]) {
+      m.birth = s.year - age;
+      for (let b = 1; b < 10; b++) expect(at(b + 1)).toBeLessThan(at(b));
+      expect(at(9) / at(3)).toBeLessThan(0.55);
+    }
+  });
+  it('大难临头，体质好的一家死得更少', () => {
+    const dead = (body: number): number => {
+      let n = 0;
+      for (let i = 0; i < 150; i++) {
+        const s = newGame(i, 'm', '周');
+        for (const m of s.members) m.talents.body = body;
+        const before = alive(s).length;
+        applyFx(s, { toll: 0.4 });
+        n += before - alive(s).length;
+      }
+      return n;
+    };
+    expect(dead(10)).toBeLessThan(dead(2) * 0.75);
   });
 });
 
@@ -181,7 +209,9 @@ describe('战乱迁徙', () => {
 
   it('快进到交班：一路不为添丁停下，碰上要拿主意的事才停', () => {
     const s = playTo(newGame(5, 'm', '周'), 30);
-    const d = fastForwardBig(s, 40, true);
+    let d = fastForwardBig(s, 40, true);
+    // 开头就可能碰上要拿主意的事：替他拿了，再接着快进
+    for (let i = 0; i < 10 && d.to === d.from; i++) { playYear(s, STRATEGIES[1]); d = fastForwardBig(s, 40, true); }
     expect(d.to).toBeGreaterThan(d.from);
     expect(d.rows.filter((r) => r.stop && /birth|marriage/.test(r.stop))).toEqual([]);
   });
@@ -223,5 +253,13 @@ describe('旧存档', () => {
     playTo(g, 1900);
     expect(g.year).toBeGreaterThanOrEqual(1900);
     expect(home(g).length).toBeGreaterThan(0);
+  });
+});
+
+describe('学问的说法', () => {
+  it('古人不会有中学、大学学历', () => {
+    expect(eduName({ edu: 15, birth: 1090 })).toBe('饱读诗书');
+    expect(eduName({ edu: 8, birth: 1090 })).toBe('通文墨');
+    expect(eduName({ edu: 15, birth: 1980 })).toBe('大学');
   });
 });

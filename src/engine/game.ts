@@ -251,7 +251,7 @@ export function applyFx(s: GameState, fx: Fx, who?: Member): void {
     a.job = pickNewJob(s, a);
     a.jobYears = 0;
   }
-  if (fx.danger && chance(s, fx.danger)) killMember(s, a, '遭难');
+  if (fx.danger && chance(s, Math.min(0.9, fx.danger * Math.sqrt(bodyRisk(a))))) killMember(s, a, '遭难');
 }
 /** 这张卡带来的死伤、迁徙，接在选项的结果后面一并告诉玩家 */
 let aftermath: string[] = [];
@@ -261,7 +261,7 @@ const reportToll = (dead: Member[]): void => {
   const far = dead.length - near.length;
   aftermath.push(`这一劫，${near.length ? `${near.slice(0, 6).map((m) => m.name).join('、')}${near.length > 6 ? `等 ${near.length} 人` : ''}没能熬过来` : '家里的人都还在'}${far ? `，外头的族人也没了 ${far} 个` : ''}。`);
 };
-/** 一场大难：老人和孩子最先撑不住；当家人做兵勇一行的，家里伤亡少些 */
+/** 一场大难：老人和孩子最先撑不住，体质好的更扛得住；当家人做兵勇一行的，家里伤亡少些 */
 function toll(s: GameState, p: number, why = '死于乱中', spare?: string): Member[] {
   const guard = classOfHead(s) === '兵' ? 0.7 : 1;
   const dead: Member[] = [];
@@ -269,7 +269,7 @@ function toll(s: GameState, p: number, why = '死于乱中', spare?: string): Me
     if (m.id === spare) continue;
     const age = ageOf(s, m);
     const k = age < 5 ? 1.8 : age < 15 ? 1.1 : age >= 60 ? 1.8 : 0.8;
-    if (!chance(s, Math.min(0.85, p * k * guard * (m.id === s.headId ? 0.5 : 1)))) continue;
+    if (!chance(s, Math.min(0.85, p * k * guard * Math.sqrt(bodyRisk(m)) * (m.id === s.headId ? 0.5 : 1)))) continue;
     killMember(s, m, why);
     dead.push(m);
   }
@@ -423,8 +423,17 @@ export function killMember(s: GameState, m: Member, why: string): void {
  * 古代的死亡率。参照历史人口学的估计：出生时预期寿命约 25–30 岁，两三成婴儿活不过周岁，
  * 近半数孩子长不到成年；熬过二十岁的人大多活到五十上下，“人生七十古来稀”。
  */
-const OLD_DEATH: [number, number][] = [[1, 0.23], [4, 0.075], [14, 0.015], [24, 0.009], [34, 0.012], [44, 0.017], [54, 0.027], [64, 0.055], [74, 0.12], [84, 0.24], [200, 0.38]];
+const OLD_DEATH: [number, number][] = [[1, 0.23], [4, 0.075], [14, 0.015], [24, 0.009], [34, 0.012], [44, 0.017], [54, 0.028], [64, 0.058], [74, 0.135], [84, 0.27], [200, 0.4]];
 const BASE_DEATH: [number, number][] = [[4, 0.025], [14, 0.004], [24, 0.005], [34, 0.007], [44, 0.012], [54, 0.022], [64, 0.04], [74, 0.08], [84, 0.16], [200, 0.3]];
+/** 体质对生死的影响：6 是常人，每高一点，去世、得病的几率少约一成半，每低一点就多约一成 */
+export const bodyRisk = (m: Member): number => (m.talents.body >= 6 ? 0.86 : 0.92) ** (m.talents.body - 6);
+/** 把体质的影响说成一句话；和常人差不多就不说 */
+export function bodyNote(m: Member): string {
+  const r = Math.round((bodyRisk(m) - 1) * 10);
+  if (r === 0) return '体质和常人差不多';
+  return r < 0 ? `体质结实，得病、去世的几率比常人低${CN_TENTH[-r]}成` : r >= 10 ? '体质很弱，得病、去世的几率比常人高一倍上下' : `体质偏弱，得病、去世的几率比常人高${CN_TENTH[r]}成`;
+}
+const CN_TENTH = ['', '一', '两', '三', '四', '五', '六', '七', '八', '九'];
 export function deathChance(s: GameState, m: Member): number {
   const age = ageOf(s, m);
   const now = BASE_DEATH.find(([a]) => age <= a)![1];
@@ -433,7 +442,7 @@ export function deathChance(s: GameState, m: Member): number {
   const t = clamp((s.year - 1900) / 50, 0, 1);
   const b = old + (now - old) * t;
   const hf = m.health < 30 ? 1.8 : m.health > 75 ? 0.85 : 1;
-  return Math.min(0.9, b * eraOf(s.year).mort * hf * (m.ill ? 1.6 : 1));
+  return Math.min(0.9, b * eraOf(s.year).mort * hf * bodyRisk(m) * (m.ill ? 1.6 : 1));
 }
 const HEALTH_DELTA: [number, number][] = [[24, 0], [34, -1], [44, -2], [54, -2], [64, -3], [74, -3], [84, -4], [200, -4]];
 export function birthChance(s: GameState, woman: Member): number {
@@ -750,7 +759,7 @@ export function callDoctor(s: GameState, id: string): string {
 function settleIllness(s: GameState, m: Member, lines: string[]): void {
   const age = ageOf(s, m);
   if (m.ill) {
-    if (chance(s, 0.35 + (m.health > 60 ? 0.15 : 0) + (m.ill.treated ? 0.25 : 0))) {
+    if (chance(s, 0.35 + (m.health > 60 ? 0.15 : 0) + (m.ill.treated ? 0.25 : 0) + (m.talents.body - 6) * 0.04)) {
       lines.push(`${m.name}的${m.ill.name}好了。`);
       m.ill = undefined;
     } else {
@@ -760,7 +769,7 @@ function settleIllness(s: GameState, m: Member, lines: string[]): void {
     return;
   }
   const base = age < 6 ? 0.04 : age < 45 ? 0.015 : age < 65 ? 0.04 : 0.08;
-  if (chance(s, base * (m.health < 40 ? 1.8 : 1))) {
+  if (chance(s, base * bodyRisk(m) * (m.health < 40 ? 1.8 : 1))) {
     m.ill = { name: pick(s, ILLS(s.year)), since: s.year };
     m.health = clampHealth(m.health - 6);
     lines.push(`${m.name}得了${m.ill.name}。`);
@@ -1736,7 +1745,7 @@ export function settleYear(s: GameState): void {
     else settleIllness(s, m, lines);
     const age = ageOf(s, m);
     const d = HEALTH_DELTA.find(([x]) => age <= x)![1];
-    const adj = d === 0 ? 0 : Math.round(d * (m.away ? 0.4 : 0.55) + (rnd(s) < 0.4 ? 1 : 0));
+    const adj = d === 0 ? 0 : Math.round(d * (m.away ? 0.4 : 0.55) * (1 - (m.talents.body - 6) * 0.1) + (rnd(s) < 0.4 ? 1 : 0));
     const heirFam = s.heirlooms.reduce((x, h) => x + (h.effect.fam ?? 0), 0);
     m.health = clampHealth(m.health + adj + (s.assets.cash > 5 * f ? 1 : 0) + (m.away ? 0 : Math.min(2, heirFam)) + (age < 15 ? 1 : 0));
     if (m.flaw === '身体有隐疾') m.health = clampHealth(m.health - 2);

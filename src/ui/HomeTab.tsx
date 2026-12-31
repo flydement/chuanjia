@@ -42,7 +42,7 @@ export function MemberCard({ s, m, onPick }: { s: GameState; m: Member; onPick?:
         <PortraitFrame sex={m.sex} age={age} year={s.year} name={m.name} size="sm" dead={!m.alive} usePortrait={m.id === s.headId} seed={m.id} />
         <span className="p-mcard-body">
           <span className="p-mcard-name"><b>{m.name}</b>{rel && <i className="p-rel">{rel}</i>}{b && <i className="p-seal" title={b === '嗣' ? '过继的嗣子' : '领养的孩子'}>{b}</i>}{m.ill && <i className="p-seal p-ill">病·{m.ill.name}</i>}{canWed && <i className="p-seal">可说亲</i>}</span>
-          <span className="p-mcard-sub">{age}岁 · {m.sex === 'm' ? '男' : '女'} · {roleName(s, m)} · {eduName(m.edu)}</span>
+          <span className="p-mcard-sub">{age}岁 · {m.sex === 'm' ? '男' : '女'} · {roleName(s, m)} · {eduName(m)}</span>
           <span className="p-bar p-bar-mini"><span className={`p-bar-t ${healthTone(m.health)}`} role="progressbar" aria-label="健康" aria-valuenow={m.health} aria-valuemin={0} aria-valuemax={100}><em style={{ width: `${pct(m.health, 100)}%` }} /></span><span className="p-bar-v">健康 {Math.round(m.health)}</span></span>
           {m.flaw && <span className="p-flaw">毛病：{m.flaw}</span>}
         </span>
@@ -127,7 +127,7 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
           <h2 className="p-name">{h.name}<small>{h.sex === 'm' ? '男当家' : '女当家'} · 第{s.gen}代</small></h2>
           {s.regentId && <p className="p-note">年幼，由{byId(s, s.regentId)?.name}代管</p>}
           {cls && <p className="p-class"><b>{cls}</b>{CLASS_NOTE[cls]}</p>}
-          <p className="p-sub">{roleName(s, a)} · {eduName(a.edu)} · {a.trait}{sp ? ` · 配偶${sp.name}${s.marriage !== 'none' ? `（${s.marriage}）` : ''}` : ' · 未婚'}</p>
+          <p className="p-sub">{roleName(s, a)} · {eduName(a)} · {a.trait}{sp ? ` · 配偶${sp.name}${s.marriage !== 'none' ? `（${s.marriage}）` : ''}` : ' · 未婚'}</p>
           <div className="p-stage">
             <span className="p-stage-l">{lifeStageOf(ageOf(s, h)).name} · {lifeStageOf(ageOf(s, h)).range}</span>
             <span className="p-stage-t" aria-hidden="true"><em style={{ width: `${lifeStageProgress(ageOf(s, h))}%` }} /></span>

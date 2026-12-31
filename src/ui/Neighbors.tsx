@@ -51,7 +51,7 @@ export function Neighbors({ s, run, open }: { s: GameState; run: Run; open: (m: 
       <PortraitFrame sex={m.sex} age={ageOf(s, m)} year={s.year} name={m.name} size="sm" usePortrait={false} seed={m.id} />
       <div className="p-mcard-body">
         <div className="p-mcard-name"><b>{m.name}</b><i className="p-rel">{relationLabel(s, m) || '族亲'}</i></div>
-        <span className="p-mcard-sub">{ageOf(s, m)}岁 · {jobById(m.job)?.name ?? '自过日子'} · {eduName(m.edu)}</span>
+        <span className="p-mcard-sub">{ageOf(s, m)}岁 · {jobById(m.job)?.name ?? '自过日子'} · {eduName(m)}</span>
         {(spouse || kids.length > 0) && <span className="p-mcard-sub">{[spouse && `配偶${spouse.name}`, kids.length > 0 && `孩子${kids.map((k) => `${k.name}${ageOf(s, k)}岁`).join('、')}`].filter(Boolean).join('；')}</span>}
       </div>
       <div className="p-house-ops">

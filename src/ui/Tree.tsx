@@ -1,3 +1,4 @@
+import { bodyNote } from '../engine/game';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { JSX } from 'react';
 import type { GameState, Member, OldBook } from '../engine/types';
@@ -303,7 +304,7 @@ function Person({ s, m, world, rel, onPick, onClose, open, onTree }: { s: GameSt
         <div>
           <h4 className="p-name">{m.name}<small>{cn(world)}世 · {rel.get(m.id) || '族亲'}</small></h4>
           <p className="p-sub">{yearName(m.birth)}生{m.death ? `，${yearName(m.death)}故，享年${age}` : ` · ${age}岁${m.away ? ' · 在外' : ''}`}</p>
-          <p className="p-sub">{jobById(m.job)?.name ?? '无行当'} · {eduName(m.edu)} · {m.trait}{m.bornTo ? ` · 生家${m.bornTo}` : ''}</p>
+          <p className="p-sub">{jobById(m.job)?.name ?? '无行当'} · {eduName(m)} · {m.trait}{m.bornTo ? ` · 生家${m.bornTo}` : ''}</p>
         </div>
       </div>
       <div className="p-row">
@@ -318,6 +319,7 @@ function Person({ s, m, world, rel, onPick, onClose, open, onTree }: { s: GameSt
       </div>
       {m.alive && <Bar label="健康" value={m.health} max={100} text={`${Math.round(m.health)}`} tone={m.health >= 60 ? 'ok' : m.health >= 30 ? 'warn' : 'bad'} />}
       <div className="p-bars">{(Object.keys(TALENT_NAME) as TalentKey[]).map((k) => <Bar key={k} label={TALENT_NAME[k]} value={m.talents[k]} max={10} />)}</div>
+      {m.alive && <p className="p-sub">{bodyNote(m)}</p>}
       {m.alive && m.ill && <p className="p-flaw">病着：{m.ill.name}</p>}
       {m.flaw && <p className="p-flaw">毛病：{m.flaw}</p>}
       {shown.length > 0 && <ul className="p-life" aria-label="传家簿里的记载">{shown.map((l, i) => <li key={i}><b>{l.year}</b>{l.text}</li>)}</ul>}
