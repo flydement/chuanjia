@@ -4,7 +4,7 @@ import {
   newGame } from '../engine/game';
 import { SURNAMES, START_YEAR, END_YEAR } from '../engine/world';
 import { cardStats } from '../engine/events';
-import { drawPerson } from './art/person';
+import { PortraitFrame } from './PortraitFrame';
 import { readAutosaves } from './settings';
 
 type Pal5 = readonly [string, string, string, string, string];
@@ -41,18 +41,7 @@ function drawScene(g: CanvasRenderingContext2D, p: Pal5): void {
   R(24, 96, 3, 64, c0); R(16, 96, 19, 3, c0); R(14, 99, 6, 9, '#C23B22'); R(31, 99, 6, 9, '#C23B22');
 }
 
-function Portrait({ sex, pal }: { sex: Sex; pal: Pal5 }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const g = ref.current?.getContext('2d');
-    if (!g) return;
-    g.clearRect(0, 0, 32, 40);
-    g.fillStyle = pal[3]; g.fillRect(0, 0, 32, 40);
-    g.fillStyle = pal[2]; g.fillRect(0, 34, 32, 6);
-    drawPerson(g, 4, 6, { sex, age: 18, year: START_YEAR, seed: sex === 'm' ? 3 : 8, action: 'idle', frame: 0, pal });
-  }, [sex, pal]);
-  return <canvas ref={ref} className="st-face" width={32} height={40} aria-hidden="true" />;
-}
+
 
 export function Start({ onStart, saved }: { onStart: (g: GameState) => void; saved: GameState | null }) {
   const [sex, setSex] = useState<Sex>('m');
@@ -85,7 +74,7 @@ export function Start({ onStart, saved }: { onStart: (g: GameState) => void; sav
           <div className="st-sex" role="radiogroup" aria-labelledby="lb-sex">
             {([['m', '男当家', '撑门立户，常在外头走动'], ['f', '女当家', '里外一把手，处处要多费口舌']] as [Sex, string, string][]).map(([k, n, d]) => (
               <button key={k} role="radio" aria-checked={sex === k} className={`st-pick ${sex === k ? 'on' : ''}`} onClick={() => setSex(k)}>
-                <Portrait sex={k} pal={pal} />
+                <PortraitFrame sex={k} age={18} year={START_YEAR} name={n} size="sm" />
                 <span><b>{n}</b><small>{d}</small></span>
               </button>
             ))}

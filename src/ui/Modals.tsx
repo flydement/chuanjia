@@ -14,6 +14,7 @@ import { eduName, money, originBadge } from './format';
 import { askSuitor } from '../engine/flow';
 import { sfx } from './sound';
 import { Dialog, Meter, Portrait, type Stamp } from './modalkit';
+import { PortraitFrame } from './PortraitFrame';
 import type { Run } from './types';
 
 const TK = Object.keys(TALENT_NAME) as (keyof typeof TALENT_NAME)[];
@@ -166,7 +167,6 @@ export function Match({ s, run, close }: { s: GameState; run: Run; close: () => 
   const a = actor(s);
   const [type, setType] = useState<GameState['marriage']>(a.sex === 'f' ? '招婿' : '娶妻');
   const y = s.year;
-  const pal = paletteOf(y).c as Pal;
   const askWhy = canAct(s, 'ask');
   const note = type === '娶妻' ? `对方嫁进本家，孩子随你姓（${s.familyName}），家谱里添一位儿媳。` : MARRY_NOTE[type] ?? '';
   return (
@@ -194,7 +194,7 @@ export function Match({ s, run, close }: { s: GameState; run: Run; close: () => 
           return (
             <div key={x.id} className="m-person pick">
               <div className="m-p-top">
-                <Portrait sex={x.sex} age={x.age} year={y} seed={seedOf(x.id)} pal={pal} scale={3} />
+                <PortraitFrame sex={x.sex} age={x.age} year={y} name={x.name} size="sm" />
                 <div>
                   <div className="m-p-name">{x.name}</div>
                   <div className="m-muted">{x.age} 岁 · {x.sex === 'm' ? '男' : '女'}{x.widowed ? ' · 丧偶' : ''}{x.hasKid ? ' · 带着孩子' : ''}</div>
@@ -285,7 +285,6 @@ export function Succession({ s, share, setShare, run }: { s: GameState; share: n
   const older = all.filter((m) => ageOf(s, m) > 5);
   const c = (older.length ? older : all).slice().sort((p, q) => ageOf(s, q) - ageOf(s, p));
   const y = s.year;
-  const pal = paletteOf(y).c as Pal;
   const regentFor = (m: Member): Member | undefined => (ageOf(s, m) >= 18 ? undefined : spouseOf(s, old) ?? (old.alive ? old : undefined) ?? home(s).filter((x) => x.id !== m.id && ageOf(s, x) >= 18).sort((p, q) => ageOf(s, q) - ageOf(s, p))[0]);
   const sibs = home(s).filter((m) => m.id !== old.id && ageOf(s, m) >= 18 && !m.inLaw && m.parents.some((p) => old.parents.includes(p) || p === old.id)).length;
   const pay = Math.round(s.assets.cash * SHARES[share]);
@@ -306,7 +305,7 @@ export function Succession({ s, share, setShare, run }: { s: GameState; share: n
           return (
             <div key={m.id} className="m-person pick">
               <div className="m-p-top">
-                <Portrait sex={m.sex} age={age} year={y} seed={seedOf(m.id)} pal={pal} scale={3} />
+                <PortraitFrame sex={m.sex} age={age} year={y} name={m.name} size="sm" showBadge />
                 <div>
                   <div className="m-p-name">{m.name}{originBadge(m) && <span className="m-tag">{originBadge(m)}</span>}</div>
                   <div className="m-muted">{[rel, `${age} 岁`, m.sex === 'm' ? '男' : '女', m.inLaw ? '配偶' : '', m.away ? '在外地' : ''].filter(Boolean).join(' · ')}</div>

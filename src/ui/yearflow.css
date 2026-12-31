@@ -40,3 +40,5 @@
 html.reduce .yf-card,html.reduce .yf-flip{animation:none!important}
 @media (prefers-reduced-motion:reduce){.yf-card,.yf-flip{animation:none!important}}
 @media (max-width:600px){.yf-year{font-size:38px}.yf-money{grid-template-columns:1fr}}
+
+.yf-whisper{margin:3px 0 0;font-size:12px;color:var(--mute1);font-style:italic;line-height:1.45}

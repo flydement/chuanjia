@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { GameState, LedgerEntry } from '../engine/types';
+import { eraBucketOf, familyMottoOf } from '../engine/life';
 import './panel.css';
 
 interface Section { gen: number; name: string; from: number; entries: LedgerEntry[] }
@@ -28,6 +29,12 @@ export function Book({ s }: { s: GameState }) {
         <h3 className="p-h3">传家簿</h3>
         <label className="p-check"><input type="checkbox" checked={onlyBig} onChange={(e) => setOnlyBig(e.target.checked)} />只看大事</label>
       </div>
+      <div className="p-book-meta">
+        <span><b>传承</b> 第 {s.gen} 代</span>
+        <span><b>传家宝</b> {s.heirlooms.length} 件</span>
+        <span><b>跨度</b> {s.ledger[0]?.year ?? s.year}–{s.year}</span>
+        <span className="p-book-motto"><b>家训</b> {familyMottoOf(s)}</span>
+      </div>
       {s.ledger.length === 0 && <p className="p-empty">簿子还是空的。</p>}
       {shown.map((sec, si) => {
         const cur = si === 0;
@@ -44,7 +51,7 @@ export function Book({ s }: { s: GameState }) {
             <header className="p-page-h">
               <span className="p-seal">第{sec.gen}代</span>
               <b>{sec.name}</b>
-              <small>{sec.from}年起{cur ? ' · 在任' : ''}</small>
+              <small>{eraBucketOf(sec.from).label} · {sec.from}年起{cur ? ' · 在任' : ''}</small>
             </header>
             {cur && s.handover && sec.gen > 1 && (
               <div className="p-handover">

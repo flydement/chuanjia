@@ -7,6 +7,8 @@ import type { ActionId } from '../engine/game';
 import { actor, ageOf, byId, head, home, spouseOf } from '../engine/state';
 import { relationLabel } from '../engine/relations';
 import { jobById, jobLevel, LEVEL_NAME, paletteOf } from '../engine/world';
+import { familyMottoOf, lifeStageOf, lifeStageProgress } from '../engine/life';
+import { PortraitFrame } from './PortraitFrame';
 import { drawPerson } from './art/person';
 import { eduName, originBadge, pct } from './format';
 import type { Run, Modal } from './types';
@@ -120,11 +122,17 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
   return (
     <div className="tab p-tab">
       <section className="p-person">
-        <Avatar s={s} m={h} scale={3} />
+        <PortraitFrame sex={h.sex} age={ageOf(s, h)} year={s.year} name={h.name} size="md" showBadge />
         <div className="p-person-main">
           <h2 className="p-name">{h.name}<small>{h.sex === 'm' ? '男当家' : '女当家'} · 第{s.gen}代</small></h2>
           {s.regentId && <p className="p-note">年幼，由{byId(s, s.regentId)?.name}代管</p>}
           <p className="p-sub">{roleName(s, a)} · {eduName(a.edu)} · {a.trait}{sp ? ` · 配偶${sp.name}${s.marriage !== 'none' ? `（${s.marriage}）` : ''}` : ' · 未婚'}</p>
+          <div className="p-stage">
+            <span className="p-stage-l">{lifeStageOf(ageOf(s, h)).name} · {lifeStageOf(ageOf(s, h)).range}</span>
+            <span className="p-stage-t" aria-hidden="true"><em style={{ width: `${lifeStageProgress(ageOf(s, h))}%` }} /></span>
+            <small className="p-stage-m">{lifeStageOf(ageOf(s, h)).motto}</small>
+          </div>
+          <p className="p-motto"><b>家训</b>{familyMottoOf(s)}</p>
         </div>
       </section>
       <div className="p-bars">

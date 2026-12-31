@@ -1,0 +1,52 @@
+/* 角色立绘框：像素风双线阶梯外框 + 高清半写实插画 4:5 内槽 */
+.pf-frame{
+  margin:0;
+  position:relative;
+  flex:none;
+  background:var(--c0);
+  border:2px solid var(--c0);
+  box-shadow:inset 0 0 0 2px var(--c3),inset 0 0 0 4px var(--c1),3px 3px 0 var(--c0);
+  padding:4px;
+  display:flex;
+  flex-direction:column;
+  gap:3px;
+}
+.pf-sm{width:64px}
+.pf-md{width:84px}
+.pf-lg{width:108px}
+.pf-inner{
+  width:100%;
+  aspect-ratio:4/5;
+  overflow:hidden;
+  background:var(--c4);
+  border:2px solid var(--c0);
+  position:relative;
+}
+.pf-img,.pf-fallback{
+  width:100%;
+  height:100%;
+  display:block;
+  object-fit:cover;
+  object-position:center top;
+}
+.pf-dead .pf-inner{filter:grayscale(0.92) contrast(0.95);opacity:0.72}
+.pf-badge{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:4px;
+  padding:1px 3px;
+  background:var(--c0);
+  color:var(--c4);
+  font-family:var(--px);
+  font-size:10px;
+  line-height:1.2;
+}
+.pf-badge small{
+  color:var(--c3);
+  font-size:9px;
+}
+@media (max-width:900px){
+  .pf-lg{width:92px}
+  .pf-md{width:74px}
+}

@@ -2,10 +2,11 @@ import { useEffect, useRef } from 'react';
 import type { GameState } from '../engine/types';
 import type { Digest, YearSummary } from '../engine/flow';
 import { openingOf } from '../engine/flow';
+import { SEASON_BEATS, seasonWhisperOf } from '../engine/life';
 import { money } from './format';
 import './yearflow.css';
 
-const STEPS = ['开年', '安排', '事件', '结算'] as const;
+const STEPS = SEASON_BEATS.map((b) => b.label);
 
 /** 四步指示 + 开年一句话。挂在“过这一年”按钮上方；summaryOpen 为 true 时亮在“结算” */
 export function YearStrip({ s, summaryOpen }: { s: GameState; summaryOpen: boolean }) {
@@ -18,6 +19,7 @@ export function YearStrip({ s, summaryOpen }: { s: GameState; summaryOpen: boole
         ))}
       </ol>
       <p className="yf-open"><b>{s.year}年</b>　{openingOf(s.year)}</p>
+      <p className="yf-whisper">{seasonWhisperOf(s.year, summaryOpen ? 'summary' : s.phase === 'cards' ? 'cards' : 'plan')}</p>
     </div>
   );
 }

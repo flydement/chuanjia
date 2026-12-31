@@ -4,6 +4,7 @@ import { choose, curCard, endPlan } from '../engine/game';
 import { AUTO_MS, autoPickable, buildSummary, fastForwardBig, trimPics } from '../engine/flow';
 import type { Digest, YearSummary } from '../engine/flow';
 import { pickOption } from '../engine/bot';
+import { deserializeSave, serializeSave } from '../engine/save';
 import { SAVE_KEY } from './format';
 import { setMuted, sfx, startMusic, stopMusic } from './sound';
 import { loadSettings, saveSettings, pushAutosave } from './settings';
@@ -12,10 +13,7 @@ import type { Modal } from './types';
 
 function load(): GameState | null {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return null;
-    const s = JSON.parse(raw) as GameState;
-    return s && s.v === 1 ? s : null;
+    return deserializeSave(localStorage.getItem(SAVE_KEY));
   } catch {
     return null;
   }
@@ -58,7 +56,7 @@ export function useGame(modal: Modal) {
     if (!s) return;
     if (s.phase === 'plan' || s.phase === 'over' || s.phase === 'succession') {
       try {
-        localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+        localStorage.setItem(SAVE_KEY, serializeSave(s));
       } catch {
         setToast('存档失败：浏览器存储不可用');
       }

@@ -1,4 +1,5 @@
 import type { GameState } from '../engine/types';
+import { migrateSave } from '../engine/save';
 
 export interface Settings { sound: boolean; music: boolean; font: number; reduce: boolean; contrast: boolean; auto: boolean; speed: 1 | 2 }
 const KEY = 'chuanjia-settings-v1';
@@ -22,7 +23,12 @@ export interface AutoSave { label: string; at: number; state: GameState }
 export function readAutosaves(): AutoSave[] {
   try {
     const v = JSON.parse(localStorage.getItem(AUTO_KEY) ?? '[]') as AutoSave[];
-    return Array.isArray(v) ? v.filter((x) => x && x.state && x.state.v === 1) : [];
+    return Array.isArray(v)
+      ? v.map((x) => {
+          const st = migrateSave(x?.state);
+          return st ? { ...x, state: st } : null;
+        }).filter((x): x is AutoSave => x !== null)
+      : [];
   } catch {
     return [];
   }

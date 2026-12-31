@@ -1,0 +1,129 @@
+import type { GameState, Member } from './types';
+import { ageOf, head } from './state';
+import { eraOf } from './world';
+
+export type LifeStageId = 'childhood' | 'youth' | 'prime' | 'steward' | 'twilight';
+
+export interface LifeStage {
+  id: LifeStageId;
+  name: string;
+  range: string;
+  min: number;
+  max: number;
+  motto: string;
+}
+
+export const LIFE_STAGES: readonly LifeStage[] = [
+  { id: 'childhood', name: '幼年', range: '0–11岁', min: 0, max: 11, motto: '蒙学初开，依偎膝下' },
+  { id: 'youth', name: '少年', range: '12–17岁', min: 12, max: 17, motto: '求学立志，初窥世事' },
+  { id: 'prime', name: '成家立业', range: '18–39岁', min: 18, max: 39, motto: '成家立业，耕耘世间' },
+  { id: 'steward', name: '壮年持家', range: '40–59岁', min: 40, max: 59, motto: '承前启后，守业传家' },
+  { id: 'twilight', name: '暮年传薪', range: '60岁+', min: 60, max: 95, motto: '鬓霜话旧，托付家火' },
+];
+
+export function lifeStageOf(age: number): LifeStage {
+  if (age <= 11) return LIFE_STAGES[0];
+  if (age <= 17) return LIFE_STAGES[1];
+  if (age <= 39) return LIFE_STAGES[2];
+  if (age <= 59) return LIFE_STAGES[3];
+  return LIFE_STAGES[4];
+}
+
+/** 当前人生阶段的进度（0–100） */
+export function lifeStageProgress(age: number): number {
+  const st = lifeStageOf(age);
+  const span = Math.max(1, st.max - st.min);
+  return Math.max(0, Math.min(100, Math.round(((age - st.min) / span) * 100)));
+}
+
+export interface SeasonBeat {
+  id: 'spring' | 'summer' | 'autumn' | 'winter';
+  label: string;
+  short: string;
+  whisper: string;
+}
+
+/** 一年四季的慢节奏节拍 */
+export const SEASON_BEATS: readonly SeasonBeat[] = [
+  { id: 'spring', label: '春·启岁', short: '启岁', whisper: '新芽初绽，且看今年世道' },
+  { id: 'summer', label: '夏·安排', short: '安排', whisper: '日长风暖，斟酌家中几件事' },
+  { id: 'autumn', label: '秋·世事', short: '世事', whisper: '风吹檐铃，时代浪潮敲门' },
+  { id: 'winter', label: '冬·结岁', short: '结岁', whisper: '围炉夜话，盘算一年的得失' },
+];
+
+export function seasonWhisperOf(year: number, phase: 'plan' | 'cards' | 'summary'): string {
+  const e = eraOf(year);
+  if (phase === 'cards') return `秋风吹过清溪县，${e.tag}，一桩世事等着你定夺。`;
+  if (phase === 'summary') return `岁末围炉，${year}年的光阴落进传家簿里。`;
+  return `又是一年开春，${e.tag}，不必匆忙，慢慢安排。`;
+}
+
+/** 时代浪潮分区（用于角色立绘与家族年表分期） */
+export type EraBucket = 'qing' | 'republic' | 'midcentury' | 'contemporary';
+
+export interface EraBucketInfo {
+  id: EraBucket;
+  label: string;
+  years: string;
+  from: number;
+  to: number;
+  tide: string;
+}
+
+export const ERA_BUCKETS: readonly EraBucketInfo[] = [
+  { id: 'qing', label: '清末旧岁', years: '1840–1911', from: 1840, to: 1911, tide: '青砖黛瓦，祖业耕读，洋务与新政悄然叩门' },
+  { id: 'republic', label: '民国风云', years: '1912–1949', from: 1912, to: 1949, tide: '新旧交锋，学堂与商号并立，家书抵万金' },
+  { id: 'midcentury', label: '建设岁月', years: '1950–1978', from: 1950, to: 1978, tide: '集体奔忙，票证与院落烟火，熬过风雪守家灯' },
+  { id: 'contemporary', label: '时代新潮', years: '1979–2026', from: 1979, to: 2026, tide: '高考下海，楼宇拔地，家族在变迁中寻找归处' },
+];
+
+export function eraBucketOf(year: number): EraBucketInfo {
+  if (year <= 1911) return ERA_BUCKETS[0];
+  if (year <= 1949) return ERA_BUCKETS[1];
+  if (year <= 1978) return ERA_BUCKETS[2];
+  return ERA_BUCKETS[3];
+}
+
+const STYLE_MOTTO: Record<string, string> = {
+  '书香门第': '诗书继世长',
+  '勤俭持家': '一粥一饭念来处',
+  '商贾传家': '诚信行万里',
+  '仁厚济人': '德厚自能载物',
+  '耕读传家': '晴耕雨读守本心',
+  '自立自强': '风浪里自撑船',
+};
+
+/** 依据家风与世代提炼家训 */
+export function familyMottoOf(s: GameState): string {
+  for (const st of s.houseStyles) {
+    if (STYLE_MOTTO[st]) return STYLE_MOTTO[st];
+  }
+  const counts = Object.entries(s.styleCount ?? {}).sort((a, b) => b[1] - a[1]);
+  if (counts.length && counts[0][1] >= 2) {
+    const k = counts[0][0];
+    if (/读|书|学/.test(k)) return '诗书继世长';
+    if (/勤|省|俭|攒/.test(k)) return '勤俭持家久';
+    if (/商|算|财|买卖/.test(k)) return '诚信经营稳';
+    if (/善|帮|仁|义/.test(k)) return '守望相助暖';
+  }
+  if (s.gen >= 4) return '代代相传不断火';
+  if (s.gen >= 2) return '承前启后守家风';
+  return '慢慢过日子，把根留住';
+}
+
+/** 家族传承跨度摘要 */
+export function legacySpanOf(s: GameState): { startYear: number; currentYear: number; years: number; head: Member; stage: LifeStage; progress: number; era: EraBucketInfo; motto: string } {
+  const h = head(s);
+  const age = ageOf(s, h);
+  const startYear = s.ledger[0]?.year ?? 1840;
+  return {
+    startYear,
+    currentYear: s.year,
+    years: Math.max(0, s.year - startYear),
+    head: h,
+    stage: lifeStageOf(age),
+    progress: lifeStageProgress(age),
+    era: eraBucketOf(s.year),
+    motto: familyMottoOf(s),
+  };
+}

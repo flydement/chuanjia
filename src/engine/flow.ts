@@ -198,8 +198,8 @@ export function fastForwardBig(s: GameState, max = FF_MAX_YEARS): FastForward {
   return { from, to: s.year, rows, reason, pending };
 }
 
-/** 自动过年的停留时间（毫秒）：1x 一年 ≥15 秒，2x 一年 ≥7 秒 */
+/** 自动过年的慢节奏停留时间（毫秒）：1x 一年约 20+ 秒，2x 约 11 秒，留出阅读与回味的空间 */
 export const AUTO_MS = {
-  1: { plan: 6000, card: 4500, summary: 5000 },
-  2: { plan: 3000, card: 2500, summary: 2500 },
+  1: { plan: 8000, card: 6000, summary: 6500 },
+  2: { plan: 4000, card: 3500, summary: 3500 },
 } as const;

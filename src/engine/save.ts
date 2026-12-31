@@ -1,0 +1,68 @@
+import type { GameState } from './types';
+
+export const SAVE_VERSION = 1;
+
+/**
+ * 校验并迁移旧版存档到当前 GameState 结构（向后兼容原版 v: 1 存档）。
+ * 缺失的可选/新增字段会被安全补齐默认值，不会破坏既有字段或进度。
+ */
+export function migrateSave(raw: unknown): GameState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Partial<GameState> & Record<string, unknown>;
+  if (obj.v !== SAVE_VERSION) return null;
+  if (typeof obj.year !== 'number' || !Number.isFinite(obj.year)) return null;
+  if (typeof obj.familyName !== 'string' || !obj.familyName.trim()) return null;
+  if (!Array.isArray(obj.members) || obj.members.length === 0) return null;
+  if (typeof obj.headId !== 'string' || !obj.members.some((m) => m && m.id === obj.headId)) return null;
+  if (!obj.assets || typeof obj.assets !== 'object') return null;
+
+  const baseStats = (obj.stats && typeof obj.stats === 'object') ? obj.stats : { yearsPlayed: 0, handovers: 0, echoes: 0, cards: 0 };
+
+  return {
+    ...(obj as GameState),
+    v: SAVE_VERSION,
+    gen: typeof obj.gen === 'number' && obj.gen >= 1 ? obj.gen : 1,
+    rep: typeof obj.rep === 'number' && Number.isFinite(obj.rep) ? obj.rep : 50,
+    heirlooms: Array.isArray(obj.heirlooms) ? obj.heirlooms : [],
+    houseStyles: Array.isArray(obj.houseStyles) ? obj.houseStyles : [],
+    styleCount: obj.styleCount && typeof obj.styleCount === 'object' ? obj.styleCount : {},
+    favors: Array.isArray(obj.favors) ? obj.favors : [],
+    secrets: Array.isArray(obj.secrets) ? obj.secrets : [],
+    wishes: Array.isArray(obj.wishes) ? obj.wishes : [],
+    ledger: Array.isArray(obj.ledger) ? obj.ledger : [],
+    flags: Array.isArray(obj.flags) ? obj.flags : [],
+    acted: Array.isArray(obj.acted) ? obj.acted : [],
+    queue: Array.isArray(obj.queue) ? obj.queue : [],
+    seen: Array.isArray(obj.seen) ? obj.seen : [],
+    suitors: Array.isArray(obj.suitors) ? obj.suitors : [],
+    orphans: Array.isArray(obj.orphans) ? obj.orphans : [],
+    jobChain: Array.isArray(obj.jobChain) ? obj.jobChain : [],
+    pics: Array.isArray(obj.pics) ? obj.pics : [],
+    goalsDone: typeof obj.goalsDone === 'number' ? obj.goalsDone : 0,
+    goal: obj.goal ?? null,
+    handover: obj.handover ?? null,
+    report: obj.report ?? null,
+    ending: obj.ending ?? null,
+    prevHeadId: typeof obj.prevHeadId === 'string' ? obj.prevHeadId : undefined,
+    adoptedCount: typeof obj.adoptedCount === 'number' ? obj.adoptedCount : 0,
+    stats: {
+      yearsPlayed: typeof baseStats.yearsPlayed === 'number' ? baseStats.yearsPlayed : 0,
+      handovers: typeof baseStats.handovers === 'number' ? baseStats.handovers : 0,
+      echoes: typeof baseStats.echoes === 'number' ? baseStats.echoes : 0,
+      cards: typeof baseStats.cards === 'number' ? baseStats.cards : 0,
+    },
+  };
+}
+
+export function serializeSave(s: GameState): string {
+  return JSON.stringify({ ...s, v: SAVE_VERSION });
+}
+
+export function deserializeSave(raw: string | null | undefined): GameState | null {
+  if (!raw) return null;
+  try {
+    return migrateSave(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
