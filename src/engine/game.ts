@@ -7,6 +7,7 @@ import {
 import {
   actor, ageOf, alive, byId, clampHealth, factor, genName, hasFlag, head, home, kidsOf, landMult, makeMember, minors, moneyText, randomSurname, spouseOf, spouseSurname, talentsFrom, wealth,
 } from './state';
+import { festivalOfMonth } from './life';
 
 const T_KEYS: TalentKey[] = ['read', 'calc', 'craft', 'social', 'body'];
 const LVL_MULT = [0, 0.7, 1, 1.4];
@@ -569,6 +570,14 @@ export function act(s: GameState, id: ActionId, target?: string): string {
     }
   }
   const m = currentMonth(s);
+  const fest = festivalOfMonth(m);
+  if (fest && fest.bonusActs.includes(id)) {
+    const f = factor(s);
+    s.rep = clamp(s.rep + 1, 0, 100);
+    s.assets.cash += 0.8 * f;
+    for (const mem of home(s)) mem.health = clampHealth(mem.health + 1);
+    msg += `（应季 · ${fest.name}：名声、气色与小进项皆有加成！）`;
+  }
   consumeMonth(s);
   s.acted.push(id);
   pushMonthLog(s, msg, m);
@@ -729,6 +738,41 @@ export function repayDebt(s: GameState): string {
   s.assets.cash -= pay;
   s.assets.debt -= pay;
   return s.assets.debt <= 0 ? `还清了 ${moneyText(s, pay)} 欠债，一身轻松！` : `先还了 ${moneyText(s, pay)}，还余 ${moneyText(s, s.assets.debt)}。`;
+}
+export function callFavor(s: GameState, idx: number): string {
+  const fav = s.favors[idx];
+  if (!fav || fav.kind !== '人欠我们') return '没有可兑现的人情';
+  const f = factor(s);
+  const gain = Math.max(1.5, fav.value * 2.5) * f;
+  s.assets.cash += gain;
+  s.rep = clamp(s.rep + 1, 0, 100);
+  s.favors.splice(idx, 1);
+  const msg = `兑现了「${fav.who}」的人情，得回 ${moneyText(s, gain)}。`;
+  pushMonthLog(s, msg);
+  return msg;
+}
+export function repayFavor(s: GameState, idx: number): string {
+  const fav = s.favors[idx];
+  if (!fav || fav.kind !== '欠人情') return '没有要还的人情';
+  const f = factor(s);
+  const cost = Math.max(1.2, fav.value * 2) * f;
+  if (s.assets.cash < cost) return `手头现钱不够，还人情需备 ${moneyText(s, cost)}`;
+  s.assets.cash -= cost;
+  s.rep = clamp(s.rep + 2, 0, 100);
+  s.favors.splice(idx, 1);
+  const msg = `还清了「${fav.who}」的人情（花 ${moneyText(s, cost)}），名声更好了。`;
+  pushMonthLog(s, msg);
+  return msg;
+}
+export function addWish(s: GameState, text: string): string {
+  const t = text.trim().slice(0, 24);
+  if (!t) return '先选一桩心愿';
+  const active = s.wishes.filter((w) => !w.done).length;
+  if (active >= 3) return '手头心愿已满 3 桩，先了结一桩吧';
+  s.wishes.push({ owner: actor(s).id, text: t, done: false, check: 'write' });
+  const msg = `立下新心愿：「${t}」。`;
+  pushMonthLog(s, msg);
+  return msg;
 }
 export function sellLand(s: GameState): string {
   if (s.assets.land < 1) return '没有地可卖';

@@ -36,12 +36,19 @@ export function Neighbors({ s, run }: { s: GameState; run: Run }) {
   const noAp = s.phase !== 'plan' || s.ap < 1;
   const f = factor(s);
   const month = currentMonth(s);
+  const avgRel = nbs.length ? Math.round(nbs.reduce((sum, x) => sum + x.relation, 0) / nbs.length) : 0;
+  const closeCount = nbs.filter((x) => x.relation >= 60).length;
 
   return (
     <div className="tab p-tab">
       <div className="p-book-bar">
         <h3 className="p-h3">左邻右舍</h3>
         <span className="p-chip">{month}月 · 余 {s.ap} 月</span>
+      </div>
+      <div className="p-stats">
+        <div><small>邻里平均好感</small><b>{avgRel}</b></div>
+        <div><small>热络知交</small><b>{closeCount} / {nbs.length}</b></div>
+        <div><small>旁支亲眷</small><b>{branches.length} 人</b></div>
       </div>
       <p className="p-empty">远亲不如近邻。串门送礼涨好感，熟了能搭伙生财，急难时还能周转一笔不计息的现钱。</p>
 

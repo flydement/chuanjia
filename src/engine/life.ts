@@ -69,12 +69,32 @@ export function seasonOfMonth(month: number): { id: SeasonBeat['id']; name: stri
   return { id: 'winter', name: '冬', tip: '岁暮天寒，宜休养身心、备年结岁' };
 }
 
+export interface MonthFestival {
+  name: string;
+  bonusActs: string[];
+  hint: string;
+}
+
+export const MONTH_FESTIVALS: Record<number, MonthFestival> = {
+  1: { name: '新春拜年', bonusActs: ['social', 'neighbor'], hint: '走动人情 / 邻里串门享额外好感与名声' },
+  3: { name: '清明祭祖', bonusActs: ['temple'], hint: '祭祖祈福额外涨名声与全家气色' },
+  5: { name: '端午安康', bonusActs: ['rest', 'teach'], hint: '休养 / 教孩子获额外增益' },
+  8: { name: '中秋团圆', bonusActs: ['letter', 'branch'], hint: '寄家书 / 走动旁支获额外人情或土仪' },
+  10: { name: '秋收集市', bonusActs: ['market', 'work'], hint: '打理营生 / 赶集置办额外增收' },
+  12: { name: '腊月备年', bonusActs: ['rest', 'write'], hint: '休养 / 记《传家簿》为来年攒福气' },
+};
+
+export function festivalOfMonth(month: number): MonthFestival | null {
+  return MONTH_FESTIVALS[Math.max(1, Math.min(12, Math.round(month)))] ?? null;
+}
+
 export function seasonWhisperOf(year: number, phase: 'plan' | 'cards' | 'summary', month = 1): string {
   const e = eraOf(year);
   if (phase === 'cards') return `风吹过清溪县，${e.tag}，一桩世事等着你定夺。`;
   if (phase === 'summary') return `岁末围炉，${year}年的光阴落进传家簿里。`;
   const se = seasonOfMonth(month);
-  return `${monthNameOf(month)}（${se.name}）· ${se.tip}。`;
+  const f = festivalOfMonth(month);
+  return f ? `${monthNameOf(month)}（${se.name}）· ${f.name}：${f.hint}。` : `${monthNameOf(month)}（${se.name}）· ${se.tip}。`;
 }
 
 /** 时代浪潮分区（用于角色立绘与家族年表分期） */

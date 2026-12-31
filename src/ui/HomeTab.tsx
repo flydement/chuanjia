@@ -6,7 +6,7 @@ import type { ActionId } from '../engine/game';
 import { actor, ageOf, byId, head, home, spouseOf } from '../engine/state';
 import { relationLabel } from '../engine/relations';
 import { jobById, jobLevel, LEVEL_NAME } from '../engine/world';
-import { familyMottoOf, lifeStageOf, lifeStageProgress, monthNameOf } from '../engine/life';
+import { familyMottoOf, festivalOfMonth, lifeStageOf, lifeStageProgress, monthNameOf } from '../engine/life';
 import { PortraitFrame } from './PortraitFrame';
 import { eduName, originBadge, pct } from './format';
 import type { Run, Modal } from './types';
@@ -86,6 +86,7 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
   const sp = spouseOf(s, a);
   const lv = jobLevel(a.jobYears);
   const curM = Math.max(1, Math.min(12, s.month ?? 1));
+  const fest = festivalOfMonth(curM);
   const doAct = (id: ActionId): void => {
     if (id === 'match') {
       // 对象还在就直接打开，不再扣行动点；关掉弹窗不花行动
@@ -128,8 +129,8 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
       )}
       <div className="p-ap p-months" aria-label={`当前第 ${curM} 月，剩余 ${s.ap} 个月`}>
         <div className="p-ap-head">
-          <b>{curM}月</b>
-          <small>本月可执行 1 件事 · 今年还剩 {s.ap} 个月</small>
+          <b>{curM}月{fest ? ` · ${fest.name}` : ''}</b>
+          <small>本月可执行 1 件事 · 余 {s.ap} 月</small>
         </div>
         <div className="p-month-grid" aria-hidden="true">
           {Array.from({ length: 12 }, (_, i) => {
@@ -139,6 +140,7 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
             return <i key={m} className={cur ? 'cur' : done ? 'done' : ''}>{m}</i>;
           })}
         </div>
+        {fest && <div className="p-fest-tip">节令加成：{fest.hint}</div>}
       </div>
       {s.monthLog && s.monthLog.length > 0 && (
         <section className="p-mlog" aria-label="今年手记">
@@ -158,9 +160,10 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
               const x = ACTIONS.find((y) => y.id === id)!;
               const reopen = id === 'match' && s.suitors.length > 0 && s.phase === 'plan' && !spouseOf(s, a);
               const why = reopen ? null : canAct(s, id);
+              const isSeason = !!fest && fest.bonusActs.includes(id) && !why && !reopen;
               return (
-                <button key={id} type="button" className="p-act" disabled={!!why} title={why ?? x.desc} onClick={() => doAct(id)}>
-                  <b>{reopen ? '再看看对象' : x.name}<i>{reopen ? '不耗月' : '1月'}</i></b>
+                <button key={id} type="button" className={`p-act ${isSeason ? 'season' : ''}`} disabled={!!why} title={why ?? x.desc} onClick={() => doAct(id)}>
+                  <b>{reopen ? '再看看对象' : x.name}<i>{reopen ? '不耗月' : isSeason ? '应季·1月' : '1月'}</i></b>
                   <small>{reopen ? '今年媒人带来的三位还在' : x.desc}</small>
                   {why && <em>{why}</em>}
                 </button>

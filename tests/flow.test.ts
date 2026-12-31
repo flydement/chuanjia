@@ -180,3 +180,33 @@ describe('月度行动与邻里旁支', () => {
     expect(s.assets.cash).toBe(5);
   });
 });
+
+import { addWish, callFavor, repayFavor } from '../src/engine/game';
+import { festivalOfMonth } from '../src/engine/life';
+
+describe('节令加成、人情兑现与立心愿', () => {
+  it('节令行动触发应季加成，人情可兑现/偿还，可主动立心愿', () => {
+    const s = newGame(21, 'm');
+    expect(festivalOfMonth(1)?.name).toBe('新春拜年');
+    const rep0 = s.rep;
+    const msg = act(s, 'social');
+    expect(msg).toContain('应季');
+    expect(s.rep).toBeGreaterThan(rep0);
+
+    s.favors.push({ who: '王大伯', kind: '人欠我们', value: 1, year: s.year });
+    const c0 = s.assets.cash;
+    callFavor(s, 0);
+    expect(s.assets.cash).toBeGreaterThan(c0);
+    expect(s.favors.length).toBe(0);
+
+    s.favors.push({ who: '李婶子', kind: '欠人情', value: 1, year: s.year });
+    s.assets.cash = 10;
+    const r1 = s.rep;
+    repayFavor(s, 0);
+    expect(s.rep).toBeGreaterThan(r1);
+    expect(s.favors.length).toBe(0);
+
+    addWish(s, '全家平安顺遂');
+    expect(s.wishes.some((w) => w.text === '全家平安顺遂')).toBe(true);
+  });
+});

@@ -187,3 +187,6 @@
 .p-search input{width:100%;font:inherit;font-size:13px;padding:6px 10px;border-radius:10px;border:2px solid var(--c2);background:var(--c0);color:var(--c4)}
 .p-search input::placeholder{color:var(--mute);opacity:.8}
 .p-search input:focus-visible{outline:2px solid var(--c3);outline-offset:1px}
+.p-fest-tip{font-size:11px;color:var(--c3);padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.06);border:1px dashed var(--c3)}
+.p-act.season{border-color:var(--c4);box-shadow:inset 0 0 0 1px var(--c3),2px 2px 0 var(--c0)}
+.p-act.season b i{background:var(--c3);color:var(--c0);font-weight:700}

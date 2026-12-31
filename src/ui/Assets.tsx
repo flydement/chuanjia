@@ -1,17 +1,20 @@
 import { useState } from 'react';
 import type { GameState } from '../engine/types';
-import { buyLand, heirloomValue, landPrice, repayDebt, sellHeirloom, sellLand } from '../engine/game';
+import { addWish, buyLand, callFavor, heirloomValue, landPrice, repayDebt, repayFavor, sellHeirloom, sellLand } from '../engine/game';
 import { byId } from '../engine/state';
 import { STYLES } from '../engine/world';
 import { money, num } from './format';
 import type { Run } from './types';
 import './panel.css';
 
+const WISH_PRESETS = ['全家平安顺遂', '添置一处家业', '传扬清溪家风', '常念旁支亲眷'];
+
 export function Assets({ s, run }: { s: GameState; run: Run }) {
   const [confirm, setConfirm] = useState<string | null>(null);
-  const owe = s.favors.filter((f) => f.kind === '欠人情').slice(-8);
-  const owed = s.favors.filter((f) => f.kind === '人欠我们').slice(-8);
+  const owe = s.favors.map((f, idx) => ({ f, idx })).filter((x) => x.f.kind === '欠人情').slice(-8);
+  const owed = s.favors.map((f, idx) => ({ f, idx })).filter((x) => x.f.kind === '人欠我们').slice(-8);
   const lp = landPrice(s);
+  const activeWishes = s.wishes.filter((w) => !w.done).length;
   return (
     <div className="tab p-tab">
       <h3 className="p-h3">家业</h3>
@@ -79,18 +82,47 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
       )}
 
       <h3 className="p-h3">人情账</h3>
-      {s.favors.length === 0 ? <p className="p-empty">暂无。</p> : (
+      {s.favors.length === 0 ? <p className="p-empty">暂无。往来邻里或旁支后可在这里还人情或兑现人情。</p> : (
         <div className="p-ledger2">
-          <div><h4 className="p-h4">我们欠人</h4>{owe.length ? <ul>{owe.map((f, i) => <li key={i}><b>{f.who}</b><small>{f.year}年</small></li>)}</ul> : <p className="p-empty">没有</p>}</div>
-          <div><h4 className="p-h4">人欠我们</h4>{owed.length ? <ul>{owed.map((f, i) => <li key={i}><b>{f.who}</b><small>{f.year}年</small></li>)}</ul> : <p className="p-empty">没有</p>}</div>
+          <div>
+            <h4 className="p-h4">我们欠人</h4>
+            {owe.length ? (
+              <ul>{owe.map(({ f, idx }) => (
+                <li key={`${idx}-${f.who}`}>
+                  <span><b>{f.who}</b><small> {f.year}年</small></span>
+                  <button type="button" className="p-btn ghost" style={{ minHeight: 24, padding: '1px 6px', fontSize: 11 }} onClick={() => run((g) => repayFavor(g, idx))}>还情</button>
+                </li>
+              ))}</ul>
+            ) : <p className="p-empty">没有</p>}
+          </div>
+          <div>
+            <h4 className="p-h4">人欠我们</h4>
+            {owed.length ? (
+              <ul>{owed.map(({ f, idx }) => (
+                <li key={`${idx}-${f.who}`}>
+                  <span><b>{f.who}</b><small> {f.year}年</small></span>
+                  <button type="button" className="p-btn" style={{ minHeight: 24, padding: '1px 6px', fontSize: 11 }} onClick={() => run((g) => callFavor(g, idx))}>兑现</button>
+                </li>
+              ))}</ul>
+            ) : <p className="p-empty">没有</p>}
+          </div>
         </div>
       )}
 
       <h3 className="p-h3">旧账与心愿</h3>
-      {s.wishes.length === 0 ? <p className="p-empty">暂无。</p> : (
+      {s.wishes.length === 0 ? <p className="p-empty">暂无。可以立一桩心愿，随后在「当家」里记进《传家簿》完成。</p> : (
         <ul className="p-wishes">{s.wishes.map((w, i) => (
           <li key={i} className={w.done ? 'done' : ''}><i>{w.done ? '✓' : '○'}</i><span>{w.text}{byId(s, w.owner) ? <small>　{byId(s, w.owner)!.name}的心愿</small> : null}</span></li>))}
         </ul>
+      )}
+      {activeWishes < 3 && (
+        <div className="p-row" style={{ marginTop: 8 }}>
+          {WISH_PRESETS.map((text) => (
+            <button key={text} type="button" className="p-btn ghost" style={{ minHeight: 28, padding: '2px 8px', fontSize: 12 }} onClick={() => run((g) => addWish(g, text))}>
+              + {text}
+            </button>
+          ))}
+        </div>
       )}
 
       <h3 className="p-h3">家族秘密</h3>
