@@ -1,0 +1,83 @@
+import type { GameState, Member, Origin, Sex, Talents, TalentKey } from './types';
+import { GIVEN, SPOUSE_SURNAMES, SURNAMES, TRAITS, nameBand, costFactor } from './world';
+import { pick, ri, rnd, clamp } from './rng';
+
+export const ageOf = (s: GameState, m: Member): number => (m.alive ? s.year : (m.death ?? s.year)) - m.birth;
+export const byId = (s: GameState, id: string | null): Member | undefined => (id ? s.members.find((m) => m.id === id) : undefined);
+export const head = (s: GameState): Member => byId(s, s.headId)!;
+/** 实际当家的人：继承人未成年时由代管人顶上 */
+export const actor = (s: GameState): Member => (ageOf(s, head(s)) < 18 && s.regentId ? byId(s, s.regentId) ?? head(s) : head(s));
+export const alive = (s: GameState): Member[] => s.members.filter((m) => m.alive);
+export const home = (s: GameState): Member[] => s.members.filter((m) => m.alive && !m.away);
+export const spouseOf = (s: GameState, m: Member): Member | undefined => {
+  const sp = byId(s, m.spouseId);
+  return sp && sp.alive ? sp : undefined;
+};
+export const kidsOf = (s: GameState, m: Member): Member[] => s.members.filter((k) => k.parents.includes(m.id));
+export const minors = (s: GameState): Member[] => home(s).filter((m) => ageOf(s, m) < 18);
+export const hasKidAt = (s: GameState, a: number, b: number): boolean => home(s).some((m) => ageOf(s, m) >= a && ageOf(s, m) <= b && m.id !== s.headId);
+export const factor = (s: GameState): number => costFactor(s.year);
+export const hasFlag = (s: GameState, id: string): boolean => s.flags.some((f) => f.id === id);
+export const flagYear = (s: GameState, id: string): number | null => s.flags.find((f) => f.id === id)?.year ?? null;
+/** 离某个 flag 过去几年（没有则 -1） */
+export const since = (s: GameState, id: string): number => {
+  const y = flagYear(s, id);
+  return y === null ? -1 : s.year - y;
+};
+export const hasAdoptedChild = (s: GameState): boolean => home(s).some((m) => m.origin !== 'birth' && !m.inLaw);
+export const wealth = (s: GameState): number => (s.assets.cash + s.assets.land * 5 * landMult(s.year) - s.assets.debt) / factor(s);
+/** 地产/房产行情：改革后拆迁、房价暴涨 */
+export function landMult(year: number): number {
+  if (year < 1950) return 1;
+  if (year < 1980) return 0.5;
+  if (year < 1990) return 1.4;
+  if (year < 2000) return 3;
+  if (year < 2010) return 6;
+  return 9;
+}
+export const rich = (s: GameState): number => (wealth(s) > 300 ? 1 : 0);
+
+export function talentsFrom(s: GameState, a?: Member, b?: Member): Talents {
+  const keys: TalentKey[] = ['read', 'calc', 'craft', 'social', 'body'];
+  const t = {} as Talents;
+  for (const k of keys) {
+    const base = a && b ? (a.talents[k] + b.talents[k]) / 2 : a ? a.talents[k] : ri(s, 3, 6);
+    t[k] = clamp(Math.round(base + (rnd(s) * 4 - 2)), 1, 10);
+  }
+  return t;
+}
+
+export function newId(s: GameState): string {
+  return 'p' + s.nextId++;
+}
+
+export function genName(s: GameState, sex: Sex, surname: string, year = s.year): string {
+  const pool = GIVEN[sex][nameBand(year)];
+  return surname + pick(s, pool);
+}
+
+export function makeMember(s: GameState, o: Partial<Member> & { sex: Sex; name: string; birth: number }): Member {
+  return {
+    id: newId(s),
+    spouseId: null,
+    parents: [],
+    talents: talentsFrom(s),
+    trait: pick(s, TRAITS),
+    health: ri(s, 75, 95),
+    edu: 0,
+    job: null,
+    jobYears: 0,
+    alive: true,
+    away: false,
+    origin: 'birth' as Origin,
+    bornTo: null,
+    surnameFrom: 'head',
+    ...o,
+  };
+}
+
+export const spouseSurname = (s: GameState): string => pick(s, SPOUSE_SURNAMES.filter((x) => x !== s.familyName));
+export const randomSurname = (s: GameState): string => pick(s, SURNAMES);
+
+export const clampHealth = (n: number): number => clamp(Math.round(n), 0, 100);
+export const title = (s: GameState, m: Member): string => `${m.name}（${ageOf(s, m)}岁）`;

@@ -1,0 +1,143 @@
+export type Sex = 'm' | 'f';
+export type Origin = 'birth' | 'adopt_kin' | 'adopt_foster' | 'adopt_legal';
+export type TalentKey = 'read' | 'calc' | 'craft' | 'social' | 'body';
+export type Talents = Record<TalentKey, number>;
+export const TALENT_NAME: Record<TalentKey, string> = { read: '读书', calc: '算账', craft: '手艺', social: '交际', body: '体质' };
+
+export interface Member {
+  id: string;
+  name: string;
+  sex: Sex;
+  birth: number;
+  death?: number;
+  spouseId: string | null;
+  parents: string[];
+  talents: Talents;
+  trait: string;
+  health: number;
+  edu: number;
+  job: string | null;
+  jobYears: number;
+  alive: boolean;
+  away: boolean;
+  origin: Origin;
+  bornTo: string | null;
+  surnameFrom: 'head' | 'spouse' | 'both' | 'adoptive';
+  /** 入门的配偶（非血亲） */
+  inLaw?: boolean;
+  flaw?: string;
+  infertile?: boolean;
+}
+
+export interface Heirloom { id: string; name: string; from: string; gen: number; year: number; desc: string; effect: Fx }
+export interface Favor { who: string; kind: '欠人情' | '人欠我们'; value: number; year: number }
+export interface Secret { id: string; text: string; revealYear: number; revealed: boolean; gain?: Fx }
+export interface Wish { owner: string; text: string; done: boolean; check: string }
+export interface LedgerEntry { year: number; text: string; big?: boolean }
+export interface Flag { id: string; year: number }
+
+export interface Fx {
+  cash?: number; // 以 1840 年为基准，结算时乘生活成本系数
+  health?: number;
+  rep?: number;
+  fam?: number; // 全家健康
+  kid?: number; // 随机未成年孩子某项天赋
+  talent?: TalentKey; // 当家人天赋 +1
+  land?: number;
+  flag?: string;
+  favor?: { who: string; kind: Favor['kind']; value: number };
+  job?: string;
+  adopt?: 'kin' | 'foster' | 'legal';
+  wish?: string;
+  style?: string; // 家风计数
+  incomePct?: number; // 传家宝：收入加成
+  /** 家人去世 / 外迁等 */
+  moveAway?: boolean;
+  migrate?: boolean;
+  unflag?: string; // 回响触发后消掉的 flag 前缀
+  danger?: number; // 当家人去世的概率
+  sell?: 'land' | 'heirloom';
+}
+
+export interface Opt { label: string; fx: Fx; r?: string; need?: number; when?: (s: GameState) => boolean }
+export interface Card {
+  id: string;
+  decade: string;
+  tags: string[];
+  weight: number;
+  when: (s: GameState) => boolean;
+  title: string;
+  text: string;
+  options: Opt[];
+  big?: boolean;
+  callback?: string;
+  kind: 'era' | 'epoch' | 'echo' | 'female' | 'male' | 'adopt' | 'gen';
+}
+
+export interface Suitor {
+  id: string;
+  name: string;
+  sex: Sex;
+  age: number;
+  family: number; // 家境 1-10
+  virtue: number;
+  skill: number;
+  looks: number;
+  dowry: number; // 聘礼/嫁妆（基准 1840 单位）
+  widowed: boolean;
+  hasKid: boolean;
+  flaw: string | null; // 隐藏信息
+  revealed: boolean;
+  talents: Talents;
+}
+export interface Orphan { id: string; name: string; sex: Sex; age: number; talents: Talents; kind: 'kin' | 'foster' | 'legal'; note: string; bornTo: string }
+
+export type Phase = 'plan' | 'cards' | 'settle' | 'succession' | 'over';
+
+export interface YearReport { year: number; income: number; cost: number; lines: string[]; births: string[]; deaths: string[] }
+
+export interface GameState {
+  v: 1;
+  seed: number;
+  rng: number;
+  familyName: string;
+  year: number;
+  phase: Phase;
+  headId: string;
+  regentId: string | null;
+  gen: number;
+  members: Member[];
+  assets: { cash: number; land: number; house: string; debt: number };
+  rep: number;
+  heirlooms: Heirloom[];
+  houseStyles: string[];
+  styleCount: Record<string, number>;
+  favors: Favor[];
+  secrets: Secret[];
+  wishes: Wish[];
+  ledger: LedgerEntry[];
+  flags: Flag[];
+  ap: number;
+  wantKids: boolean;
+  queue: string[];
+  cur: string | null;
+  boost: number;
+  /** 当年已做的行动 */
+  acted: string[];
+  /** 最近一次交班的传家簿页 */
+  handover: { year: number; from: string; to: string; lines: string[] } | null;
+  seen: string[];
+  suitors: Suitor[];
+  orphans: Orphan[];
+  report: YearReport | null;
+  jobChain: string[];
+  nextId: number;
+  marriage: 'none' | '娶妻' | '招婿' | '两头婚' | '不婚';
+  everMarried: boolean;
+  debtCrisis: boolean;
+  adoptedCount: number;
+  headStartYear: number;
+  heirNote: string;
+  ending: { id: string; title: string; text: string } | null;
+  stats: { yearsPlayed: number; handovers: number; echoes: number; cards: number };
+}
