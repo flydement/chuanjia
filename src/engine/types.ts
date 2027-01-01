@@ -29,6 +29,8 @@ export interface Member {
   concubine?: boolean;
   /** 守寡后另嫁（另娶）的年份；0 表示问过，愿意留下 */
   rewed?: number;
+  /** 吃喝嫖赌的瘾头，到 4 就年年往外扔钱；不去会慢慢淡 */
+  habit?: number;
   /** 庶出：妾所生；生母扶正后改作嫡出 */
   shu?: boolean;
   flaw?: string;
@@ -161,7 +163,7 @@ export interface GameState {
   members: Member[];
   /** 左邻右舍 */
   neighbors?: Neighbor[];
-  assets: { cash: number; land: number; house: string; debt: number; shops?: number; shopLevel?: number; houseOwned?: boolean; bank?: number };
+  assets: { cash: number; land: number; house: string; debt: number; shops?: number; shopLevel?: number; houseOwned?: boolean; bank?: number; /** 族产各办到几级；逃难带不走 */ works?: Partial<Record<'hall' | 'school' | 'grain' | 'road', number>> };
   rep: number;
   heirlooms: Heirloom[];
   /** 当铺暂存的活当物件（可加价赎回） */

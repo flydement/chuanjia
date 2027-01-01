@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { GameState } from '../engine/types';
 import {
   BANK_RATE,
@@ -6,6 +5,11 @@ import {
   SHOP_CAP,
   SHOP_LEVEL_NAME,
   bankNameOf,
+  buildWork,
+  funWhy,
+  haveFun,
+  quitChance,
+  quitHabit,
   buyHeirloom,
   buyHouse,
   buyLand,
@@ -28,12 +32,15 @@ import {
   upgradeShop,
   withdrawBank,
 } from '../engine/game';
-import { factor, fixedAssetsValue } from '../engine/state';
+import { BETS, FUN_IDS, FUN_NOTE, betOf, funCost, funName, funOpen, habitOf, habitWord } from '../engine/fun';
+import { actor, factor, fixedAssetsValue } from '../engine/state';
+import { WORK_IDS, WORK_MAX, WORK_NOTE, workCost, workGain, workLv, workName, workOpen, workUpkeep, workWhy } from '../engine/works';
 import { money, num } from './format';
+import { oddsWord } from './modalkit';
 import type { Run } from './types';
 import './panel.css';
 
-type MarketSub = 'estate' | 'shop' | 'pawn' | 'bank';
+export type MarketSub = 'estate' | 'works' | 'fun' | 'shop' | 'pawn' | 'bank';
 
 function effectText(eff: Record<string, unknown>): string {
   const parts: string[] = [];
@@ -43,9 +50,9 @@ function effectText(eff: Record<string, unknown>): string {
   return parts.length ? parts.join(' · ') : '纪念传世';
 }
 
-export function Market({ s, run }: { s: GameState; run: Run }) {
-  const [sub, setSub] = useState<MarketSub>('estate');
+export function Market({ s, run, start: sub, onSub: setSub }: { s: GameState; run: Run; start: MarketSub; onSub: (k: MarketSub) => void }) {
   const f = factor(s);
+  const habit = habitOf(s);
   const lp = landPrice(s);
   const sp = shopPrice(s);
   const upPrice = shopUpgradePrice(s);
@@ -69,12 +76,63 @@ export function Market({ s, run }: { s: GameState; run: Run }) {
         <div><small>年租/铺租</small><b>{money(annualRent, s.year)}</b></div>
       </div>
 
-      <div className="p-subtabs four" role="tablist" aria-label="商街功能区">
+      <div className="p-subtabs six" role="tablist" aria-label="商街功能区">
         <button type="button" role="tab" aria-selected={sub === 'estate'} className={sub === 'estate' ? 'on' : ''} onClick={() => setSub('estate')}>置业</button>
+        <button type="button" role="tab" aria-selected={sub === 'works'} className={sub === 'works' ? 'on' : ''} onClick={() => setSub('works')}>族产</button>
+        <button type="button" role="tab" aria-selected={sub === 'fun'} className={sub === 'fun' ? 'on' : ''} onClick={() => setSub('fun')}>消遣</button>
         <button type="button" role="tab" aria-selected={sub === 'shop'} className={sub === 'shop' ? 'on' : ''} onClick={() => setSub('shop')}>商铺</button>
         <button type="button" role="tab" aria-selected={sub === 'pawn'} className={sub === 'pawn' ? 'on' : ''} onClick={() => setSub('pawn')}>当铺</button>
         <button type="button" role="tab" aria-selected={sub === 'bank'} className={sub === 'bank' ? 'on' : ''} onClick={() => setSub('bank')}>{bankLabel}</button>
       </div>
+
+      {sub === 'works' && (
+        <>
+          <h3 className="p-h3">族产 · 办给全族的事</h3>
+          <p className="p-empty">钱多了可以替全族办事，好处年年都在。现钱不够会从存款里支。每年要出维持的钱{workUpkeep(s) > 0 ? `（现在每年 ${money(workUpkeep(s), s.year)}）` : ''}，拿不出就荒掉一级。逃难带不走{s.year < 1950 ? '' : '，祠堂、学堂、义田在 1950 年归了公'}。</p>
+          <ul className="p-cards">{WORK_IDS.map((id) => {
+            const lv = workLv(s, id);
+            const why = workWhy(s, id);
+            return (
+              <li key={id} className="p-item">
+                <div className="p-item-h"><b>{workName(id, s.year)}</b><span className="p-chip">{lv ? `${lv} / ${WORK_MAX} 级` : '还没办'}</span></div>
+                <p className="p-item-d">{WORK_NOTE[id]}</p>
+                {lv > 0 && <p className="p-item-d">现在：{workGain(id, lv)}</p>}
+                {lv < WORK_MAX && <p className="p-item-d">{lv ? '再添一级' : '办起来'}：{workGain(id, lv + 1)}</p>}
+                <div className="p-row">
+                  <button type="button" className="p-btn" disabled={!!why || s.phase !== 'plan'} onClick={() => run((g) => buildWork(g, id))}>{lv >= WORK_MAX || !workOpen(id, s.year) ? why : `${lv ? '添一级' : '办起来'}（${money(workCost(s, id), s.year)}）`}</button>
+                  {why === '钱还不够' && <span className="p-empty">{why}</span>}
+                </div>
+              </li>
+            );
+          })}</ul>
+        </>
+      )}
+
+      {sub === 'fun' && (
+        <>
+          <h3 className="p-h3">消遣 · 花钱买痛快</h3>
+          <p className="p-empty">不花月份，只花现钱，每处一年去一回。{s.year < 1950 ? '怡红院、赌坊去多了会上瘾，上了瘾年年都要往外扔钱。' : '青楼和赌坊 1950 年起都关了门。'}</p>
+          {habit >= 1 && (
+            <p className="p-item-d"><b>{actor(s).name}</b>{habitWord(habit)}。{' '}
+              <button type="button" className="p-btn" disabled={s.phase !== 'plan' || s.ap <= 0} onClick={() => run((g) => quitHabit(g, actor(g).id))}>下决心戒掉 · 1月（{oddsWord(quitChance(s, actor(s)))}）</button>
+            </p>
+          )}
+          <ul className="p-cards">{FUN_IDS.filter((id) => funOpen(id, s.year)).map((id) => {
+            const why = funWhy(s, id);
+            return (
+              <li key={id} className="p-item">
+                <div className="p-item-h"><b>{funName(id, s.year)}</b>{why && <span className="p-chip">{why}</span>}</div>
+                <p className="p-item-d">{FUN_NOTE[id]}</p>
+                <div className="p-row">
+                  {id === 'gamble'
+                    ? BETS.map(([n, share], i) => <button key={n} type="button" className="p-btn" disabled={!!why || betOf(s, share) < 1} onClick={() => run((g) => haveFun(g, id, i))}>{n}（{money(betOf(s, share), s.year)}）</button>)
+                    : [0, 1].map((lv) => <button key={lv} type="button" className={`p-btn ${lv ? 'ghost' : ''}`} disabled={!!why || s.assets.cash < funCost(s, id, !!lv)} onClick={() => run((g) => haveFun(g, id, lv))}>{lv ? '摆阔' : '去一回'}（{money(funCost(s, id, !!lv), s.year)}）</button>)}
+                </div>
+              </li>
+            );
+          })}</ul>
+        </>
+      )}
 
       {sub === 'estate' && (
         <>

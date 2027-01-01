@@ -33,6 +33,21 @@ const LAYOUTS: Record<string, Lay> = {
 };
 
 const GY = 252;
+/** 一朵云，只画落在 [rx, rx+rw) 里的部分 */
+function cloudIn(g: Ctx, rx: number, rw: number, dx: number, y: number): void {
+  for (const [ox, oy, w, h] of [[0, 0, 44, 8], [8, -6, 26, 6], [28, 8, 20, 4]]) {
+    const l = Math.max(0, dx + ox);
+    const r = Math.min(rw, dx + ox + w);
+    if (r > l) rect(g, rx + l, y + oy, r - l, h, WHITE);
+  }
+}
+/** 匾额：两根挂绳吊在梁下，匾心留两笔字 */
+function plaque(g: Ctx, x: number, top: number, w: number, rope: string, edge: string, face: string): void {
+  rect(g, x + 5, top, 2, 6, rope); rect(g, x + w - 7, top, 2, 6, rope);
+  rect(g, x, top + 5, w, 12, edge); rect(g, x + 2, top + 7, w - 4, 8, face);
+  rect(g, x + 10, top + 8, 7, 1, rope); rect(g, x + 13, top + 8, 1, 6, rope); rect(g, x + 10, top + 12, 7, 1, rope);
+  rect(g, x + w - 17, top + 8, 7, 1, rope); rect(g, x + w - 17, top + 10, 7, 1, rope); rect(g, x + w - 14, top + 8, 1, 6, rope);
+}
 interface S { g: Ctx; p: Pal; year: number; f: number; festive: boolean }
 
 function lighting(s: S, rx: number, fy: number, rw: number, yF: number, x: number): void {
@@ -231,7 +246,8 @@ function furnish(s: S, k: Kind, rx: number, fy: number, rw: number, fh: number, 
     case 'court': {
       rect(g, rx, fy, rw, fh - 3, c3);
       rect(g, rx, fy, rw, 14, c4);
-      clouds(g, p, f, fy + 4, 1, WHITE);
+      // 云只在院子的天上飘，不画到两边墙上
+      cloudIn(g, rx, rw, ((f * 2) % (rw + 60)) - 50, fy + 8);
       rect(g, rx, yF - 4, rw, 4, c2);
       // 水缸 / 井
       rect(g, rx + 10, yF - 12, 16, 12, c1);
@@ -361,11 +377,11 @@ function outside(s: S, name: string, lay: Lay, fw: number, topY: number, totalH:
       break;
     case '书香宅院': // 门楼 + 匾
       rect(g, 0, 172, 13, 80, p[0]); rect(g, 3, 196, 7, 56, RED); rect(g, 0, 168, 14, 5, p[1]);
-      rect(g, x + 48, GY - 84 + 4, 40, 9, p[0]); rect(g, x + 50, GY - 84 + 6, 36, 5, p[4]);
+      plaque(g, x + 47, GY - 84, 40, p[0], p[0], p[4]);
       break;
     case '三进官宅': // 大门、匾额与石狮
       rect(g, 0, 158, 14, 94, p[0]); rect(g, 3, 186, 8, 66, RED); rect(g, 0, 152, 15, 7, p[1]);
-      rect(g, x + 46, GY - 80 + 4, 40, 10, RED); rect(g, x + 48, GY - 80 + 6, 36, 6, p[4]);
+      plaque(g, x + 46, GY - 80, 40, p[0], RED, p[4]);
       for (const lx of [2, wallR + 1]) { rect(g, lx, 260, 11, 6, p[0]); rect(g, lx + 1, 250, 9, 10, p[2]); rect(g, lx + 2, 246, 7, 6, p[1]); rect(g, lx + 3, 248, 1, 1, WHITE); rect(g, lx + 6, 248, 1, 1, WHITE); }
       break;
     case '砖瓦平房':
@@ -437,11 +453,13 @@ const actOf = (k: Kind, age: number, seed: number, year: number, i: number): Act
   return year >= 1995 && (seed + i) % 2 === 0 ? 'phone' : 'read';
 };
 
+/** 人物画在哪儿（左上角），次序同传入的人 */
+export interface Spot { x: number; y: number }
 export function drawHouse(
   g: Ctx,
   house: string,
   o: { year: number; pal: Pal; frame: number; people: { sex: 'm' | 'f'; age: number; seed: number }[]; festive?: boolean },
-): void {
+): Spot[] {
   const name = LAYOUTS[house] ? house : '异乡租屋';
   const lay = LAYOUTS[name];
   const s: S = { g, p: o.pal, year: o.year, f: Math.floor(o.frame), festive: o.festive ?? false };
@@ -495,16 +513,18 @@ export function drawHouse(
   const rooms = placed.filter((q) => q.k !== 'lift' && q.k !== 'stair');
   const ppl = o.people.slice(0, 8);
   const slots = new Map<number, number>();
-  ppl.forEach((pp, i) => {
+  return ppl.map((pp, i) => {
     const ridx = i % rooms.length;
     const rm = rooms[ridx];
     const slot = slots.get(ridx) ?? 0;
     slots.set(ridx, slot + 1);
     const px = Math.min(rm.x + rm.w - 26, rm.x + 38 + slot * 30 + (rm.k === 'bed' ? 30 : 0));
     const py = rm.y + rm.fh - 3 - 32;
-    drawPerson(g, Math.max(rm.x + 2, px), py, {
+    const at = Math.max(rm.x + 2, px);
+    drawPerson(g, at, py, {
       sex: pp.sex, age: pp.age, year: o.year, seed: pp.seed, frame: s.f,
       action: actOf(rm.k, pp.age, pp.seed, o.year, i), pal: o.pal,
     });
+    return { x: at, y: py };
   });
 }

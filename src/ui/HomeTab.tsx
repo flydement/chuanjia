@@ -1,3 +1,4 @@
+import { HOOKED } from '../engine/fun';
 import type { JSX } from 'react';
 import { CLASS_NOTE } from '../engine/ancient';
 import { classOfHead, concubineWhy, kinFar } from '../engine/game';
@@ -119,6 +120,7 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
   const here = home(s);
   const todo = [
     ...here.filter((m) => m.ill).map((m) => ({ m, text: `${m.id === h.id ? '当家人' : m.name}病了：${m.ill!.name}` })),
+    ...here.filter((m) => m.id !== actor(s).id && (m.habit ?? 0) >= HOOKED).map((m) => ({ m, text: `${m.name}在外头挥霍，该管教了` })),
     ...here.filter((m) => !kinWedWhy(s, m) && ageOf(s, m) <= 40).map((m) => ({ m, text: `${m.name} ${ageOf(s, m)}岁，可以说亲` })),
   ];
   const doAct = (id: ActionId): void => {

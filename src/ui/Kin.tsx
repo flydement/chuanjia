@@ -1,9 +1,10 @@
+import { HOOKED } from '../engine/fun';
 import type { JSX } from 'react';
 import type { GameState, Member } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import { useState } from 'react';
 import { actor } from '../engine/state';
-import { askStay, leaveChance, stayWhy, bodyNote, concubinesOf, promoteConcubine, promoteWhy, askKin, callDoctor, currentMonth, doctorCost, kinChance, kinJobChance, kinJobs, kinMatch, kinWedWhy, marriageStyle, marryKin, outGift, recallChance, recallKin, recallWhy, setKinJob, settleCost, splitKin, splitWhy, teachKin, type KinMode } from '../engine/game';
+import { quitChance, quitHabit, askStay, leaveChance, stayWhy, bodyNote, concubinesOf, promoteConcubine, promoteWhy, askKin, callDoctor, currentMonth, doctorCost, kinChance, kinJobChance, kinJobs, kinMatch, kinWedWhy, marriageStyle, marryKin, outGift, recallChance, recallKin, recallWhy, setKinJob, settleCost, splitKin, splitWhy, teachKin, type KinMode } from '../engine/game';
 import { ageOf, byId, factor, kidsOf, spouseOf } from '../engine/state';
 import { bereft, birthRank, kinTitle, lateMate, lateText } from '../engine/relations';
 import { jobById, yearName } from '../engine/world';
@@ -68,6 +69,13 @@ export function KinModal({ s, id, run, close }: { s: GameState; id: string; run:
         </div>
       )}
 
+      {here && !isActor && (m.habit ?? 0) >= HOOKED && (
+        <section>
+          <h3>管教</h3>
+          <p className="m-muted">{m.name}整天往{s.year < 1950 ? '赌坊、酒楼' : '牌桌、酒桌'}跑，每年都要败掉一笔钱，还伤名声。</p>
+          <button type="button" className="m-btn primary" disabled={!!noMonth} title={noMonth ?? ''} onClick={() => run((g) => quitHabit(g, id))}>关起门来管教 · 1月（{oddsWord(quitChance(s, m))}）</button>
+        </section>
+      )}
       {here && m.concubine && m.spouseId === actor(s).id && !spouseOf(s, actor(s)) && (
         <section>
           <h3>扶正</h3>

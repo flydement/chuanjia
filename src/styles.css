@@ -292,3 +292,18 @@ button,.btn{border-radius:10px;border-width:2px;box-shadow:inset 0 -2px 0 rgba(0
   .app:has(.start-page){padding-bottom:0}
   .main{padding:var(--s2)}
 }
+
+/* 房子画面：人可以点 */
+.house-view{position:relative;line-height:0}
+.house-who{position:absolute;padding:0;border:0;background:transparent;border-radius:6px;cursor:pointer}
+.house-who:hover,.house-who:focus-visible{outline:2px solid var(--c4);outline-offset:1px;box-shadow:0 0 0 2px var(--c0)}
+.scene-tip{margin:6px 4px 0;font-size:var(--f0);color:var(--mute)}
+.stat-go{margin-left:auto}
+.p-subtabs.six{display:grid;grid-template-columns:repeat(6,1fr)}
+@media (max-width:900px){.p-subtabs.six{grid-template-columns:repeat(3,1fr)}}
+.yr b{line-height:1.3;text-shadow:none}
+@media (max-width:900px){
+  /* 世道在下面年景那一格已经写了，顶栏不再重复 */
+  .yearbar{display:none}
+  .stat-go{margin-left:0;min-height:44px}
+}

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { curCard, currentMonth, repeatLastYear, retire, toggleKids, marriageStyle } from './engine/game';
+import type { Member } from './engine/types';
+import { WORK_IDS, workCost, workWhy } from './engine/works';
 import { ageOf, alive, fixedAssetsValue, head, home, placeOf } from './engine/state';
 import { END_YEAR, NEWS, START_YEAR, eraOf, paletteOf, yearName } from './engine/world';
 import { monthNameOf } from './engine/life';
@@ -15,7 +17,7 @@ import { Icon, type IconName } from './ui/icons';
 import { HomeTab } from './ui/HomeTab';
 import { Neighbors } from './ui/Neighbors';
 import { KinModal } from './ui/Kin';
-import { Market } from './ui/Market';
+import { Market, type MarketSub } from './ui/Market';
 import { Match, Adopt, Career, Succession, Ending, CardModal, PicModal, HandoverModal, ConfirmRestart } from './ui/Modals';
 import { Book } from './ui/Book';
 import { Assets } from './ui/Assets';
@@ -56,6 +58,7 @@ const TABS: [Tab, string][] = [['home', '当家'], ['neighbors', '街坊'], ['ma
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('home');
+  const [marketSub, setMarketSub] = useState<MarketSub>('estate');
   const [modal, setModal] = useState<Modal>(null);
   const [share, setShare] = useState(0);
   const [showCfg, setShowCfg] = useState(false);
@@ -125,6 +128,12 @@ export default function App() {
   if (!s) return <div className="app" style={style}><Start saved={saved} onStart={handleStart} /></div>;
 
   const h = head(s);
+  // 画面里最多站八个人：当家人和配偶、儿女在前
+  const hd = head(s);
+  const rank = (m: Member): number => (m.id === hd.id ? 0 : m.spouseId === hd.id || hd.spouseId === m.id ? 1 : m.parents.includes(hd.id) ? 2 : 3);
+  const inView = [...home(s)].sort((a, b) => rank(a) - rank(b)).slice(0, 8);
+  const outside = alive(s).length - home(s).length;
+  const idle = s.assets.debt <= 0 && WORK_IDS.some((id) => !workWhy(s, id) && s.assets.cash + (s.assets.bank ?? 0) > workCost(s, id) * 2);
   const era = eraOf(s.year);
   const card = curCard(s);
   const news = NEWS[s.year];
@@ -161,8 +170,9 @@ export default function App() {
           )}>
             {view === 'street'
               ? <Street key={`street-${s.seed}`} s={s} festive={festive} />
-              : <HouseView key={`house-${s.seed}`} festive={festive} house={s.assets.house} year={s.year} pal={pal.c} people={home(s).slice(0, 8).map((m) => ({ sex: m.sex, age: ageOf(s, m), seed: Number(m.id.slice(1)) || 1 }))} />}
+              : <HouseView key={`house-${s.seed}`} festive={festive} house={s.assets.house} year={s.year} pal={pal.c} onPick={(id) => setModal(`kin:${id}`)} people={inView.map((m) => ({ id: m.id, name: m.name, sex: m.sex, age: ageOf(s, m), seed: Number(m.id.slice(1)) || 1 }))} />}
           </Stage>
+          {view === 'house' && <p className="scene-tip">点画面里的人看近况{home(s).length > inView.length ? `；屋里站不下，还有 ${home(s).length - inView.length} 人在“当家”页` : ''}</p>}
           <div className="stats panel" data-tour="stats">
             <Stat icon="coin" label="现钱" value={money(s.assets.cash, s.year)} />
             {(s.assets.bank ?? 0) >= 1 && <Stat icon="bank" label="存款" value={money(s.assets.bank ?? 0, s.year)} />}
@@ -170,8 +180,10 @@ export default function App() {
             <Stat icon="field" label="农田" value={`${s.assets.land}亩`} />
             <Stat icon="shop" label="门面" value={`${s.assets.shops ?? 0}间`} />
             {s.assets.debt > 0 && <Stat icon="debt" label="债" value={<>▼ {money(s.assets.debt, s.year)}</>} bad />}
-            <Stat icon="star" label="名声" value={Math.round(s.rep)} />
-            <Stat icon="people" label="在世" value={`${alive(s).length} 人`} />
+            <Stat icon="star" label="名声" value={s.rep >= 100 ? '100（满）' : Math.round(s.rep)} />
+            <Stat icon="people" label="家里" value={`${home(s).length}人`} />
+            {outside > 0 && <Stat icon="people" label="在外" value={`${outside}人`} />}
+            {idle && <button type="button" className="btn sm stat-go" onClick={() => { setMarketSub('works'); goTab('market'); }}>钱有富余，替族里办点事 ▸</button>}
           </div>
           <div className="yearops panel" data-tour="bar">
             <YearStrip s={s} summaryOpen={!!yearSummary} />
@@ -201,7 +213,7 @@ export default function App() {
           </nav>
           {tab === 'home' && <HomeTab s={s} run={run} open={setModal} />}
           {tab === 'neighbors' && <Neighbors s={s} run={run} open={setModal} />}
-          {tab === 'market' && <Market s={s} run={run} />}
+          {tab === 'market' && <Market start={marketSub} onSub={setMarketSub} s={s} run={run} />}
           {tab === 'tree' && <Tree s={s} open={setModal} />}
           {tab === 'book' && <Book s={s} />}
           {tab === 'assets' && <Assets s={s} run={run} />}

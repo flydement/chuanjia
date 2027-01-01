@@ -200,8 +200,8 @@ describe('旁支有后', () => {
   it.each([0, 1, 2])('本家在外的人，成了家、到四十五岁还没有过孩子的不到一成半（第 %i 组）', (k) => {
     let n = 0;
     let none = 0;
-    for (let i = 0; i < 8; i++) {
-      const s = newGame(900 + k * 8 + i, i % 2 ? 'f' : 'm', '周');
+    for (let i = 0; i < 16; i++) {
+      const s = newGame(900 + k * 16 + i, i % 2 ? 'f' : 'm', '周');
       for (let g = 0; g < 400 && s.phase !== 'over'; g++) {
         playYear(s, STRATEGIES[i % 3]);
         for (const m of s.members) {
@@ -212,7 +212,7 @@ describe('旁支有后', () => {
       }
       expect(s.members.length).toBeLessThan(600);
     }
-    expect(n).toBeGreaterThan(60);
+    expect(n).toBeGreaterThan(120);
     expect(none / n).toBeLessThan(0.15);
   });
 });
