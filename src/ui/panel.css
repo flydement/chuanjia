@@ -286,3 +286,12 @@
 @media (max-width:900px){.p-old{max-height:70vh}}
 .p-tree-mode:has(>:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:900px){.p-tree-mode:has(>:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.p-btn.p-sm{min-height:28px;padding:1px 8px;font-size:12px}
+/* 外出的家人：一人一格，不再一张张大卡 */
+.p-aways{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.p-aways button{width:100%;min-height:44px;padding:5px 9px;text-align:left;font:inherit;border-radius:10px;border:2px solid var(--c2);background:var(--c0);color:var(--c4);box-shadow:none}
+.p-aways b{display:block;font-size:13px}.p-aways span{font-size:12px;color:var(--c3)}
+.p-old-sec>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;list-style:revert}
+.p-old-sec:not([open]){padding-top:4px;padding-bottom:4px}
+@media (max-width:900px){.p-subtabs button,.p-btn.p-sm{min-height:44px}}

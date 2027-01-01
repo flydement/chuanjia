@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newGame } from './helper';
-import { newGame as start, act, canAct, concubineWhy, concubinesOf, genSuitors, marry, promoteConcubine, succeed, takeConcubine } from '../src/engine/game';
+import { newGame as start, askStay, branchMembers, leaveChance, stayWhy, act, canAct, concubineWhy, concubinesOf, genSuitors, marry, promoteConcubine, succeed, takeConcubine } from '../src/engine/game';
+import { makeMember } from '../src/engine/state';
 import { STRATEGIES, playYear } from '../src/engine/bot';
 import { actor, ageOf, byId, factor, head, spouseOf } from '../src/engine/state';
 import { bereft, birthRank, heirOrder, kinTitle, lateMate, lateText, relationLabel } from '../src/engine/relations';
@@ -213,5 +214,50 @@ describe('旁支有后', () => {
     }
     expect(n).toBeGreaterThan(60);
     expect(none / n).toBeLessThan(0.15);
+  });
+});
+
+describe('去留与传家簿', () => {
+  /** 当家人的哥哥过世，留下嫂子和一个孩子 */
+  const widow = (seed: number, age: number, kid: boolean) => {
+    const s = wedded(seed);
+    const h = actor(s);
+    if (!h.parents.length) h.parents = ['pp'];
+    const bro = makeMember(s, { sex: 'm', name: '周大', birth: s.year - age, parents: [...h.parents] });
+    const w = makeMember(s, { sex: 'f', name: '李氏', birth: s.year - age, inLaw: true, spouseId: bro.id });
+    bro.spouseId = w.id; bro.alive = false; bro.death = s.year;
+    s.members.push(bro, w);
+    if (kid) s.members.push(makeMember(s, { sex: 'm', name: '周小', birth: s.year - 5, parents: [bro.id, w.id] }));
+    return { s, w };
+  };
+  it('问去留：有走有留，各问一次；走了孩子留下，不再算旁支；当家人的妻子、老人不问', () => {
+    let go = 0;
+    for (let i = 0; i < 30; i++) {
+      const { s, w } = widow(700 + i, 26, true);
+      expect(stayWhy(s, w)).toBeNull();
+      const ap = s.ap;
+      askStay(s, w.id);
+      expect(s.ap).toBe(ap - 1);
+      expect(stayWhy(s, w)).not.toBeNull();
+      expect(s.members.find((m) => m.name === '周小')!.away).toBeFalsy();
+      if (w.rewed) { go++; expect(w.away).toBe(true); expect(bereft(s, w)).toBe('已改嫁'); expect(branchMembers(s)).not.toContain(w); } else expect(bereft(s, w)).toBe('寡居');
+    }
+    expect(go).toBeGreaterThan(3);
+    expect(go).toBeLessThan(27);
+    const { s, w } = widow(5, 26, false);
+    expect(leaveChance(s, w)).toBeGreaterThan(leaveChance(...(() => { const x = widow(5, 26, true); return [x.s, x.w] as const; })()));
+    expect(stayWhy(s, spouseOf(s, actor(s))!)).toBe('不必问');
+    expect(stayWhy(...(() => { const x = widow(6, 60, false); return [x.s, x.w] as const; })())).toContain('养老');
+  });
+  it('传家簿：远房的事有记号，家里的没有；交班记下第几代', () => {
+    const s = newGame(70, 'm', '周');
+    let far = 0;
+    for (let g = 0; g < 400 && s.phase !== 'over'; g++) { playYear(s, STRATEGIES[0]); }
+    far = s.ledger.filter((l) => l.far).length;
+    expect(far).toBeGreaterThan(20);
+    expect(s.ledger.some((l) => l.far && l.big)).toBe(false);
+    const hand = s.ledger.filter((l) => /把家交给了/.test(l.text) && l.big);
+    expect(hand.length).toBeGreaterThan(2);
+    expect(hand[hand.length - 1].gen).toBe(s.gen);
   });
 });

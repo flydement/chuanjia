@@ -140,9 +140,17 @@ const EPOCH_PIC: Record<number, string> = {
   1952: 'newyear', 1960: 'famine', 1978: 'gaokao', 1984: 'photo', 1992: 'xiahai', 1999: 'demolish', 2001: 'netshop', 2008: 'demolish', 2010: 'netshop', 2020: 'livestream',
 };
 export const epochPic = (year: number): string | undefined => EPOCH_PIC[year];
-export const log = (s: GameState, text: string, big = false): void => {
-  s.ledger.push({ year: s.year, text, big });
+export const log = (s: GameState, text: string, big = false, about?: Member): void => {
+  s.ledger.push({ year: s.year, text, big, ...(!big && about && kinFar(s, about) ? { far: true } : {}) });
 };
+/** 在外的远房：不是当家人的父母、手足、侄甥、儿孙，也不是他们的配偶 */
+export function kinFar(s: GameState, m: Member): boolean {
+  if (!m.away) return false;
+  const h = byId(s, s.headId);
+  const x = (m.inLaw && byId(s, m.spouseId)) || m;
+  if (!h || x.id === h.id || h.parents.includes(x.id) || x.parents.includes(h.id) || x.parents.some((p) => h.parents.includes(p))) return false;
+  return !x.parents.some((p) => byId(s, p)?.parents.some((g) => g === h.id || h.parents.includes(g)));
+}
 
 // ——— 收入与开支 ———
 export function incomeOf(s: GameState, m: Member, isActor: boolean): number {
@@ -417,7 +425,7 @@ export function killMember(s: GameState, m: Member, why: string): void {
   m.alive = false;
   m.death = s.year;
   m.health = 0;
-  log(s, `${m.name}${why === '' ? '去世' : why}，享年${s.year - m.birth}岁。`, m.id === s.headId);
+  log(s, `${m.name}${why === '' ? '去世' : why}，享年${s.year - m.birth}岁。`, m.id === s.headId, m);
 }
 
 /**
@@ -720,6 +728,42 @@ export function marryKin(s: GameState, suitorId: string, mode: KinMode): string 
   pushMonthLog(s, text);
   pic(s, 'wedding', `${s.year}年，${m.name}与${p.name}成了亲。${marriageStyle(s)}。`);
   return text;
+}
+/** 守寡（丧偶）的入门人去留：不能问时给出原因；当家人的长辈不问 */
+export function stayWhy(s: GameState, m: Member | undefined): string | null {
+  const d = m && byId(s, m.spouseId);
+  if (!m?.alive || !m.inLaw || m.away || !d || d.alive) return '不必问';
+  if ([s.headId, s.regentId, actor(s).id].includes(m.id) || d.id === s.headId) return '不必问';
+  if (head(s).parents.some((p) => p === m.id || p === d.id) || ageOf(s, m) > 50) return '年纪大了，就在家里养老';
+  if (m.rewed !== undefined) return '问过了，愿意留下';
+  return planWhy(s);
+}
+/** 想另过的几率：年轻、膝下没有孩子的多半想走 */
+export function leaveChance(s: GameState, m: Member): number {
+  const kids = kidsOf(s, m).filter((k) => k.alive && !k.away).length;
+  return clamp((ageOf(s, m) < 30 ? 0.7 : ageOf(s, m) < 40 ? 0.45 : 0.2) + (kids ? -0.15 * Math.min(3, kids) - 0.1 : 0.15), 0.05, 0.9);
+}
+/** 问问本人的打算，走不走由本人定；孩子留在本家 */
+export function askStay(s: GameState, id: string): string {
+  const m = byId(s, id);
+  const why = stayWhy(s, m);
+  if (why) return why;
+  const ta = m!.sex === 'f' ? '她' : '他';
+  const d = byId(s, m!.spouseId)!;
+  if (!chance(s, leaveChance(s, m!))) {
+    m!.rewed = 0;
+    m!.health = clampHealth(m!.health + 4);
+    return spendMonth(s, 'kin', `${m!.name}说，这里就是${ta}的家，愿意留下。`);
+  }
+  const gift = Math.min(s.assets.cash, 2 * factor(s));
+  s.assets.cash -= gift;
+  s.rep = clamp(s.rep + 1, 0, 100);
+  m!.rewed = s.year;
+  m!.away = true;
+  const stay = kidsOf(s, m!).some((k) => k.alive && !k.away && ageOf(s, k) < 18);
+  const text = `${d.name}身后，${m!.name}${m!.sex === 'f' ? '改嫁' : '另娶'}离开了家，家里备了份礼送${ta}。${stay ? '孩子留在本家。' : ''}`;
+  log(s, text);
+  return spendMonth(s, 'kin', text);
 }
 /** 离家；丧偶再婚的，未成年孩子跟着走 */
 function leaveHome(s: GameState, m: Member): void {
@@ -1114,7 +1158,7 @@ export function act(s: GameState, id: ActionId, target?: string): string {
 
 /** 家族旁支：外迁、出嫁、分出去的在世血亲或姻亲 */
 export function branchMembers(s: GameState): Member[] {
-  return s.members.filter((m) => m.alive && m.away);
+  return s.members.filter((m) => m.alive && m.away && !m.rewed);
 }
 
 /** 旁支按户归拢：一对夫妻带未成年孩子算一户，走动时找 rep */
@@ -1922,7 +1966,7 @@ export function settleYear(s: GameState): void {
       const k = bornChild(s, woman, man);
       births.push(k.name);
       if (isHeadCouple && kidsOf(s, woman).length === 1) pic(s, 'birth', `${yearName(s.year)}，${k.name}出生了，是家里的头一个孩子。`);
-      log(s, `${k.name}出生了，是${woman.name}与${man.name}的${k.shu ? (k.sex === 'm' ? '庶子' : '庶女') : k.sex === 'm' ? '儿子' : '女儿'}。`, isHeadCouple || grand || !x.away);
+      log(s, `${k.name}出生了，是${woman.name}与${man.name}的${k.shu ? (k.sex === 'm' ? '庶子' : '庶女') : k.sex === 'm' ? '儿子' : '女儿'}。`, isHeadCouple || grand || !x.away, k);
     }
   }
   // 子女婚嫁与外迁
@@ -1956,7 +2000,7 @@ export function settleYear(s: GameState): void {
         if (leave) m.away = true;
         else if (!m.away) m.wed = p.wed = s.year;
         s.members.push(p);
-        log(s, leave ? `${m.name}成了亲，与${p.name}搬出去另过。` : `${m.name}成了亲，${p.name}${sex === 'f' ? '嫁' : '入赘'}进了门。`);
+        log(s, leave ? `${m.name}成了亲，与${p.name}搬出去另过。` : `${m.name}成了亲，${p.name}${sex === 'f' ? '嫁' : '入赘'}进了门。`, false, m);
       }
     }
   }
@@ -2254,6 +2298,7 @@ export function succeed(s: GameState, id: string, share = 0): string {
   s.handover = { year: s.year, from: old.name, to: heir.name, lines };
   pic(s, 'handover', `${old.name}把家交给了${heir.name}。`);
   log(s, `${old.name}把家交给了${heir.name}。`, true);
+  s.ledger[s.ledger.length - 1].gen = s.gen;
   for (const l of lines) log(s, l);
   s.phase = 'plan';
   return `${heir.name}成了当家人。`;

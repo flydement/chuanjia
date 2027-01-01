@@ -113,7 +113,7 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
               <ul>{owe.map(({ f, idx }) => (
                 <li key={`${idx}-${f.who}`}>
                   <span><b>{f.who}</b><small> {yearName(f.year)}</small></span>
-                  <button type="button" className="p-btn ghost" style={{ minHeight: 24, padding: '1px 6px', fontSize: 11 }} onClick={() => run((g) => repayFavor(g, idx))}>还情</button>
+                  <button type="button" className="p-btn ghost p-sm" onClick={() => run((g) => repayFavor(g, idx))}>还情</button>
                 </li>
               ))}</ul>
             ) : <p className="p-empty">没有</p>}
@@ -125,7 +125,7 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
               <ul>{owed.map(({ f, idx }) => (
                 <li key={`${idx}-${f.who}`}>
                   <span><b>{f.who}</b><small> {yearName(f.year)}</small></span>
-                  <button type="button" className="p-btn" style={{ minHeight: 24, padding: '1px 6px', fontSize: 11 }} onClick={() => run((g) => callFavor(g, idx))}>兑现</button>
+                  <button type="button" className="p-btn p-sm" onClick={() => run((g) => callFavor(g, idx))}>兑现</button>
                 </li>
               ))}</ul>
             ) : <p className="p-empty">没有</p>}
@@ -142,7 +142,7 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
       {activeWishes < 3 && (
         <div className="p-row" style={{ marginTop: 8 }}>
           {WISH_PRESETS.map((text) => (
-            <button key={text} type="button" className="p-btn ghost" style={{ minHeight: 28, padding: '2px 8px', fontSize: 12 }} onClick={() => run((g) => addWish(g, text))}>
+            <button key={text} type="button" className="p-btn ghost p-sm" onClick={() => run((g) => addWish(g, text))}>
               + {text}
             </button>
           ))}

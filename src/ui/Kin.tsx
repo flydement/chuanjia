@@ -3,7 +3,7 @@ import type { GameState, Member } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import { useState } from 'react';
 import { actor } from '../engine/state';
-import { bodyNote, concubinesOf, promoteConcubine, promoteWhy, askKin, callDoctor, currentMonth, doctorCost, kinChance, kinJobChance, kinJobs, kinMatch, kinWedWhy, marriageStyle, marryKin, outGift, recallChance, recallKin, recallWhy, setKinJob, settleCost, splitKin, splitWhy, teachKin, type KinMode } from '../engine/game';
+import { askStay, leaveChance, stayWhy, bodyNote, concubinesOf, promoteConcubine, promoteWhy, askKin, callDoctor, currentMonth, doctorCost, kinChance, kinJobChance, kinJobs, kinMatch, kinWedWhy, marriageStyle, marryKin, outGift, recallChance, recallKin, recallWhy, setKinJob, settleCost, splitKin, splitWhy, teachKin, type KinMode } from '../engine/game';
 import { ageOf, byId, factor, kidsOf, spouseOf } from '../engine/state';
 import { bereft, birthRank, kinTitle, lateMate, lateText } from '../engine/relations';
 import { jobById, yearName } from '../engine/world';
@@ -72,6 +72,13 @@ export function KinModal({ s, id, run, close }: { s: GameState; id: string; run:
         <section>
           <h3>扶正</h3>
           <button type="button" className="m-btn primary" disabled={!!promoteWhy(s, m)} title={promoteWhy(s, m) ?? ''} onClick={() => run((g) => promoteConcubine(g, id))}>扶为正室 · 1月</button>
+        </section>
+      )}
+      {here && m.inLaw && bereft(s, m) && stayWhy(s, m) !== '不必问' && (
+        <section>
+          <h3>去留</h3>
+          {m.rewed === undefined && stayWhy(s, m) === null && <p className="m-muted">{lateText(s, m)}不在了。问问{m.sex === 'f' ? '她' : '他'}的打算，走不走由{m.sex === 'f' ? '她' : '他'}自己定{kids.some((k) => k.alive && !k.away && ageOf(s, k) < 18) ? '；要走的话，孩子留在本家' : ''}。{leaveChance(s, m) >= 0.5 ? '看样子多半想走。' : '看样子多半愿意留下。'}</p>}
+          <button type="button" className="m-btn" disabled={!!stayWhy(s, m)} onClick={() => run((g) => askStay(g, id))}>{stayWhy(s, m) ?? '问问打算 · 1月'}</button>
         </section>
       )}
       {m.alive && !m.away && !m.inLaw && !wedWhy && (

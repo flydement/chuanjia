@@ -127,7 +127,7 @@ export function lateMate(s: GameState, m: Member): Member | undefined {
   return m.alive && sp && !sp.alive ? sp : undefined;
 }
 /** 配偶不在了的标记：1950 年以前女子写“寡居”，其余写“丧偶” */
-export const bereft = (s: GameState, m: Member): string => (!lateMate(s, m) ? '' : m.sex === 'f' && s.year < 1950 ? '寡居' : '丧偶');
+export const bereft = (s: GameState, m: Member): string => (!lateMate(s, m) ? '' : m.rewed ? (m.sex === 'f' ? '已改嫁' : '已另娶') : m.sex === 'f' && s.year < 1950 ? '寡居' : '丧偶');
 /** “亡夫周钧”“亡妻张荷” */
 export const lateText = (s: GameState, m: Member): string => {
   const d = lateMate(s, m);

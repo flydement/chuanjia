@@ -1,5 +1,6 @@
+import type { JSX } from 'react';
 import { CLASS_NOTE } from '../engine/ancient';
-import { classOfHead, concubineWhy } from '../engine/game';
+import { classOfHead, concubineWhy, kinFar } from '../engine/game';
 import type { GameState, Member } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import type { TalentKey } from '../engine/types';
@@ -70,8 +71,13 @@ export function MemberGroups({ s, onPick }: { s: GameState; onPick?: (m: Member)
     { name: '老人', list: here.filter((m) => !mine(m) && !grand(m) && ageOf(s, m) >= 60) },
     { name: '未成年', list: here.filter((m) => !mine(m) && !grand(m) && ageOf(s, m) < 60 && ageOf(s, m) < 18) },
     { name: '同住亲眷', list: here.filter((m) => !mine(m) && !grand(m) && ageOf(s, m) < 60 && ageOf(s, m) >= 18) },
-    { name: '外出', list: s.members.filter((m) => m.alive && m.away) },
   ];
+  const away = s.members.filter((m) => m.alive && m.away && !m.rewed);
+  const aways = (l: Member[]): JSX.Element => (
+    <ul className="p-aways">{l.map((m) => <li key={m.id}><button type="button" onClick={() => onPick?.(m)}><b>{m.name}</b><span>{relOf(s, m)} · {ageOf(s, m)}岁{bereft(s, m) && ` · ${bereft(s, m)}`}</span></button></li>)}</ul>
+  );
+  const nearAway = away.filter((m) => !kinFar(s, m));
+  const farAway = away.filter((m) => kinFar(s, m));
   return (
     <>
       {groups.filter((g) => g.list.length).map((g) => (
@@ -80,6 +86,13 @@ export function MemberGroups({ s, onPick }: { s: GameState; onPick?: (m: Member)
           <ul className="p-mlist">{g.list.map((m) => <MemberCard key={m.id} s={s} m={m} onPick={onPick} />)}</ul>
         </section>
       ))}
+      {away.length > 0 && (
+        <section className="p-group">
+          <h4 className="p-h4">外出<small>{away.length}人</small></h4>
+          {aways(nearAway)}
+          {farAway.length > 0 && <details className="p-far"><summary>{nearAway.length ? '还有' : ''}远房 {farAway.length} 人</summary>{aways(farAway)}</details>}
+        </section>
+      )}
     </>
   );
 }

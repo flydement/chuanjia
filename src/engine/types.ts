@@ -27,6 +27,8 @@ export interface Member {
   inLaw?: boolean;
   /** 妾：spouseId 指着当家的男人，男人的 spouseId 仍是妻 */
   concubine?: boolean;
+  /** 守寡后另嫁（另娶）的年份；0 表示问过，愿意留下 */
+  rewed?: number;
   /** 庶出：妾所生；生母扶正后改作嫡出 */
   shu?: boolean;
   flaw?: string;
@@ -45,7 +47,7 @@ export interface Heirloom { id: string; name: string; from: string; gen: number;
 export interface Favor { who: string; kind: '欠人情' | '人欠我们'; value: number; year: number }
 export interface Secret { id: string; text: string; revealYear: number; revealed: boolean; gain?: Fx }
 export interface Wish { owner: string; text: string; done: boolean; check: string }
-export interface LedgerEntry { year: number; text: string; big?: boolean }
+export interface LedgerEntry { year: number; text: string; big?: boolean; /** 远房旁支的事，簿子里默认收起 */ far?: boolean; /** 交班那一条：接手的是第几代 */ gen?: number }
 /** 封存的旧谱：只留当家人这一支直系，不能再改 */
 export interface OldBookPerson { name: string; mate?: string; birth: number; death?: number; sex: Sex; job?: string }
 export interface OldBook { place: string; from: number; to: number; heads: number; people: number; why: string; line: OldBookPerson[]; notes: LedgerEntry[] }
