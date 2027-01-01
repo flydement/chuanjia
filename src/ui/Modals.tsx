@@ -5,7 +5,7 @@ import { TALENT_NAME } from '../engine/types';
 import {
   SHARES, luckChance, canAct, careerOptions, candidates, choose, curCard, doCareer, marry, succeed, takeConcubine, takeOrphan, depthOf, marriageStyle } from '../engine/game';
 import { actor, ageOf, alive, byId, factor, head, home, spouseOf, placeOf, startOf, totalGen } from '../engine/state';
-import { relationLabel } from '../engine/relations';
+import { bereft, kinTitle, lateText } from '../engine/relations';
 import { ENDING_DEFS, END_YEAR, jobById, paletteOf, yearName } from '../engine/world';
 import Illustration from './Illustration';
 import { drawIllust, type IllustKind } from './art/illust';
@@ -192,7 +192,7 @@ export function CardModal({ s, run }: { s: GameState; run: Run }): JSX.Element |
         <CardScene s={s} card={card} />
         <div>
           <p className="m-text">{card.text}</p>
-          {who && <p className="m-muted m-cast">{who.name}：{relationLabel(s, who)}，{ageOf(s, who)} 岁{who.job ? `，${jobById(who.job)?.name}` : ''}{who.ill ? `，正病着（${who.ill.name}）` : ''}</p>}
+          {who && <p className="m-muted m-cast">{who.name}：{kinTitle(s, who)}，{ageOf(s, who)} 岁{who.job ? `，${jobById(who.job)?.name}` : ''}{who.ill ? `，正病着（${who.ill.name}）` : ''}</p>}
         </div>
       </div>
     </Dialog>
@@ -352,7 +352,7 @@ export function Succession({ s, share, setShare, run }: { s: GameState; share: n
       <div className="m-cards">
         {c.map((m) => {
           const reg = regentFor(m);
-          const rel = relationLabel(s, m);
+          const rel = kinTitle(s, m);
           const age = ageOf(s, m);
           return (
             <div key={m.id} className="m-person pick">
@@ -360,7 +360,7 @@ export function Succession({ s, share, setShare, run }: { s: GameState; share: n
                 <PortraitFrame sex={m.sex} age={age} year={y} name={m.name} size="sm" showBadge usePortrait={m.id === s.headId} seed={m.id} />
                 <div>
                   <div className="m-p-name">{m.name}{originBadge(m) && <span className="m-tag">{originBadge(m)}</span>}</div>
-                  <div className="m-muted">{[rel, `${age} 岁`, m.sex === 'm' ? '男' : '女', m.inLaw ? '配偶' : '', m.away ? '在外地' : ''].filter(Boolean).join(' · ')}</div>
+                  <div className="m-muted">{[rel, `${age} 岁`, m.sex === 'm' ? '男' : '女', bereft(s, m), lateText(s, m), m.away ? '在外地' : ''].filter(Boolean).join(' · ')}</div>
                 </div>
               </div>
               {TK.map((k) => <Meter key={k} label={TALENT_NAME[k]} v={m.talents[k]} />)}

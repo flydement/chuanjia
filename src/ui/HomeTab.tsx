@@ -6,7 +6,7 @@ import type { TalentKey } from '../engine/types';
 import { ACTIONS, act, canAct, kinWedWhy, repeatLastYear, routineOf } from '../engine/game';
 import type { ActionId } from '../engine/game';
 import { actor, ageOf, byId, head, home, spouseOf } from '../engine/state';
-import { relationLabel } from '../engine/relations';
+import { bereft, kinTitle, lateText } from '../engine/relations';
 import { jobById, jobLevel, LEVEL_NAME } from '../engine/world';
 import { familyMottoOf, festivalOfMonth, lifeStageOf, lifeStageProgress, monthNameOf } from '../engine/life';
 import { PortraitFrame } from './PortraitFrame';
@@ -29,7 +29,7 @@ const roleName = (s: GameState, m: Member): string => {
   const j = jobById(m.job);
   return j ? `${j.name}·${LEVEL_NAME[jobLevel(m.jobYears)]}` : a < 6 ? '年幼' : a < 18 ? '在学' : a >= 60 ? '养老' : '待业';
 };
-export const relOf = (s: GameState, m: Member): string => relationLabel(s, m) || (m.inLaw ? '配偶' : '');
+export const relOf = (s: GameState, m: Member): string => kinTitle(s, m) || (m.inLaw ? '配偶' : '');
 
 /** 家里人小卡：与当家保持同一立绘风格 */
 export function MemberCard({ s, m, onPick }: { s: GameState; m: Member; onPick?: (m: Member) => void }) {
@@ -41,8 +41,8 @@ export function MemberCard({ s, m, onPick }: { s: GameState; m: Member; onPick?:
     <>
         <PortraitFrame sex={m.sex} age={age} year={s.year} name={m.name} size="sm" dead={!m.alive} usePortrait={m.id === s.headId} seed={m.id} />
         <span className="p-mcard-body">
-          <span className="p-mcard-name"><b>{m.name}</b>{rel && <i className="p-rel">{rel}</i>}{b && <i className="p-seal" title={b === '嗣' ? '过继的嗣子' : '领养的孩子'}>{b}</i>}{m.ill && <i className="p-seal p-ill">病·{m.ill.name}</i>}{canWed && <i className="p-seal">可说亲</i>}</span>
-          <span className="p-mcard-sub">{age}岁 · {m.sex === 'm' ? '男' : '女'} · {roleName(s, m)} · {eduName(m)}</span>
+          <span className="p-mcard-name"><b>{m.name}</b>{rel && <i className="p-rel">{rel}</i>}{b && <i className="p-seal" title={b === '嗣' ? '过继的嗣子' : '领养的孩子'}>{b}</i>}{bereft(s, m) && <i className="p-seal">{bereft(s, m)}</i>}{m.ill && <i className="p-seal p-ill">病·{m.ill.name}</i>}{canWed && <i className="p-seal">可说亲</i>}</span>
+          <span className="p-mcard-sub">{age}岁 · {m.sex === 'm' ? '男' : '女'} · {roleName(s, m)} · {eduName(m)}{lateText(s, m) && ` · ${lateText(s, m)}`}</span>
           <span className="p-bar p-bar-mini"><span className={`p-bar-t ${healthTone(m.health)}`} role="progressbar" aria-label="健康" aria-valuenow={m.health} aria-valuemin={0} aria-valuemax={100}><em style={{ width: `${pct(m.health, 100)}%` }} /></span><span className="p-bar-v">健康 {Math.round(m.health)}</span></span>
           {m.flaw && <span className="p-flaw">毛病：{m.flaw}</span>}
         </span>
@@ -60,8 +60,10 @@ export function MemberGroups({ s, onPick }: { s: GameState; onPick?: (m: Member)
   const h = head(s);
   const hs = spouseOf(s, h);
   const here = home(s);
-  const mine = (m: Member): boolean => m.id === h.id || m.id === hs?.id || (m.parents.includes(h.id) && ageOf(s, m) >= 18);
-  const grand = (m: Member): boolean => !mine(m) && m.parents.some((p) => byId(s, p)?.parents.includes(h.id));
+  /** 入门的人随配偶那一房，丈夫不在了也一样；当家人自己的配偶和妾在本房 */
+  const line = (m: Member): Member => (m.inLaw && byId(s, m.spouseId)) || m;
+  const mine = (m: Member): boolean => m.id === h.id || m.id === hs?.id || line(m).id === h.id || (line(m).parents.includes(h.id) && ageOf(s, m) >= 18);
+  const grand = (m: Member): boolean => !mine(m) && line(m).parents.some((p) => byId(s, p)?.parents.includes(h.id));
   const groups: { name: string; list: Member[] }[] = [
     { name: '本房', list: here.filter(mine) },
     { name: '孙辈', list: here.filter(grand) },

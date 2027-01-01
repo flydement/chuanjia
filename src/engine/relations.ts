@@ -120,3 +120,29 @@ export function relationLabel(s: GameState, m: Member): string {
   }
   return '族亲';
 }
+
+/** 已故的丈夫或妻子；另娶另嫁了的不算，配偶还在的也不算 */
+export function lateMate(s: GameState, m: Member): Member | undefined {
+  const sp = m.spouseId ? s.members.find((x) => x.id === m.spouseId) : undefined;
+  return m.alive && sp && !sp.alive ? sp : undefined;
+}
+/** 配偶不在了的标记：1950 年以前女子写“寡居”，其余写“丧偶” */
+export const bereft = (s: GameState, m: Member): string => (!lateMate(s, m) ? '' : m.sex === 'f' && s.year < 1950 ? '寡居' : '丧偶');
+/** “亡夫周钧”“亡妻张荷” */
+export const lateText = (s: GameState, m: Member): string => {
+  const d = lateMate(s, m);
+  return d ? `亡${d.sex === 'm' ? '夫' : '妻'}${d.name}` : '';
+};
+/**
+ * 界面上写的称谓。嫂子、儿媳、婶婶这些照旧；叫不出称谓的入门人，随配偶来称：
+ * 配偶在世写“表哥的妻子”，丈夫过世写“表哥遗孀”。
+ */
+export function kinTitle(s: GameState, m: Member): string {
+  const r = relationLabel(s, m);
+  if (r !== '族亲' || !m.inLaw) return r;
+  const sp = s.members.find((x) => x.id === m.spouseId);
+  if (!sp) return r;
+  const by = relationLabel(s, sp);
+  if (m.alive && !sp.alive && m.sex === 'f') return `${by}遗孀`;
+  return by === '族亲' ? r : `${by}的${m.sex === 'f' ? '妻子' : '丈夫'}`;
+}

@@ -3,7 +3,7 @@ import { newGame } from './helper';
 import { newGame as start, act, canAct, concubineWhy, concubinesOf, genSuitors, marry, promoteConcubine, succeed, takeConcubine } from '../src/engine/game';
 import { STRATEGIES, playYear } from '../src/engine/bot';
 import { actor, ageOf, byId, factor, head, spouseOf } from '../src/engine/state';
-import { relationLabel } from '../src/engine/relations';
+import { bereft, kinTitle, lateMate, lateText, relationLabel } from '../src/engine/relations';
 import { migrateSave } from '../src/engine/save';
 import { checkInvariants } from '../scripts/invariants';
 import type { GameState } from '../src/engine/types';
@@ -107,5 +107,41 @@ describe('纳妾', () => {
     }
     expect(kids).toBeGreaterThan(3);
     expect(heirs).toBeGreaterThan(0);
+  });
+});
+
+describe('遗孀', () => {
+  it('妻子过世、再娶前后：标记跟着变', () => {
+    const s = wedded(8);
+    const h = actor(s);
+    const wife = spouseOf(s, h)!;
+    expect(bereft(s, wife)).toBe('');
+    wife.alive = false; wife.death = s.year;
+    expect(bereft(s, h)).toBe('丧偶');
+    expect(lateText(s, h)).toBe(`亡妻${wife.name}`);
+    expect(bereft(s, wife)).toBe('');
+    marry(s, { ...genSuitors(s)[0], hasKid: false });
+    expect(bereft(s, h)).toBe('');
+  });
+  it('跑下去：在世遗孀个个标得出亡夫；远亲的写“某某遗孀”，亲近的称谓不变', () => {
+    let near = 0;
+    let far = 0;
+    for (let i = 0; i < 6; i++) {
+      const s = newGame(70 + i, i % 2 ? 'f' : 'm', '周');
+      for (let g = 0; g < 400 && s.phase !== 'over' && s.year < 1960; g++) {
+        playYear(s, STRATEGIES[i % 2]);
+        for (const m of s.members) {
+          const r = relationLabel(s, m);
+          const d = byId(s, m.spouseId);
+          expect(!!bereft(s, m)).toBe(m.alive && !!d && !d.alive);
+          if (!m.inLaw || m.sex !== 'f' || !lateMate(s, m)) continue;
+          expect(bereft(s, m)).toBe(s.year < 1950 ? '寡居' : '丧偶');
+          expect(lateText(s, m)).toBe(`亡夫${d!.name}`);
+          if (r === '族亲') { far++; expect(kinTitle(s, m)).toBe(`${relationLabel(s, d!)}遗孀`); } else { near++; expect(kinTitle(s, m)).toBe(r); }
+        }
+      }
+    }
+    expect(near).toBeGreaterThan(20);
+    expect(far).toBeGreaterThan(20);
   });
 });

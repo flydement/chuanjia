@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { actor } from '../engine/state';
 import { bodyNote, concubinesOf, promoteConcubine, promoteWhy, askKin, callDoctor, currentMonth, doctorCost, kinChance, kinJobChance, kinJobs, kinMatch, kinWedWhy, marriageStyle, marryKin, outGift, recallChance, recallKin, recallWhy, setKinJob, settleCost, splitKin, splitWhy, teachKin, type KinMode } from '../engine/game';
 import { ageOf, byId, factor, kidsOf, spouseOf } from '../engine/state';
-import { relationLabel } from '../engine/relations';
+import { bereft, kinTitle, lateMate, lateText } from '../engine/relations';
 import { jobById, yearName } from '../engine/world';
 import { PortraitFrame } from './PortraitFrame';
 import { eduName, money } from './format';
@@ -46,10 +46,10 @@ export function KinModal({ s, id, run, close }: { s: GameState; id: string; run:
       <div className="m-p-top m-kin-top">
         <PortraitFrame sex={m.sex} age={age} year={s.year} name={m.name} size="md" dead={!m.alive} usePortrait={m.id === s.headId} seed={m.id} />
         <div>
-          <div>{[relationLabel(s, m), m.alive ? `${age} 岁` : `享年 ${age} 岁`, girl ? '女' : '男', m.trait].filter(Boolean).join(' · ')}</div>
+          <div>{[kinTitle(s, m), bereft(s, m), m.alive ? `${age} 岁` : `享年 ${age} 岁`, girl ? '女' : '男', m.trait].filter(Boolean).join(' · ')}</div>
           <div className="m-muted">{jobById(m.job)?.name ?? '没有固定营生'} · {eduName(m)}{m.away ? ' · 在外' : ''}</div>
           {m.sex === 'm' && concubinesOf(s, m).length > 0 && <div className="m-muted">妾：{concubinesOf(s, m).map((x) => x.name).join('、')}</div>}
-          <div className="m-muted">{sp ? `${m.concubine ? '丈夫' : '配偶'}：${sp.name}${sp.alive ? '' : '（已故）'}` : '还没成家'}</div>
+          <div className="m-muted">{lateMate(s, m) ? `${lateText(s, m)}，${lateMate(s, m)!.death}年故` : sp ? `${m.concubine ? '丈夫' : '配偶'}：${sp.name}${sp.alive ? '' : '（已故）'}` : '还没成家'}</div>
           <div className="m-muted">{kids.length ? `儿女：${kids.map(kidText).join('、')}` : '还没有儿女'}</div>
         </div>
       </div>

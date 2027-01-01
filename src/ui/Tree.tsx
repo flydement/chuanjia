@@ -5,7 +5,7 @@ import type { GameState, Member, OldBook } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import type { TalentKey } from '../engine/types';
 import { ageOf, byId, totalGen } from '../engine/state';
-import { relationLabel } from '../engine/relations';
+import { bereft, kinTitle, lateMate } from '../engine/relations';
 import { jobById, yearName } from '../engine/world';
 import { eduName, originBadge } from './format';
 import { Bar } from './HomeTab';
@@ -31,7 +31,7 @@ export default function Tree({ s, open }: { s: GameState; open: (m: Modal) => vo
   const near = useMemo(() => nearKin(s), [s]);
   const chain = useMemo(() => chainOf(s), [s]);
   const world = useMemo(() => worldOf(s), [s]);
-  const rel = useMemo(() => new Map(s.members.map((m) => [m.id, relationLabel(s, m)])), [s]);
+  const rel = useMemo(() => new Map(s.members.map((m) => [m.id, kinTitle(s, m)])), [s]);
   const below = useMemo(() => descendantsOf(s), [s]);
   const fold = useMemo(() => foldBranches(s, near, unfolded, view === 'near' ? 'near' : 'all'), [s, near, unfolded, view]);
   const { pos, width, height } = useMemo(() => layoutTree(s, fold.show), [s, fold]);
@@ -180,7 +180,7 @@ export default function Tree({ s, open }: { s: GameState; open: (m: Modal) => vo
                       <g key={m.id} transform={`translate(${p.x},${p.y})`} data-id={m.id} className={`p-tn ${m.sex} ${m.alive ? '' : 'dead'} ${chain.has(m.id) ? 'chain' : ''} ${isHead ? 'head' : ''} ${m.origin !== 'birth' ? 'adopt' : ''} ${m.id === pickId ? 'pick' : ''}`} onClick={() => click(() => choose(m.id))} tabIndex={0} role="button" aria-label={`${m.name}，${r}，${m.alive ? `${ageOf(s, m)}岁` : '已故'}`} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) choose(m.id); }}>
                         <rect width={BW} height={BH} rx={6} ry={6} />
                         <text x={5} y={16} className="n">{m.name}</text>
-                        <text x={5} y={30} className="s">{m.alive ? `${ageOf(s, m)}岁${m.away ? ' · 在外' : ''}` : `${m.birth}–${m.death}`}</text>
+                        <text x={5} y={30} className="s">{m.alive ? `${ageOf(s, m)}岁${m.away && bereft(s, m) ? ` 在外${bereft(s, m)}` : m.away ? ' · 在外' : bereft(s, m) ? ` · ${bereft(s, m)}` : ''}` : `${m.birth}–${m.death}`}</text>
                         <text x={5} y={43} className="s">{r}</text>
                         {b && <text x={BW - 14} y={16} className="b">{b}</text>}
                         {(more || shut) && (
@@ -237,7 +237,7 @@ function Roll({ s, world, rel, onPick }: { s: GameState; world: Map<string, numb
   const [q, setQ] = useState('');
   const [living, setLiving] = useState(false);
   const key = q.trim();
-  const list = s.members.filter((m) => (!living || m.alive) && (!key || m.name.includes(key) || (rel.get(m.id) ?? '').includes(key)));
+  const list = s.members.filter((m) => (!living || m.alive) && (!key || m.name.includes(key) || `${rel.get(m.id) ?? ''} ${bereft(s, m)}`.includes(key)));
   const gens = [...new Set(list.map((m) => world.get(m.id)!))].sort((a, b) => b - a);
   return (
     <>
@@ -254,7 +254,7 @@ function Roll({ s, world, rel, onPick }: { s: GameState; world: Map<string, numb
               <h4>{cn(g)}世 · {row.length} 人</h4>
               <ul>{row.map((m) => (
                 <li key={m.id}><button type="button" className={`${m.id === s.headId ? 'head' : ''} ${m.alive ? '' : 'dead'}`} onClick={() => onPick(m.id)}>
-                  <b>{m.name}{originBadge(m) && `（${originBadge(m)}）`}</b><span>{rel.get(m.id) || '族亲'} · {m.alive ? `${ageOf(s, m)}岁${m.away ? '，在外' : ''}` : `${m.birth}–${m.death}`}</span>
+                  <b>{m.name}{originBadge(m) && `（${originBadge(m)}）`}</b><span>{rel.get(m.id) || '族亲'} · {m.alive ? `${ageOf(s, m)}岁${m.away ? '，在外' : ''}${bereft(s, m) ? `，${bereft(s, m)}` : ''}` : `${m.birth}–${m.death}`}</span>
                 </button></li>
               ))}</ul>
             </section>
@@ -301,7 +301,7 @@ function Person({ s, m, world, rel, onPick, onClose, open, onTree }: { s: GameSt
   for (let l = nextGen(grand); l.length && deep.length < 60; l = nextGen(l)) deep.push(...l);
   const kin: [string, Member[]][] = [
     ['父母', m.parents.map((p) => byId(s, p)).filter((x): x is Member => !!x)],
-    [m.concubine ? '丈夫' : '配偶', s.members.filter((x) => x.id === m.spouseId || (x.spouseId === m.id && !x.concubine))],
+    [lateMate(s, m) ? (lateMate(s, m)!.sex === 'm' ? '亡夫' : '亡妻') : m.concubine ? '丈夫' : '配偶', s.members.filter((x) => x.id === m.spouseId || (x.spouseId === m.id && !x.concubine))],
     ['妾', s.members.filter((x) => x.concubine && x.spouseId === m.id)],
     ['手足', s.members.filter((x) => x.id !== m.id && x.parents.some((p) => m.parents.includes(p)))],
     ['儿女', kids],
@@ -318,7 +318,7 @@ function Person({ s, m, world, rel, onPick, onClose, open, onTree }: { s: GameSt
         <PortraitFrame sex={m.sex} age={age} year={s.year} name={m.name} size="md" dead={!m.alive} showBadge usePortrait={m.id === s.headId} seed={m.id} />
         <div>
           <h4 className="p-name">{m.name}<small>{cn(world)}世 · {rel.get(m.id) || '族亲'}</small></h4>
-          <p className="p-sub">{yearName(m.birth)}生{m.death ? `，${yearName(m.death)}故，享年${age}` : ` · ${age}岁${m.away ? ' · 在外' : ''}`}</p>
+          <p className="p-sub">{yearName(m.birth)}生{m.death ? `，${yearName(m.death)}故，享年${age}` : ` · ${age}岁${m.away ? ' · 在外' : ''}${bereft(s, m) ? ` · ${bereft(s, m)}` : ''}`}</p>
           <p className="p-sub">{jobById(m.job)?.name ?? '无行当'} · {eduName(m)} · {m.trait}{m.bornTo ? ` · 生家${m.bornTo}` : ''}</p>
         </div>
       </div>
