@@ -1,5 +1,5 @@
 import { CLASS_NOTE } from '../engine/ancient';
-import { classOfHead } from '../engine/game';
+import { classOfHead, concubineWhy } from '../engine/game';
 import type { GameState, Member } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import type { TalentKey } from '../engine/types';
@@ -85,7 +85,7 @@ export function MemberGroups({ s, onPick }: { s: GameState; onPick?: (m: Member)
 const GROUPS: { name: string; ids: ActionId[] }[] = [
   { name: '营生', ids: ['work', 'learn', 'market', 'write'] },
   { name: '家人与往来', ids: ['teach', 'rest', 'social', 'letter', 'temple'] },
-  { name: '婚育', ids: ['match', 'ask', 'adopt'] },
+  { name: '婚育', ids: ['match', 'concubine', 'ask', 'adopt'] },
   { name: '立业', ids: ['career'] },
 ];
 
@@ -107,9 +107,9 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
     ...here.filter((m) => !kinWedWhy(s, m) && ageOf(s, m) <= 40).map((m) => ({ m, text: `${m.name} ${ageOf(s, m)}岁，可以说亲` })),
   ];
   const doAct = (id: ActionId): void => {
-    if (id === 'match') {
+    if (id === 'match' || id === 'concubine') {
       // 对象还在就直接打开，不再扣行动点；关掉弹窗不花行动
-      if (!s.suitors.length) run((g) => act(g, 'match'));
+      if (!s.suitors.length || (s.suitorsFor === 'concubine') !== (id === 'concubine')) run((g) => act(g, id));
       open('match');
     } else if (id === 'ask') open('match'); // 打听要挑人：打开相亲弹窗，在对象卡片上点
     else if (id === 'adopt') {
@@ -190,9 +190,9 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
         <section key={g.name} className="p-group">
           <h4 className="p-h4">{g.name}</h4>
           <div className="p-acts" data-tour={g.name === '营生' ? 'actions' : undefined}>
-            {g.ids.map((id) => {
+            {g.ids.filter((id) => id !== 'concubine' || (s.year < 1950 && a.sex === 'm')).map((id) => {
               const x = ACTIONS.find((y) => y.id === id)!;
-              const reopen = id === 'match' && s.suitors.length > 0 && s.phase === 'plan' && !spouseOf(s, a);
+              const reopen = s.suitors.length > 0 && s.phase === 'plan' && (id === 'match' ? !s.suitorsFor && !spouseOf(s, a) : id === 'concubine' && !!s.suitorsFor && !concubineWhy(s));
               const why = reopen ? null : canAct(s, id);
               const isSeason = !!fest && fest.bonusActs.includes(id) && !why && !reopen;
               return (

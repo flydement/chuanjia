@@ -25,6 +25,8 @@ export interface Member {
   surnameFrom: 'head' | 'spouse' | 'both' | 'adoptive';
   /** 入门的配偶（非血亲） */
   inLaw?: boolean;
+  /** 妾：spouseId 指着当家的男人，男人的 spouseId 仍是妻 */
+  concubine?: boolean;
   flaw?: string;
   infertile?: boolean;
   /** 在家里成亲的年份（兄弟姐妹成家后两三年分出去另过） */
@@ -184,6 +186,8 @@ export interface GameState {
   /** 今年选过的事和结果 */
   picks?: { title: string; text: string; ok?: boolean }[];
   suitors: Suitor[];
+  /** 眼下这几位对象是说来做妾的 */
+  suitorsFor?: 'concubine';
   orphans: Orphan[];
   /** 正在给哪位家人说亲，以及媒人带来的对象 */
   kinMatch?: { id: string; suitors: Suitor[] } | null;

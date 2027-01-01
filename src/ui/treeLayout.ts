@@ -114,6 +114,8 @@ export function descendantsOf(s: GameState): (id: string) => Set<string> {
   };
 }
 
+/** 一支不超过这么多人，点开就全列；再多就一代一代地开 */
+export const SPREAD_MAX = 40;
 export interface Fold { show: Set<string>; folded: Map<string, number>; opened: Set<string> }
 /**
  * 旁支默认收起：当家人的兄弟姐妹、更远的族人，他们的后代（连同配偶）先不画，数目记在他头上；open 里的展开。
@@ -135,6 +137,9 @@ export function foldBranches(s: GameState, near: Set<string>, open: Set<string>,
     if (open.has(m.id)) spread.set(m.id, new Set(list));
     else { folded.set(m.id, list.length); list.forEach((id) => hide.add(id)); }
   }
+  // 同一个人可能挂在两支名下（表亲成婚）：点开了其中一支，他和配偶就得出来，不再被另一支藏着
+  const free = (m: Member | undefined): boolean => !!m && (open.has(m.id) || m.parents.some((p) => open.has(p) && below(p).size > SPREAD_MAX));
+  for (const id of [...hide]) { const m = byId(s, id)!; if (free(m) || (m.inLaw && free(byId(s, m.spouseId)))) hide.delete(id); }
   if (scope === 'near') for (const [id, l] of spread) if (near.has(id)) l.forEach((x) => reach.add(x));
   const show = new Set(s.members.filter((m) => !hide.has(m.id) && (scope === 'all' || reach.has(m.id))).map((m) => m.id));
   for (const id of folded.keys()) if (!show.has(id)) folded.delete(id);

@@ -11,7 +11,7 @@ import { eduName, originBadge } from './format';
 import { Bar } from './HomeTab';
 import { PortraitFrame } from './PortraitFrame';
 import type { Modal } from './types';
-import { BH, BW, chainOf, descendantsOf, foldBranches, layoutTree, nearKin, worldOf } from './treeLayout';
+import { BH, BW, SPREAD_MAX, chainOf, descendantsOf, foldBranches, layoutTree, nearKin, worldOf } from './treeLayout';
 import './panel.css';
 
 type View = 'near' | 'all' | 'roll' | 'old';
@@ -91,7 +91,7 @@ export default function Tree({ s, open }: { s: GameState; open: (m: Modal) => vo
   /** 列出某人名下的后代；人实在多时一代一代地开 */
   const spread = (id: string): Set<string> => {
     const l = below(id);
-    return new Set([...unfolded, id, ...(l.size <= 40 ? l : [])]);
+    return new Set([...unfolded, id, ...(l.size <= SPREAD_MAX ? l : [])]);
   };
   /** 选中一个人，他名下收着的后代一并列出来；不在当前图里就把他那一支展开，还不在就换到全族 */
   const choose = (id: string): void => {
@@ -301,7 +301,8 @@ function Person({ s, m, world, rel, onPick, onClose, open, onTree }: { s: GameSt
   for (let l = nextGen(grand); l.length && deep.length < 60; l = nextGen(l)) deep.push(...l);
   const kin: [string, Member[]][] = [
     ['父母', m.parents.map((p) => byId(s, p)).filter((x): x is Member => !!x)],
-    ['配偶', s.members.filter((x) => x.id === m.spouseId || x.spouseId === m.id)],
+    [m.concubine ? '丈夫' : '配偶', s.members.filter((x) => x.id === m.spouseId || (x.spouseId === m.id && !x.concubine))],
+    ['妾', s.members.filter((x) => x.concubine && x.spouseId === m.id)],
     ['手足', s.members.filter((x) => x.id !== m.id && x.parents.some((p) => m.parents.includes(p)))],
     ['儿女', kids],
     ['孙辈', grand],

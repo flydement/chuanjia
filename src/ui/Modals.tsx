@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type JSX } from 'react';
 import type { Card, Fx, GameState, Member, Opt } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import {
-  SHARES, luckChance, canAct, careerOptions, candidates, choose, curCard, doCareer, marry, succeed, takeOrphan, depthOf, marriageStyle } from '../engine/game';
+  SHARES, luckChance, canAct, careerOptions, candidates, choose, curCard, doCareer, marry, succeed, takeConcubine, takeOrphan, depthOf, marriageStyle } from '../engine/game';
 import { actor, ageOf, alive, byId, factor, head, home, spouseOf, placeOf, startOf, totalGen } from '../engine/state';
 import { relationLabel } from '../engine/relations';
 import { ENDING_DEFS, END_YEAR, jobById, paletteOf, yearName } from '../engine/world';
@@ -211,15 +211,16 @@ export function Match({ s, run, close }: { s: GameState; run: Run; close: () => 
   const [type, setType] = useState<GameState['marriage']>(a.sex === 'f' ? '招婿' : '娶妻');
   const y = s.year;
   const askWhy = canAct(s, 'ask');
+  const side = s.suitorsFor === 'concubine';
   const note = type === '娶妻' ? `对方嫁进本家，孩子随你姓（${s.familyName}），家谱里添一位儿媳。` : MARRY_NOTE[type] ?? '';
   return (
-    <Dialog label="相亲" year={y} stamp="相亲" onClose={close} size="lg" title="媒人带来了三位对象"
+    <Dialog label={side ? '纳妾' : '相亲'} year={y} stamp="相亲" onClose={close} size="lg" title={side ? '媒人带来了三位愿意做妾的' : '媒人带来了三位对象'}
       footer={<div className="m-row">
         <span className="m-muted">{askWhy ?? '点对象卡片上的“打听”，花 1 点行动揭开一位的底细。'}</span>
         <span className="m-head-fill" />
         <button type="button" className="m-btn text" onClick={close}>再等等</button>
       </div>}>
-      <p className="m-muted">{y} 年的婚俗：{marriageStyle(s)}。{a.name}今年 {ageOf(s, a)} 岁，{a.sex === 'm' ? '男当家，按老规矩是娶妻。' : '女当家，可以招婿，也可以两头婚。'}</p>
+      <p className="m-muted">{y} 年的婚俗：{marriageStyle(s)}。{a.name}今年 {ageOf(s, a)} 岁，{side ? `妻子${spouseOf(s, a)?.name ?? ''}在堂。` : a.sex === 'm' ? '男当家，按老规矩是娶妻。' : '女当家，可以招婿，也可以两头婚。'}</p>
       {a.sex === 'f' && (
         <div className="m-field"><span className="m-lab">婚姻的形式</span>
           <div className="m-seg" role="group" aria-label="婚姻形式">
@@ -228,19 +229,19 @@ export function Match({ s, run, close }: { s: GameState; run: Run; close: () => 
           </div>
         </div>
       )}
-      <div className="m-note"><b>{type}</b>　{note}</div>
+      <div className="m-note"><b>{side ? '纳妾' : type}</b>　{side ? '聘金要现付。进门后一同过日子，生的孩子一样随你姓、上家谱、能接班。已有儿子还纳妾，名声会掉一些，民国以后掉得更多。' : note}</div>
       <div className="m-cards">
         {s.suitors.map((x) => {
           const brings = x.dowry >= 0;
           const short = brings ? 0 : Math.max(0, -x.dowry * factor(s) - s.assets.cash);
-          const word = a.sex === 'm' ? (brings ? '嫁妆' : '聘礼') : brings ? '带来家当' : '需备聘礼';
+          const word = side ? '聘金' : a.sex === 'm' ? (brings ? '嫁妆' : '聘礼') : brings ? '带来家当' : '需备聘礼';
           return (
             <div key={x.id} className="m-person pick">
               <div className="m-p-top">
                 <PortraitFrame sex={x.sex} age={x.age} year={y} name={x.name} size="sm" usePortrait={false} seed={x.id} />
                 <div>
                   <div className="m-p-name">{x.name}</div>
-                  <div className="m-muted">{x.age} 岁 · {x.sex === 'm' ? '男' : '女'}{x.widowed ? ' · 丧偶' : ''}{x.hasKid ? ' · 带着孩子' : ''}</div>
+                  <div className="m-muted">{x.age} 岁 · {x.sex === 'm' ? '男' : '女'}{Math.abs(ageOf(s, a) - x.age) >= 10 ? ` · 比你${x.age < ageOf(s, a) ? '小' : '大'} ${Math.abs(ageOf(s, a) - x.age)} 岁` : ''}{x.widowed ? ' · 丧偶' : ''}{x.hasKid ? ' · 带着孩子' : ''}</div>
                 </div>
               </div>
               <div className="m-muted m-small">家境 {x.family}　品性 {x.virtue}　才干 {x.skill}　相貌 {x.looks}</div>
@@ -250,7 +251,7 @@ export function Match({ s, run, close }: { s: GameState; run: Run; close: () => 
               {short > 0 && <div className="m-note">现钱不够：要备 {money0(-x.dowry * factor(s), y)}，还差 {money0(short, y)}。</div>}
               <div className="m-row">
                 <button type="button" className="m-btn" disabled={x.revealed || !!askWhy} title={x.revealed ? '已经打听过了' : askWhy ?? '花 1 点行动'} onClick={() => run((g) => askSuitor(g, x.id))}>{x.revealed ? '已打听' : '打听 · 1点'}</button>
-                <button type="button" className="m-btn primary" onClick={() => { run((g) => { const t = g.suitors.find((z) => z.id === x.id); if (t) return marry(g, t, type); }); sfx('wedding', y); close(); }}>就是这位</button>
+                <button type="button" className="m-btn primary" disabled={side && short > 0} onClick={() => { if (side) { run((g) => takeConcubine(g, x.id)); close(); return; } run((g) => { const t = g.suitors.find((z) => z.id === x.id); if (t) return marry(g, t, type); }); sfx('wedding', y); close(); }}>就是这位</button>
               </div>
             </div>
           );

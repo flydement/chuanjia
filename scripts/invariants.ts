@@ -20,9 +20,10 @@ export function checkInvariants(s: GameState): string[] {
       const sp = by.get(m.spouseId);
       if (!sp) bad.push(`${tag(m)} 配偶不存在`);
       else if (sp.sex === m.sex) bad.push(`${tag(m)} 与配偶同性`);
-      else if (m.alive && sp.alive && sp.spouseId !== m.id) bad.push(`${tag(m)} 与 ${sp.name} 的配偶不是双向`);
+      else if (m.alive && sp.alive && sp.spouseId !== m.id && !m.concubine) bad.push(`${tag(m)} 与 ${sp.name} 的配偶不是双向`);
       else if (m.alive && sp.alive && sp.away !== m.away) bad.push(`${tag(m)} 与配偶一个在家一个在外`);
     }
+    if (m.concubine && (m.sex !== 'f' || !m.inLaw || !m.spouseId || (m.alive && by.get(m.spouseId)?.spouseId === m.id))) bad.push(`${tag(m)} 妾的记录不对`);
     const ps = m.parents.map((id) => by.get(id));
     if (ps.some((p) => !p)) bad.push(`${tag(m)} 的父母不存在`);
     const real = ps.filter(Boolean) as NonNullable<(typeof ps)[number]>[];

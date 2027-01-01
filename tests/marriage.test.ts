@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import { newGame } from './helper';
+import { newGame as start, act, canAct, concubineWhy, concubinesOf, genSuitors, marry, promoteConcubine, succeed, takeConcubine } from '../src/engine/game';
+import { STRATEGIES, playYear } from '../src/engine/bot';
+import { actor, ageOf, byId, factor, head, spouseOf } from '../src/engine/state';
+import { relationLabel } from '../src/engine/relations';
+import { migrateSave } from '../src/engine/save';
+import { checkInvariants } from '../scripts/invariants';
+import type { GameState } from '../src/engine/types';
+
+const at = (seed: number, sex: 'm' | 'f', age: number, year = 1860): GameState => {
+  const s = newGame(seed, sex, '周');
+  for (const m of s.members) m.birth += year - s.year;
+  s.year = year;
+  head(s).birth = year - age;
+  return s;
+};
+/** 当家人 30 岁，有妻，钱够 */
+const wedded = (seed: number, year = 1860): GameState => {
+  const s = at(seed, 'm', 30, year);
+  marry(s, { ...genSuitors(s)[0], hasKid: false, age: 28 });
+  s.assets.cash = 500 * factor(s);
+  return s;
+};
+
+describe('说媒的年龄', () => {
+  it('六十岁的男当家：总有年轻得多的，也有年纪相当的；都满 18 岁', () => {
+    let near = 0;
+    for (let i = 0; i < 60; i++) {
+      const l = genSuitors(at(i + 1, 'm', 60));
+      expect(l.length).toBe(3);
+      expect(l.every((x) => x.age >= 18 && x.sex === 'f')).toBe(true);
+      expect(Math.min(...l.map((x) => x.age))).toBeLessThanOrEqual(28);
+      if (l.some((x) => x.age >= 54)) near++;
+    }
+    expect(near).toBe(60);
+  });
+  it('女当家也会遇到年纪小的；年轻人说亲还是年纪相当', () => {
+    for (let i = 0; i < 40; i++) {
+      expect(genSuitors(at(i + 1, 'f', 50)).some((x) => x.age <= 45)).toBe(true);
+      for (const x of genSuitors(at(i + 1, 'm', 24))) expect(Math.abs(x.age - 24)).toBeLessThanOrEqual(6);
+    }
+  });
+});
+
+describe('纳妾', () => {
+  it('男当家、有妻在堂、1950 年以前才行，最多两房；妻子不变，称谓是妾', () => {
+    const s = wedded(3);
+    const wife = spouseOf(s, actor(s))!;
+    for (let i = 0; i < 2; i++) {
+      expect(act(s, 'concubine')).toContain('3 位');
+      expect(s.suitors.every((x) => x.age >= 18 && x.age <= 30 && x.dowry < 0)).toBe(true);
+      const cash = s.assets.cash;
+      takeConcubine(s, s.suitors[0].id);
+      expect(s.assets.cash).toBeLessThan(cash);
+      expect(s.suitors).toEqual([]);
+    }
+    const cs = concubinesOf(s, actor(s));
+    expect(cs.length).toBe(2);
+    expect(spouseOf(s, actor(s))!.id).toBe(wife.id);
+    expect(cs.map((c) => relationLabel(s, c))).toEqual(['妾', '妾']);
+    expect(relationLabel(s, wife)).toBe('妻子');
+    expect(canAct(s, 'concubine')).toContain('两房');
+    expect(checkInvariants(s)).toEqual([]);
+    expect(concubinesOf(migrateSave(JSON.parse(JSON.stringify(s)))!, actor(s)).length).toBe(2);
+    expect(concubineWhy(wedded(4, 1950))).toContain('一夫一妻');
+    expect(concubineWhy(at(5, 'm', 40))).toContain('没有妻子');
+    expect(concubineWhy(at(5, 'f', 40))).toContain('男当家');
+  });
+  it('钱不够不行；妻子过世后可以扶正', () => {
+    const s = wedded(6);
+    act(s, 'concubine');
+    s.assets.cash = 0;
+    expect(takeConcubine(s, s.suitors[0].id)).toContain('聘金不够');
+    s.assets.cash = 500 * factor(s);
+    takeConcubine(s, s.suitors[0].id);
+    const c = concubinesOf(s, actor(s))[0];
+    expect(promoteConcubine(s, c.id)).toContain('还在堂');
+    const wife = spouseOf(s, actor(s))!;
+    wife.alive = false; wife.death = s.year;
+    promoteConcubine(s, c.id);
+    expect(spouseOf(s, actor(s))!.id).toBe(c.id);
+    expect(relationLabel(s, c)).toBe('妻子');
+    expect(checkInvariants(s)).toEqual([]);
+  });
+  it.each([0, 1, 2, 3])('一代代纳妾跑下去，家谱始终自洽，妾生的孩子能接班（第 %i 组）', (k) => {
+    let kids = 0;
+    let heirs = 0;
+    for (let i = k * 4; i < k * 4 + 4; i++) {
+      const s = start(300 + i, 'm', '周', i % 2 ? 1 : 1840);
+      const mothers = new Set<string>();
+      for (let g = 0; g < 260 && s.phase !== 'over'; g++) {
+        if (s.phase === 'plan' && !canAct(s, 'concubine')) {
+          s.assets.cash += 30 * factor(s);
+          act(s, 'concubine');
+          takeConcubine(s, s.suitors[0].id);
+        }
+        if (s.phase === 'succession' && g % 2) {
+          const c = s.members.find((m) => m.alive && !m.away && m.id !== s.headId && ageOf(s, m) >= 18 && m.parents.includes(s.headId) && m.parents.some((p) => mothers.has(p)));
+          if (c) { succeed(s, c.id, 0.2); heirs++; }
+        }
+        playYear(s, STRATEGIES[0]);
+        for (const m of s.members) if (m.concubine) mothers.add(m.id);
+        expect(checkInvariants(s)).toEqual([]);
+      }
+      kids += s.members.filter((m) => m.parents.some((p) => byId(s, p)?.concubine)).length;
+    }
+    expect(kids).toBeGreaterThan(3);
+    expect(heirs).toBeGreaterThan(0);
+  });
+});

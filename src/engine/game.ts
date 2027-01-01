@@ -355,6 +355,7 @@ function flee(s: GameState, p: number): void {
   setFlag(s, `moved_${s.year}`);
   s.wishes = s.wishes.filter((w) => w.done).slice(-3);
   s.suitors = [];
+  s.suitorsFor = undefined;
   s.orphans = [];
   s.kinMatch = null;
   s.rep = Math.round(s.rep * 0.4);
@@ -477,7 +478,7 @@ function pairs(s: GameState): [Member, Member][] {
   const out: [Member, Member][] = [];
   for (const m of alive(s)) {
     const sp = spouseOf(s, m);
-    if (sp && sp.spouseId === m.id && sp.away === m.away && m.id < sp.id) out.push([m, sp]);
+    if (sp && sp.away === m.away && ((sp.spouseId === m.id && m.id < sp.id) || m.concubine)) out.push([m, sp]);
   }
   return out;
 }
@@ -493,22 +494,34 @@ function giveJob(s: GameState, m: Member): void {
 
 // ——— 相亲 ———
 const FLAWS = ['脾气差', '有旧相好', '身体有隐疾', '嗜赌', '好吹牛'];
-export function genSuitors(s: GameState, who?: Member): Suitor[] {
+/** 对象多大年纪。中年以后说亲，三位里有年纪相当的，也有小一截的：老夫少妻、女大男小都可能 */
+function suitorAgeFor(s: GameState, a: Member, slot: number): number {
+  const age = ageOf(s, a);
+  const near = age + ri(s, -4, 5);
+  if (age < 36 || slot === 2) return clamp(near, KIN_WED_AGE, 70);
+  const old = s.year < 1950;
+  if (a.sex === 'f') return slot === 0 ? Math.max(KIN_WED_AGE, age - ri(s, 5, 15)) : clamp(near, KIN_WED_AGE, 70);
+  if (slot === 0) return old ? ri(s, KIN_WED_AGE, Math.min(28, age - 12)) : chance(s, 0.5) ? Math.max(20, age - ri(s, 12, 25)) : clamp(near, KIN_WED_AGE, 70);
+  return Math.max(KIN_WED_AGE, age - (old ? ri(s, 8, Math.max(9, Math.round(age * 0.45))) : ri(s, 3, 12)));
+}
+export function genSuitors(s: GameState, who?: Member, kind?: 'concubine'): Suitor[] {
   const a = who ?? actor(s);
   const age = ageOf(s, a);
   const want: Sex = a.sex === 'm' ? 'f' : 'm';
   const out: Suitor[] = [];
+  const turn = ri(s, 0, 2);
   for (let i = 0; i < 3; i++) {
-    const widowed = age >= 50 ? chance(s, 0.75) : age >= 36 ? chance(s, 0.45) : chance(s, 0.06);
-    const gap = ri(s, -4, 5);
-    const suitorAge = clamp(age + gap + (widowed ? 2 : 0), KIN_WED_AGE, 70);
-    const family = ri(s, 2, 9);
+    const suitorAge = kind ? ri(s, KIN_WED_AGE, 30) : suitorAgeFor(s, a, (i + turn) % 3);
+    const widowed = suitorAge >= 50 ? chance(s, 0.75) : suitorAge >= 36 ? chance(s, 0.45) : chance(s, kind || age >= 36 ? 0.15 : 0.06);
+    /** 对方小得多：多半家境平常，聘礼也要得多 */
+    const gap = Math.max(0, age - suitorAge - 8);
+    const family = kind ? ri(s, 1, 4) : gap > 4 ? ri(s, 1, 6) : ri(s, 2, 9);
     const virtue = ri(s, 3, 9);
     const skill = ri(s, 3, 9);
     const looks = ri(s, 3, 9);
-    const dowry = Math.round((family - 5) * 2 + ri(s, -2, 3));
+    const dowry = kind ? -ri(s, 8, 16) : Math.round((family - 5) * 2 + ri(s, -2, 3) - gap / 5);
     // 带来的孩子至少比对方小 16 岁，所以对方要满 20 才可能带孩子
-    const hasKid = widowed && suitorAge >= 20 ? chance(s, 0.5) : false;
+    const hasKid = !kind && widowed && suitorAge >= 20 ? chance(s, 0.5) : false;
     const sur = spouseSurname(s);
     out.push({
       id: 'su' + s.nextId++, name: genName(s, want, sur, s.year - suitorAge), sex: want, age: suitorAge,
@@ -516,6 +529,73 @@ export function genSuitors(s: GameState, who?: Member): Suitor[] {
     });
   }
   return out;
+}
+/** 在世的妾 */
+export const concubinesOf = (s: GameState, m: Member): Member[] => s.members.filter((x) => x.alive && x.concubine && x.spouseId === m.id);
+/** 1950 年婚姻法以前，男当家人有妻在堂，还可以纳妾 */
+export function concubineWhy(s: GameState): string | null {
+  const a = actor(s);
+  if (s.year >= 1950) return '婚姻法行了一夫一妻';
+  if (a.sex !== 'm') return '只有男当家人可以';
+  if (ageOf(s, a) < 25) return '年纪还轻';
+  if (!spouseOf(s, a)) return '还没有妻子，先托人说媒';
+  if (concubinesOf(s, a).length >= 2) return '已经有两房妾了';
+  if (home(s).length >= HOME_CAP + homeRoom(s)) return '家里住不下了';
+  return null;
+}
+export function takeConcubine(s: GameState, suitorId: string): string {
+  const a = actor(s);
+  const su = s.suitors.find((x) => x.id === suitorId);
+  const why = s.phase !== 'plan' ? '现在不能行动' : concubineWhy(s);
+  if (why) return why;
+  if (!su || s.suitorsFor !== 'concubine') return '没有这位对象';
+  const price = -su.dowry * factor(s);
+  if (s.assets.cash < price) return `聘金不够，要备 ${moneyText(s, price)}`;
+  s.assets.cash -= price;
+  const c = makeMember(s, {
+    sex: 'f', name: su.name, birth: s.year - su.age, talents: su.talents, spouseId: a.id, inLaw: true, concubine: true, flaw: su.flaw ?? undefined,
+    health: su.flaw === '身体有隐疾' ? 55 : ri(s, 70, 92), surnameFrom: 'spouse', infertile: chance(s, 0.03),
+  });
+  giveJob(s, c);
+  s.members.push(c);
+  s.suitors = [];
+  s.suitorsFor = undefined;
+  // 没有儿子而纳妾，乡里不说什么；儿子都有了还纳，就有闲话，民国以后更甚
+  const sons = s.members.some((m) => m.alive && m.sex === 'm' && m.parents.includes(a.id));
+  const talk = s.year >= 1912 ? 4 : sons ? 2 : 0;
+  s.rep = clamp(s.rep - talk, 0, 100);
+  const text = `${a.name}纳了${c.name}为妾。${talk ? '街坊有些闲话。' : ''}`;
+  log(s, text, true);
+  pushMonthLog(s, text);
+  return text;
+}
+export function promoteWhy(s: GameState, c: Member | undefined): string | null {
+  const a = actor(s);
+  if (!c?.alive || c.away || !c.concubine || c.spouseId !== a.id) return '不能扶正';
+  if (spouseOf(s, a)) return '妻子还在堂';
+  return planWhy(s);
+}
+/** 妻子过世以后，把妾扶为正室 */
+export function promoteConcubine(s: GameState, id: string): string {
+  const c = byId(s, id);
+  const why = promoteWhy(s, c);
+  if (why) return why;
+  const a = actor(s);
+  a.spouseId = c!.id;
+  c!.concubine = undefined;
+  s.suitors = [];
+  s.suitorsFor = undefined;
+  const text = `${a.name}把${c!.name}扶为正室。`;
+  log(s, text, true);
+  return spendMonth(s, 'kin', text);
+}
+/** 妾跟着男人走：他分出去、回乡，她和未成年的孩子一起 */
+function keepTogether(s: GameState): void {
+  for (const c of s.members) {
+    const man = c.alive && c.concubine ? spouseOf(s, c) : undefined;
+    if (!man || man.away === c.away) continue;
+    for (const x of [c, ...s.members.filter((k) => k.alive && k.id !== s.headId && ageOf(s, k) < 18 && k.parents.includes(c.id))]) x.away = man.away;
+  }
 }
 export const marriageStyle = (s: GameState): string => eraOf(s.year).marriage;
 
@@ -701,6 +781,7 @@ export function splitKin(s: GameState, id: string): string {
   if (why) return why;
   s.assets.cash -= settleCost(s);
   for (const x of houseOf(s, m!)) x.away = true;
+  keepTogether(s);
   if (s.kinMatch?.id === id) s.kinMatch = null;
   s.favors.push({ who: `${m!.name}（分家）`, kind: '人欠我们', value: 1, year: s.year });
   const text = `给了${m!.name}一笔安家费，分出去另立门户。`;
@@ -733,6 +814,7 @@ export function recallKin(s: GameState, id: string): string {
   if (!chance(s, recallChance(s))) return spendMonth(s, 'recall', `去劝${m!.name}搬回来，没劝动，说在外头过惯了。`);
   const group = houseOf(s, m!);
   for (const x of group) x.away = false;
+  keepTogether(s);
   const sp = spouseOf(s, m!);
   if (sp) m!.wed = sp.wed = s.year;
   const text = `${m!.name}${group.length > 1 ? '一家' : ''}搬回来住了。`;
@@ -813,7 +895,7 @@ export function takeOrphan(s: GameState, o: Orphan): Member {
 }
 
 // ——— 行动（按月度） ———
-export type ActionId = 'work' | 'learn' | 'teach' | 'social' | 'rest' | 'match' | 'ask' | 'adopt' | 'career' | 'write' | 'market' | 'temple' | 'letter';
+export type ActionId = 'work' | 'learn' | 'teach' | 'social' | 'rest' | 'match' | 'concubine' | 'ask' | 'adopt' | 'career' | 'write' | 'market' | 'temple' | 'letter';
 export const ACTIONS: { id: ActionId; name: string; desc: string }[] = [
   { id: 'work', name: '打理营生', desc: '这个月多出点力，年内收入 +8%' },
   { id: 'learn', name: '钻研手艺', desc: '有机会涨一项天赋，行当更熟' },
@@ -824,6 +906,7 @@ export const ACTIONS: { id: ActionId; name: string; desc: string }[] = [
   { id: 'temple', name: '祭祖祈福', desc: '安抚家心，略涨名声与气色' },
   { id: 'letter', name: '寄家书', desc: '给旁支亲眷写信报平安' },
   { id: 'match', name: '托人说媒', desc: '按当年行情推出 3 位对象' },
+  { id: 'concubine', name: '纳妾', desc: '有妻在堂，再添一房；要备聘金，家里多一口人' },
   { id: 'ask', name: '打听', desc: '翻出一位对象的隐藏信息' },
   { id: 'adopt', name: '过继/领养', desc: '想领养一个孩子，出 3 位候选' },
   { id: 'career', name: '立业', desc: '承家业或闯新行（每代一次）' },
@@ -874,7 +957,8 @@ export function canAct(s: GameState, id: ActionId): string | null {
   if (ageOf(s, a) < 18 && id !== 'rest') return '代管期内只能休养';
   switch (id) {
     case 'teach': if (!minors(s).length) return '家里没有未成年的孩子'; break;
-    case 'match': if (spouseOf(s, a)) return '你已经成家了'; break;
+    case 'match': if (spouseOf(s, a)) return '你已经成家了'; if (a.concubine) return '守着这个家，不再另嫁'; break;
+    case 'concubine': { const why = concubineWhy(s); if (why) return why; break; }
     case 'ask': if (!s.suitors.some((x) => !x.revealed)) return '先托人说媒'; break;
     case 'adopt': if (minors(s).length >= ADOPT_CAP) return '家里的孩子已经够多了'; break;
     case 'career': if (hasFlag(s, `career_gen_${s.gen}`)) return '这一代已经立过业'; break;
@@ -998,7 +1082,8 @@ export function act(s: GameState, id: ActionId, target?: string): string {
       bumpStyle(s, 'family');
       break;
     }
-    case 'match': s.suitors = genSuitors(s); msg = `媒人带来了 3 位对象（${marriageStyle(s)}）。`; break;
+    case 'concubine': s.suitors = genSuitors(s, a, 'concubine'); s.suitorsFor = 'concubine'; msg = '媒人带来了 3 位愿意做妾的。'; break;
+    case 'match': s.suitors = genSuitors(s); s.suitorsFor = undefined; msg = `媒人带来了 3 位对象（${marriageStyle(s)}）。`; break;
     case 'ask': {
       const t = s.suitors.find((x) => !x.revealed && (!target || x.id === target));
       if (!t) return '没有可打听的对象';
@@ -1909,6 +1994,7 @@ export function settleYear(s: GameState): void {
     const t = pick(s, ['翻出一张旧借据，欠的是别人，也有人欠你家。', '祖屋夹壁里藏着一小罐银元。', '老人临终前说，当年曾许了一门亲。', '老账本里夹着一封没有寄出的信。'].map((x) => oldWords(x, s.year)));
     s.secrets.push({ id: 'sec' + s.nextId++, text: t, revealYear: s.year + ri(s, 10, 30), revealed: false, gain: { cash: ri(s, 6, 16), rep: 2 } });
   }
+  keepTogether(s);
   // 住所：玩家主动购置的宅院不再被年份结算覆盖回“祖宅三间”
   if (!s.assets.houseOwned) {
     // 逃难来的先租房住；攒下点底子，就在新地方置办老屋
@@ -1945,6 +2031,7 @@ export function settleYear(s: GameState): void {
   if (routine.length) s.lastActs = routine;
   s.acted = [];
   s.suitors = [];
+  s.suitorsFor = undefined;
   s.orphans = [];
   s.kinMatch = null;
   s.month = 1;
@@ -2017,7 +2104,9 @@ export function candidates(s: GameState): Member[] {
   // 不满五岁的孩子不列入候选，除非家里再没有别人
   const minorsOk = kidsAll.some((m) => ageOf(s, m) >= 5) || adults.length ? kidsAll.filter((m) => ageOf(s, m) >= 5) : kidsAll;
   const hasGuardian = (m: Member): boolean => (!!h?.alive && ageOf(s, h) >= 18) || homeAlive.some((x) => x.id !== m.id && ageOf(s, x) >= 18);
-  const out = [...adults, ...minorsOk.filter(hasGuardian)];
+  const all = [...adults, ...minorsOk.filter(hasGuardian)];
+  // 妾在丈夫身后不承家业，除非家里再没有别人
+  const out = all.some((m) => !m.concubine) ? all.filter((m) => !m.concubine) : all;
   if (out.length) return out;
   // 回乡承业：外迁的成年血亲
   const away = s.members.filter((m) => m.alive && m.away && !m.inLaw && ageOf(s, m) >= 18 && m.id !== h?.id);
@@ -2157,6 +2246,7 @@ export function succeed(s: GameState, id: string, share = 0): string {
   s.headStartYear = s.year;
   s.stats.handovers += 1;
   if (!heir.job && ageOf(s, heir) >= 16) giveJob(s, heir);
+  keepTogether(s);
   s.handover = { year: s.year, from: old.name, to: heir.name, lines };
   pic(s, 'handover', `${old.name}把家交给了${heir.name}。`);
   log(s, `${old.name}把家交给了${heir.name}。`, true);

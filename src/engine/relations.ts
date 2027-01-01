@@ -21,6 +21,8 @@ export function relationLabel(s: GameState, m: Member): string {
   const older = (a: Member, b: Member): boolean => a.birth < b.birth;
   const dead = (x: Member): boolean => !x.alive;
 
+  // 妾
+  if (m.concubine && m.spouseId === H.id) return dead(m) ? '亡妾' : '妾';
   // 配偶
   const sp = spouseOf(H);
   if (sp && sp.id === m.id) return dead(m) ? (male(m) ? '亡夫' : '亡妻') : male(m) ? '丈夫' : '妻子';
@@ -29,6 +31,8 @@ export function relationLabel(s: GameState, m: Member): string {
   // 父母、继父母
   if (H.parents.includes(m.id)) return adoptive(H) ? (male(m) ? '养父' : '养母') : male(m) ? '父亲' : '母亲';
   const parents = par(H);
+  if (m.concubine && parents.some((p) => p.id === m.spouseId)) return '庶母';
+  if (m.concubine && parents.some((p) => p.parents.includes(m.spouseId ?? '') && !p.parents.includes(m.id))) return '庶祖母';
   if (parents.some((p) => spouseOf(p)?.id === m.id)) return male(m) ? '继父' : '继母';
 
   // 子女、继子女

@@ -35,7 +35,9 @@ describe('族谱', () => {
           for (const id of under) expect(shut.show.has(id)).toBe(false);
           const on = foldBranches(s, near, new Set([b.id, ...under]), scope);
           for (const id of under) expect(on.show.has(id)).toBe(true);
-          expect(on.show.size).toBe(shut.show.size + under.length);
+          // 除了他名下的后代，只可能多出他自己的配偶
+          for (const id of on.show) if (!shut.show.has(id) && !under.includes(id)) expect(byId(s, id)!.spouseId).toBe(b.id);
+          for (const id of shut.show) expect(on.show.has(id)).toBe(true);
           expect(on.folded.has(b.id)).toBe(false);
           expect(on.opened.has(b.id)).toBe(true);
           expect(layoutTree(s, on.show).pos.size).toBe(on.show.size);
