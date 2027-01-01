@@ -27,6 +27,8 @@ export interface Member {
   inLaw?: boolean;
   /** 妾：spouseId 指着当家的男人，男人的 spouseId 仍是妻 */
   concubine?: boolean;
+  /** 庶出：妾所生；生母扶正后改作嫡出 */
+  shu?: boolean;
   flaw?: string;
   infertile?: boolean;
   /** 在家里成亲的年份（兄弟姐妹成家后两三年分出去另过） */

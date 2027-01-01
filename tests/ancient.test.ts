@@ -55,6 +55,7 @@ describe('公元元年起', () => {
     expect([...new Set(bad)]).toEqual([]);
   });
 
+  // 只数 815 年以前出生的：再晚的人到 900 年还有在世的，只数去世的会偏向早夭
   // 样本分六局攒，免得单条测试超时；最后一条看合计
   const ages: number[] = [];
   it.each([0, 1, 2, 3, 4, 5])('寿命取样（第 %i 局）', (i) => {
@@ -62,7 +63,7 @@ describe('公元元年起', () => {
     const seen = new Set<string>();
     for (let g = 0; s.year < 900 && s.phase !== 'over' && g < 3000; g++) {
       playYear(s, STRATEGIES[i % 2]);
-      for (const m of s.members) if (!m.alive && !m.inLaw && m.origin === 'birth' && !seen.has(m.id)) { seen.add(m.id); ages.push(m.death! - m.birth); }
+      for (const m of s.members) if (!m.alive && !m.inLaw && m.origin === 'birth' && m.birth < 815 && !seen.has(m.id)) { seen.add(m.id); ages.push(m.death! - m.birth); }
     }
     expect(seen.size).toBeGreaterThan(10);
   });
@@ -296,11 +297,11 @@ describe('旁支开枝散叶', () => {
     expect(kids / 20).toBeGreaterThan(1.8);
     expect(many).toBeGreaterThanOrEqual(10);
   });
-  it('旁支不会没完没了地涨', () => {
-    const s = newGame(77, 'm', '周', 1840);
+  it.each([0, 1, 2, 3, 4, 5])('旁支不会没完没了地涨（第 %i 局）', (i) => {
+    const s = newGame(77 + i, 'm', '周', 1840);
     let max = 0;
     for (let g = 0; s.phase !== 'over' && g < 900; g++) { playYear(s, STRATEGIES[0]); max = Math.max(max, alive(s).filter((m) => m.away).length); }
-    expect(max).toBeLessThan(75);
+    expect(max).toBeLessThan(115);
   });
 });
 

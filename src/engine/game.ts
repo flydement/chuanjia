@@ -468,7 +468,7 @@ function bornChild(s: GameState, a: Member, b: Member): Member {
   const sur = surnameFor(s, t, inLaw);
   const k = makeMember(s, {
     sex, name: genName(s, sex, sur), birth: s.year, parents: [a.id, b.id], talents: clampTalents(talentsFrom(s, a, b)), surnameFrom: t,
-    health: ri(s, 70, 95), away: a.away || b.away,
+    health: ri(s, 70, 95), away: a.away || b.away, shu: a.concubine || b.concubine || undefined,
   });
   s.members.push(k);
   return k;
@@ -583,9 +583,11 @@ export function promoteConcubine(s: GameState, id: string): string {
   const a = actor(s);
   a.spouseId = c!.id;
   c!.concubine = undefined;
+  const own = kidsOf(s, c!);
+  for (const k of own) k.shu = undefined;
   s.suitors = [];
   s.suitorsFor = undefined;
-  const text = `${a.name}把${c!.name}扶为正室。`;
+  const text = `${a.name}把${c!.name}扶为正室。${own.some((k) => k.alive) ? '她的孩子从此算嫡出。' : ''}`;
   log(s, text, true);
   return spendMonth(s, 'kin', text);
 }
@@ -1895,7 +1897,7 @@ export function settleYear(s: GameState): void {
     s.regentId = reg ? reg.id : null;
     if (reg) lines.push(`代管的人去世了，改由${reg.name}代管。`);
   }
-  // 旁支也照常开枝散叶；在外的人越多，走散失了音信的越多，谱上添得就慢，免得没完没了地涨
+  // 旁支也照常开枝散叶；在外的人越多，走散失了音信的越多，头一个孩子以后添得就慢，免得没完没了地涨
   const room = clamp((40 - branchMembers(s).length) / 24, 0.12, 1);
   /** 本家姓的后人（出嫁女儿的孩子随夫家姓，隔一代就慢慢不来往了） */
   const ownName = (m: Member): boolean => !m.inLaw && (m.name.startsWith(s.familyName) || kinNear(m));
@@ -1911,14 +1913,16 @@ export function settleYear(s: GameState): void {
     const grand = !isHeadCouple && [...x.parents, ...y.parents].includes(s.headId);
     const kidsAlive = kidsOf(s, woman).filter((k) => k.alive).length;
     if (kidsAlive >= (isHeadCouple ? 6 : s.year >= 1980 ? 2 : 4)) continue;
-    const far = ownName(x) || ownName(y) ? 0.75 * room : 0.12;
-    let p = birthChance(s, woman) * (isHeadCouple ? 1.15 : x.away ? (grand ? 0.75 : far) : 0.85);
+    // 膝下还空着的照常生，一支才不会平白断了；有了孩子以后再添，才看在外的人多不多
+    const own = ownName(x) || ownName(y);
+    const far = kidsAlive === 0 ? (own ? 1 : 0.3 + 0.3 * room) : own ? 0.75 * room * room : 0.08;
+    let p = birthChance(s, woman) * (isHeadCouple ? 1.15 : x.away ? (grand ? Math.max(0.75, far) : far) : 0.85);
     if (kidsAlive >= 4) p *= 0.4;
     if (chance(s, p)) {
       const k = bornChild(s, woman, man);
       births.push(k.name);
       if (isHeadCouple && kidsOf(s, woman).length === 1) pic(s, 'birth', `${yearName(s.year)}，${k.name}出生了，是家里的头一个孩子。`);
-      log(s, `${k.name}出生了，是${woman.name}与${man.name}的${k.sex === 'm' ? '儿子' : '女儿'}。`, isHeadCouple || grand || !x.away);
+      log(s, `${k.name}出生了，是${woman.name}与${man.name}的${k.shu ? (k.sex === 'm' ? '庶子' : '庶女') : k.sex === 'm' ? '儿子' : '女儿'}。`, isHeadCouple || grand || !x.away);
     }
   }
   // 子女婚嫁与外迁
@@ -2269,12 +2273,12 @@ export function endingIdOf(s: GameState, extinct = false): string {
   if (s.assets.debt > 30 * factor(s) && s.rep < 25) return 'piaoling';
   if (s.debtCrisis && s.year - (s.crisisYear ?? s.year) <= 100 && w > 1200) return 'dongshan';
   if (w > FUJIA_WEALTH) return 'fujia';
-  if (living.length >= 40 && depthOf(s) >= 8) return 'xiangyan';
+  if (living.length >= 80 && depthOf(s) >= 8) return 'xiangyan';
   if (s.jobChain.length >= 4 && new Set(s.jobChain.slice(-4)).size === 1) return 'shouyi';
   if (s.houseStyles.includes('书香门第') && living.filter((m) => m.edu >= 14).length >= 5) return 'shuxiang';
   if ((hasFlag(s, 'house_kept') || hasFlag(s, 'house_guard')) && s.assets.land > 0) return 'laozhai';
   if (s.adoptedCount >= 4 && living.filter((m) => m.origin !== 'birth').length >= 3) return 'xinzhi';
-  if (living.filter((m) => m.away).length >= 30) return 'sanluo';
+  if (living.filter((m) => m.away).length >= 60) return 'sanluo';
   if (s.rep >= 70 && w > 500) return 'yijin';
   return 'pingfan';
 }

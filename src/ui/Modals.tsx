@@ -5,7 +5,7 @@ import { TALENT_NAME } from '../engine/types';
 import {
   SHARES, luckChance, canAct, careerOptions, candidates, choose, curCard, doCareer, marry, succeed, takeConcubine, takeOrphan, depthOf, marriageStyle } from '../engine/game';
 import { actor, ageOf, alive, byId, factor, head, home, spouseOf, placeOf, startOf, totalGen } from '../engine/state';
-import { bereft, kinTitle, lateText } from '../engine/relations';
+import { bereft, birthRank, heirOrder, kinTitle, lateText } from '../engine/relations';
 import { ENDING_DEFS, END_YEAR, jobById, paletteOf, yearName } from '../engine/world';
 import Illustration from './Illustration';
 import { drawIllust, type IllustKind } from './art/illust';
@@ -229,7 +229,7 @@ export function Match({ s, run, close }: { s: GameState; run: Run; close: () => 
           </div>
         </div>
       )}
-      <div className="m-note"><b>{side ? '纳妾' : type}</b>　{side ? '聘金要现付。进门后一同过日子，生的孩子一样随你姓、上家谱、能接班。已有儿子还纳妾，名声会掉一些，民国以后掉得更多。' : note}</div>
+      <div className="m-note"><b>{side ? '纳妾' : type}</b>　{side ? '聘金要现付。进门后一同过日子，生的孩子算庶出，一样随你姓、上家谱、能接班。已有儿子还纳妾，名声会掉一些，民国以后掉得更多。' : note}</div>
       <div className="m-cards">
         {s.suitors.map((x) => {
           const brings = x.dowry >= 0;
@@ -335,7 +335,7 @@ export function Succession({ s, share, setShare, run }: { s: GameState; share: n
   // ≤5 岁的婴幼儿不列入候选（除非只剩他们）；年长的排前面，配偶不再占头位
   const all = candidates(s);
   const older = all.filter((m) => ageOf(s, m) > 5);
-  const c = (older.length ? older : all).slice().sort((p, q) => ageOf(s, q) - ageOf(s, p));
+  const c = heirOrder(s, older.length ? older : all);
   const y = s.year;
   const regentFor = (m: Member): Member | undefined => (ageOf(s, m) >= 18 ? undefined : spouseOf(s, old) ?? (old.alive ? old : undefined) ?? home(s).filter((x) => x.id !== m.id && ageOf(s, x) >= 18).sort((p, q) => ageOf(s, q) - ageOf(s, p))[0]);
   const sibs = home(s).filter((m) => m.id !== old.id && ageOf(s, m) >= 18 && !m.inLaw && m.parents.some((p) => old.parents.includes(p) || p === old.id)).length;
@@ -359,8 +359,8 @@ export function Succession({ s, share, setShare, run }: { s: GameState; share: n
               <div className="m-p-top">
                 <PortraitFrame sex={m.sex} age={age} year={y} name={m.name} size="sm" showBadge usePortrait={m.id === s.headId} seed={m.id} />
                 <div>
-                  <div className="m-p-name">{m.name}{originBadge(m) && <span className="m-tag">{originBadge(m)}</span>}</div>
-                  <div className="m-muted">{[rel, `${age} 岁`, m.sex === 'm' ? '男' : '女', bereft(s, m), lateText(s, m), m.away ? '在外地' : ''].filter(Boolean).join(' · ')}</div>
+                  <div className="m-p-name">{m.name}{originBadge(s, m) && <span className="m-tag">{originBadge(s, m)}</span>}</div>
+                  <div className="m-muted">{[rel, birthRank(s, m), `${age} 岁`, m.sex === 'm' ? '男' : '女', bereft(s, m), lateText(s, m), m.away ? '在外地' : ''].filter(Boolean).join(' · ')}</div>
                 </div>
               </div>
               {TK.map((k) => <Meter key={k} label={TALENT_NAME[k]} v={m.talents[k]} />)}

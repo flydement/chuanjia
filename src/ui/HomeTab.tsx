@@ -10,7 +10,7 @@ import { bereft, kinTitle, lateText } from '../engine/relations';
 import { jobById, jobLevel, LEVEL_NAME } from '../engine/world';
 import { familyMottoOf, festivalOfMonth, lifeStageOf, lifeStageProgress, monthNameOf } from '../engine/life';
 import { PortraitFrame } from './PortraitFrame';
-import { eduName, originBadge, pct } from './format';
+import { BADGE_NOTE, eduName, originBadge, pct } from './format';
 import type { Run, Modal } from './types';
 import './panel.css';
 
@@ -34,14 +34,14 @@ export const relOf = (s: GameState, m: Member): string => kinTitle(s, m) || (m.i
 /** 家里人小卡：与当家保持同一立绘风格 */
 export function MemberCard({ s, m, onPick }: { s: GameState; m: Member; onPick?: (m: Member) => void }) {
   const age = ageOf(s, m);
-  const b = originBadge(m);
+  const b = originBadge(s, m);
   const rel = relOf(s, m);
   const canWed = !m.away && !kinWedWhy(s, m);
   const body = (
     <>
         <PortraitFrame sex={m.sex} age={age} year={s.year} name={m.name} size="sm" dead={!m.alive} usePortrait={m.id === s.headId} seed={m.id} />
         <span className="p-mcard-body">
-          <span className="p-mcard-name"><b>{m.name}</b>{rel && <i className="p-rel">{rel}</i>}{b && <i className="p-seal" title={b === '嗣' ? '过继的嗣子' : '领养的孩子'}>{b}</i>}{bereft(s, m) && <i className="p-seal">{bereft(s, m)}</i>}{m.ill && <i className="p-seal p-ill">病·{m.ill.name}</i>}{canWed && <i className="p-seal">可说亲</i>}</span>
+          <span className="p-mcard-name"><b>{m.name}</b>{rel && <i className="p-rel">{rel}</i>}{b && <i className="p-seal" title={BADGE_NOTE[b]}>{b}</i>}{bereft(s, m) && <i className="p-seal">{bereft(s, m)}</i>}{m.ill && <i className="p-seal p-ill">病·{m.ill.name}</i>}{canWed && <i className="p-seal">可说亲</i>}</span>
           <span className="p-mcard-sub">{age}岁 · {m.sex === 'm' ? '男' : '女'} · {roleName(s, m)} · {eduName(m)}{lateText(s, m) && ` · ${lateText(s, m)}`}</span>
           <span className="p-bar p-bar-mini"><span className={`p-bar-t ${healthTone(m.health)}`} role="progressbar" aria-label="健康" aria-valuenow={m.health} aria-valuemin={0} aria-valuemax={100}><em style={{ width: `${pct(m.health, 100)}%` }} /></span><span className="p-bar-v">健康 {Math.round(m.health)}</span></span>
           {m.flaw && <span className="p-flaw">毛病：{m.flaw}</span>}

@@ -253,7 +253,12 @@
 .p-roll li button span{font-size:12px;color:var(--c3)}
 .p-roll li button.head{border-color:var(--c4)}
 .p-roll li button.dead{border-style:dotted}
-.p-pop{max-height:58%;overflow:auto;overscroll-behavior:contain}
+.p-pop{max-height:58%;display:flex;flex-direction:column;overflow:hidden;padding:0}
+.p-pop-in{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:12px 14px}
+.p-pop-h{padding-right:40px}
+.p-x{z-index:1}
+/* 窄屏：贴在底部操作栏上方，不随页面走，也不被它盖住 */
+@media (max-width:900px){.p-pop{position:fixed;left:8px;right:8px;bottom:calc(76px + env(safe-area-inset-bottom));max-height:min(56vh,calc(100vh - 150px));z-index:7}.p-x{width:44px;height:44px}}
 .p-kin{display:grid;grid-template-columns:3em 1fr;gap:4px 8px;align-items:center;margin:8px 0;font-size:13px}
 .p-kin>span{color:var(--c3)}
 .p-kin>div{display:flex;flex-wrap:wrap;gap:5px}

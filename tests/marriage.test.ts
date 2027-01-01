@@ -3,7 +3,7 @@ import { newGame } from './helper';
 import { newGame as start, act, canAct, concubineWhy, concubinesOf, genSuitors, marry, promoteConcubine, succeed, takeConcubine } from '../src/engine/game';
 import { STRATEGIES, playYear } from '../src/engine/bot';
 import { actor, ageOf, byId, factor, head, spouseOf } from '../src/engine/state';
-import { bereft, kinTitle, lateMate, lateText, relationLabel } from '../src/engine/relations';
+import { bereft, birthRank, heirOrder, kinTitle, lateMate, lateText, relationLabel } from '../src/engine/relations';
 import { migrateSave } from '../src/engine/save';
 import { checkInvariants } from '../scripts/invariants';
 import type { GameState } from '../src/engine/types';
@@ -143,5 +143,75 @@ describe('遗孀', () => {
     }
     expect(near).toBeGreaterThan(20);
     expect(far).toBeGreaterThan(20);
+  });
+});
+
+describe('嫡出庶出', () => {
+  /** 有妻有妾，妾先生一子，妻后生一子 */
+  const both = (): { s: GameState; di: string; shu: string; wife: string; c: string } => {
+    const s = wedded(6);
+    const h = actor(s);
+    act(s, 'concubine');
+    takeConcubine(s, s.suitors[0].id);
+    const wife = spouseOf(s, h)!.id;
+    const c = concubinesOf(s, h)[0].id;
+    const kid = (id: string, mum: string, birth: number): string => { s.members.push({ ...h, id, name: id, birth, parents: [h.id, mum], spouseId: null, inLaw: false, origin: 'birth' }); return id; };
+    return { s, shu: kid('ks', c, s.year - 9), di: kid('kd', wife, s.year - 6), wife, c };
+  };
+  it('妾生为庶、妻生为嫡；交班先嫡后庶，民国以后只论长幼，1950 年后不分；扶正后改作嫡出', () => {
+    const { s, di, shu, wife, c } = both();
+    const m = (id: string) => byId(s, id)!;
+    expect([birthRank(s, m(di)), birthRank(s, m(shu)), birthRank(s, m(wife)), birthRank(s, actor(s))]).toEqual(['嫡出', '庶出', '', '']);
+    expect(heirOrder(s, [m(shu), m(di)]).map((x) => x.id)).toEqual([di, shu]);
+    const y = s.year;
+    s.year = 1920;
+    expect(heirOrder(s, [m(di), m(shu)]).map((x) => x.id)).toEqual([shu, di]);
+    s.year = 1950;
+    expect([birthRank(s, m(di)), birthRank(s, m(shu))]).toEqual(['', '']);
+    s.year = y;
+    m(shu).origin = 'adopt_kin';
+    expect(birthRank(s, m(shu))).toBe('');
+    m(shu).origin = 'birth';
+    m(shu).shu = true;
+    m(wife).alive = false; m(wife).death = y;
+    promoteConcubine(s, c);
+    expect([birthRank(s, m(di)), birthRank(s, m(shu))]).toEqual(['', '']);
+  });
+  it('真跑下去：妾生的孩子个个标庶出，没有妾的人家一个不标', () => {
+    let n = 0;
+    for (let i = 0; i < 4; i++) {
+      const s = newGame(300 + i, 'm', '周');
+      for (let g = 0; g < 90 && s.phase !== 'over' && s.year < 1940; g++) {
+        if (i && s.phase === 'plan' && !canAct(s, 'concubine')) { s.assets.cash += 30 * factor(s); act(s, 'concubine'); takeConcubine(s, s.suitors[0].id); }
+        playYear(s, STRATEGIES[0]);
+        for (const m of s.members) {
+          const r = birthRank(s, m);
+          if (!i) expect(r).toBe('');
+          if (m.parents.some((p) => byId(s, p)?.concubine)) { expect(m.shu).toBe(true); expect(r).toBe('庶出'); n++; }
+        }
+      }
+    }
+    expect(n).toBeGreaterThan(50);
+  });
+});
+
+describe('旁支有后', () => {
+  it.each([0, 1, 2])('本家在外的人，成了家、到四十五岁还没有过孩子的不到一成半（第 %i 组）', (k) => {
+    let n = 0;
+    let none = 0;
+    for (let i = 0; i < 8; i++) {
+      const s = newGame(900 + k * 8 + i, i % 2 ? 'f' : 'm', '周');
+      for (let g = 0; g < 400 && s.phase !== 'over'; g++) {
+        playYear(s, STRATEGIES[i % 3]);
+        for (const m of s.members) {
+          if (!m.alive || !m.away || m.inLaw || !m.spouseId || ageOf(s, m) !== 45 || !m.name.startsWith('周')) continue;
+          n++;
+          if (!s.members.some((x) => x.parents.includes(m.id))) none++;
+        }
+      }
+      expect(s.members.length).toBeLessThan(600);
+    }
+    expect(n).toBeGreaterThan(60);
+    expect(none / n).toBeLessThan(0.15);
   });
 });

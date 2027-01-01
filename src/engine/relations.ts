@@ -146,3 +146,21 @@ export function kinTitle(s: GameState, m: Member): string {
   if (m.alive && !sp.alive && m.sex === 'f') return `${by}遗孀`;
   return by === '族亲' ? r : `${by}的${m.sex === 'f' ? '妻子' : '丈夫'}`;
 }
+
+const isShu = (s: GameState, m: Member): boolean => m.origin === 'birth' && (!!m.shu || m.parents.some((p) => s.members.find((x) => x.id === p)?.concubine));
+/**
+ * 嫡出、庶出。妾生的是庶出；同一个父亲名下有庶出的，妻生的才标嫡出，没有妾的人家不标。
+ * 过继、领养的另有“嗣”“养”，不论嫡庶；1950 年以后不再分。
+ */
+export function birthRank(s: GameState, m: Member): '' | '嫡出' | '庶出' {
+  if (s.year >= 1950 || m.origin !== 'birth' || m.inLaw) return '';
+  if (isShu(s, m)) return '庶出';
+  const dad = m.parents.find((p) => s.members.find((x) => x.id === p)?.sex === 'm');
+  return dad && s.members.some((x) => x.id !== m.id && x.parents.includes(dad) && isShu(s, x)) ? '嫡出' : '';
+}
+/** 交班时的先后：民国以前先嫡后庶，同为嫡庶再论长幼 */
+export function heirOrder(s: GameState, list: Member[]): Member[] {
+  const di = new Set(list.filter((m) => birthRank(s, m) === '嫡出').flatMap((m) => m.parents));
+  const after = (m: Member): number => (s.year < 1912 && birthRank(s, m) === '庶出' && m.parents.some((p) => di.has(p)) ? 1 : 0);
+  return [...list].sort((p, q) => after(p) - after(q) || p.birth - q.birth);
+}

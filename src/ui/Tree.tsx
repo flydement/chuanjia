@@ -5,7 +5,7 @@ import type { GameState, Member, OldBook } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import type { TalentKey } from '../engine/types';
 import { ageOf, byId, totalGen } from '../engine/state';
-import { bereft, kinTitle, lateMate } from '../engine/relations';
+import { bereft, birthRank, kinTitle, lateMate } from '../engine/relations';
 import { jobById, yearName } from '../engine/world';
 import { eduName, originBadge } from './format';
 import { Bar } from './HomeTab';
@@ -54,6 +54,16 @@ export default function Tree({ s, open }: { s: GameState; open: (m: Modal) => vo
     centre(aim.current.id, aim.current.at);
     aim.current = null;
   });
+  // 窄屏的人物卡贴在屏幕底部：选中的人要是被它或页签挡住，把页面挪一挪
+  useEffect(() => {
+    if (!pickId || !window.matchMedia('(max-width:900px)').matches) return;
+    const t = requestAnimationFrame(() => {
+      const node = wrap.current?.querySelector(`[data-id="${pickId}"]`)?.getBoundingClientRect();
+      const card = document.querySelector('.p-pop')?.getBoundingClientRect();
+      if (node && card && (node.bottom > card.top - 8 || node.top < 60)) window.scrollBy(0, node.top - 80);
+    });
+    return () => cancelAnimationFrame(t);
+  }, [pickId, view]);
   // 换了当家人就重新对准
   const lastHead = useRef(s.headId);
   useEffect(() => {
@@ -172,7 +182,7 @@ export default function Tree({ s, open }: { s: GameState; open: (m: Modal) => vo
                     const p = pos.get(m.id);
                     if (!p) return null;
                     const isHead = m.id === s.headId;
-                    const b = originBadge(m);
+                    const b = originBadge(s, m);
                     const more = fold.folded.get(m.id);
                     const shut = fold.opened.has(m.id);
                     const r = rel.get(m.id) || '族亲';
@@ -196,7 +206,7 @@ export default function Tree({ s, open }: { s: GameState; open: (m: Modal) => vo
               </div>
             </div>
           </div>
-          <div className="p-hint"><i className="k head" />当家人一脉　<i className="k adopt" />领养　<i className="k dead" />已故　{fold.folded.size > 0 ? '＋数字：点人或数字，列出他的后代' : fold.opened.size > 0 ? '－：收起这一支' : ''}</div>
+          <div className="p-hint"><i className="k head" />当家人一脉　<i className="k adopt" />领养　{s.members.some((m) => birthRank(s, m)) && '嫡：妻生　庶：妾生　'}<i className="k dead" />已故　{fold.folded.size > 0 ? '＋数字：点人或数字，列出他的后代' : fold.opened.size > 0 ? '－：收起这一支' : ''}</div>
         </>
       )}
       {pick && <Person s={s} m={pick} world={world.get(pick.id) ?? 1} rel={rel} onPick={choose} onClose={() => setPickId(null)} open={open} onTree={view === 'roll' ? () => { setView('near'); setZoom((z) => Math.max(z, 0.85)); aim.current = { id: pick.id, at: PICK_TOP }; if (!near.has(pick.id)) { setUnfolded(new Set(s.members.map((x) => x.id))); setView('all'); } } : undefined} />}
@@ -237,7 +247,7 @@ function Roll({ s, world, rel, onPick }: { s: GameState; world: Map<string, numb
   const [q, setQ] = useState('');
   const [living, setLiving] = useState(false);
   const key = q.trim();
-  const list = s.members.filter((m) => (!living || m.alive) && (!key || m.name.includes(key) || `${rel.get(m.id) ?? ''} ${bereft(s, m)}`.includes(key)));
+  const list = s.members.filter((m) => (!living || m.alive) && (!key || m.name.includes(key) || `${rel.get(m.id) ?? ''} ${bereft(s, m)} ${birthRank(s, m)}`.includes(key)));
   const gens = [...new Set(list.map((m) => world.get(m.id)!))].sort((a, b) => b - a);
   return (
     <>
@@ -254,7 +264,7 @@ function Roll({ s, world, rel, onPick }: { s: GameState; world: Map<string, numb
               <h4>{cn(g)}世 · {row.length} 人</h4>
               <ul>{row.map((m) => (
                 <li key={m.id}><button type="button" className={`${m.id === s.headId ? 'head' : ''} ${m.alive ? '' : 'dead'}`} onClick={() => onPick(m.id)}>
-                  <b>{m.name}{originBadge(m) && `（${originBadge(m)}）`}</b><span>{rel.get(m.id) || '族亲'} · {m.alive ? `${ageOf(s, m)}岁${m.away ? '，在外' : ''}${bereft(s, m) ? `，${bereft(s, m)}` : ''}` : `${m.birth}–${m.death}`}</span>
+                  <b>{m.name}{originBadge(s, m) && `（${originBadge(s, m)}）`}</b><span>{rel.get(m.id) || '族亲'} · {m.alive ? `${ageOf(s, m)}岁${m.away ? '，在外' : ''}${bereft(s, m) ? `，${bereft(s, m)}` : ''}` : `${m.birth}–${m.death}`}</span>
                 </button></li>
               ))}</ul>
             </section>
@@ -312,12 +322,13 @@ function Person({ s, m, world, rel, onPick, onClose, open, onTree }: { s: GameSt
   const life = s.ledger.filter((l) => l.text.includes(m.name) && l.year >= m.birth && l.year <= (m.death ?? s.year));
   const shown = [...life.filter((l) => l.big), ...life.filter((l) => !l.big)].slice(0, 6).sort((a, b) => a.year - b.year);
   return (
-    <div className="p-pop" role="dialog" aria-label={`${m.name}的人物卡`} ref={box}>
+    <div className="p-pop" role="dialog" aria-label={`${m.name}的人物卡`}>
       <button type="button" className="p-x" onClick={onClose} aria-label="关闭">×</button>
+      <div className="p-pop-in" ref={box}>
       <div className="p-pop-h">
         <PortraitFrame sex={m.sex} age={age} year={s.year} name={m.name} size="md" dead={!m.alive} showBadge usePortrait={m.id === s.headId} seed={m.id} />
         <div>
-          <h4 className="p-name">{m.name}<small>{cn(world)}世 · {rel.get(m.id) || '族亲'}</small></h4>
+          <h4 className="p-name">{m.name}<small>{cn(world)}世 · {rel.get(m.id) || '族亲'}{birthRank(s, m) && ` · ${birthRank(s, m)}`}</small></h4>
           <p className="p-sub">{yearName(m.birth)}生{m.death ? `，${yearName(m.death)}故，享年${age}` : ` · ${age}岁${m.away ? ' · 在外' : ''}${bereft(s, m) ? ` · ${bereft(s, m)}` : ''}`}</p>
           <p className="p-sub">{jobById(m.job)?.name ?? '无行当'} · {eduName(m)} · {m.trait}{m.bornTo ? ` · 生家${m.bornTo}` : ''}</p>
         </div>
@@ -327,6 +338,7 @@ function Person({ s, m, world, rel, onPick, onClose, open, onTree }: { s: GameSt
         {onTree && <button type="button" className="p-btn ghost" onClick={onTree}>在图上看</button>}
       </div>
       <div className="p-kin">
+        {!kids.length && age >= 18 && <p className="p-sub">{m.alive ? '还没有儿女' : '没有留下儿女'}</p>}
         {kin.filter(([, l]) => l.length).map(([t, l]) => [
           <span key={t}>{t}</span>,
           <div key={`${t}l`}>{l.map((x) => <button key={x.id} type="button" className={x.alive ? '' : 'dead'} onClick={() => onPick(x.id)}>{x.name}</button>)}</div>,
@@ -338,6 +350,7 @@ function Person({ s, m, world, rel, onPick, onClose, open, onTree }: { s: GameSt
       {m.alive && m.ill && <p className="p-flaw">病着：{m.ill.name}</p>}
       {m.flaw && <p className="p-flaw">毛病：{m.flaw}</p>}
       {shown.length > 0 && <ul className="p-life" aria-label="传家簿里的记载">{shown.map((l, i) => <li key={i}><b>{l.year}</b>{l.text}</li>)}</ul>}
+      </div>
     </div>
   );
 }
