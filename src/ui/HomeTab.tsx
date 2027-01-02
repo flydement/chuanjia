@@ -1,3 +1,5 @@
+import { ORDER_IDS, ORDER_TEXT, keepOf, orderOpen } from '../engine/orders';
+import { money } from './format';
 import { examWhy } from '../engine/game';
 import { Office } from './Office';
 import { jobTitle, examChance, examTier, examYear, tierName } from '../engine/exam';
@@ -9,7 +11,7 @@ import { classOfHead, concubineWhy, kinFar } from '../engine/game';
 import type { GameState, Member } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import type { TalentKey } from '../engine/types';
-import { ACTIONS, act, canAct, kinWedWhy, repeatLastYear, routineOf } from '../engine/game';
+import { ACTIONS, act, canAct, kinWedWhy, repeatLastYear, setOrder, routineOf } from '../engine/game';
 import type { ActionId } from '../engine/game';
 import { actor, ageOf, byId, head, home, spouseOf } from '../engine/state';
 import { bereft, kinTitle, lateText } from '../engine/relations';
@@ -121,6 +123,7 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
     const n = routine.filter((x) => x === id).length;
     return `${ACTIONS.find((x) => x.id === id)?.name}${n > 1 ? `×${n}` : ''}`;
   }).join('、');
+  const orders = ORDER_IDS.filter((id) => s.orders?.[id] && orderOpen(id, s.year));
   const here = home(s);
   const todo = [
     ...here.filter((m) => m.ill).map((m) => ({ m, text: `${m.id === h.id ? '当家人' : m.name}病了：${m.ill!.name}` })),
@@ -199,6 +202,13 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
           </button>
         )}
       </div>
+      <details className="p-orders">
+        <summary><b>交代下去的事</b><small>{orders.length ? orders.map((id) => ORDER_TEXT[id][0]).join('；') : '勾上就年年照办，快进时也一样'}</small></summary>
+        {ORDER_IDS.filter((id) => orderOpen(id, s.year)).map((id) => (
+          <label key={id}><input type="checkbox" checked={!!s.orders?.[id]} onChange={(e) => { const on = e.target.checked; run((g) => setOrder(g, id, on)); }} /><b>{ORDER_TEXT[id][0]}</b><small>{ORDER_TEXT[id][1]}</small></label>
+        ))}
+        <p className="p-empty">每年结岁前照办。后三样办完，手头至少还留 {money(keepOf(s), s.year)}；有债时先还债，不添田、不存钱。</p>
+      </details>
       {s.monthLog && s.monthLog.length > 0 && (
         <section className="p-mlog" aria-label="今年手记">
           <div className="p-mlog-h"><b>今年手记</b><small>已记 {s.monthLog.length} 条</small></div>

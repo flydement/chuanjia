@@ -19,6 +19,8 @@ export interface YearSummary {
   opening: string;
   income: number;
   cost: number;
+  gains?: [string, number][];
+  spends?: [string, number][];
   /** 年内现金、名声、家产的增减（现金含当年的行动开销） */
   dCash: number;
   dRep: number;
@@ -94,6 +96,8 @@ export function buildSummary(prev: GameState, next: GameState): YearSummary {
     opening: openingOf(y),
     income: next.report?.income ?? 0,
     cost: next.report?.cost ?? 0,
+    gains: next.report?.gains,
+    spends: next.report?.spends,
     dCash: next.assets.cash - prev.assets.cash,
     dRep: Math.round(next.rep - prev.rep),
     dWealth: wealth(next) * f - wealth(prev) * factor(prev),

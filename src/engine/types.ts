@@ -144,7 +144,7 @@ export interface Orphan { id: string; name: string; sex: Sex; age: number; talen
 
 export type Phase = 'plan' | 'cards' | 'settle' | 'succession' | 'over';
 
-export interface YearReport { year: number; income: number; cost: number; lines: string[]; births: string[]; deaths: string[] }
+export interface YearReport { year: number; income: number; cost: number; lines: string[]; births: string[]; deaths: string[]; /** 进出的明细，由多到少 */ gains?: [string, number][]; spends?: [string, number][] }
 
 export interface Neighbor {
   id: string;
@@ -218,6 +218,10 @@ export interface GameState {
   kinMatch?: { id: string; suitors: Suitor[] } | null;
   /** 家人的婚事等当家人张罗，不自行成亲 */
   holdKin?: boolean;
+  /** 交代下去、年年照办的事 */
+  orders?: Partial<Record<'heal' | 'grain' | 'estate' | 'save', boolean>>;
+  /** 今年照办了什么，年终小结里说 */
+  orderLog?: string[];
   report: YearReport | null;
   jobChain: string[];
   nextId: number;

@@ -458,7 +458,7 @@ export interface Spot { x: number; y: number }
 export function drawHouse(
   g: Ctx,
   house: string,
-  o: { year: number; pal: Pal; frame: number; people: { sex: 'm' | 'f'; age: number; seed: number }[]; festive?: boolean },
+  o: { year: number; pal: Pal; frame: number; people: { sex: 'm' | 'f'; age: number; seed: number }[]; festive?: boolean; guards?: number; maids?: number },
 ): Spot[] {
   const name = LAYOUTS[house] ? house : '异乡租屋';
   const lay = LAYOUTS[name];
@@ -508,6 +508,18 @@ export function drawHouse(
   }
   roofOf(s, lay, topY, fw, placed.filter((q) => !placed.some((t) => t.fl === q.fl + 1 && t.x === q.x)));
   outside(s, name, lay, fw, topY, totalH);
+
+  // 雇来的人：家丁守在门前，女工在屋里走动；不占家人的位置，也点不着
+  for (let i = 0; i < Math.min(2, o.guards ?? 0); i++) {
+    const gx = Math.max(2, Math.min(454, i ? lay.x + fw + 4 : lay.x - 26));
+    drawPerson(g, gx, GY - 32 + 12, { sex: 'm', age: 30 + i * 6, year: o.year, seed: 71 + i, frame: s.f, action: 'idle', pal: o.pal });
+    rect(g, gx + (i ? 2 : 22), GY - 32 + 8, 2, 36, c0);
+  }
+  const ground = placed.filter((q) => q.fl === 0 && q.k !== 'lift' && q.k !== 'stair');
+  for (let i = 0; i < Math.min(2, o.maids ?? 0); i++) {
+    const rm = ground[ground.length - 1 - i];
+    if (rm) drawPerson(g, rm.x + 6 + Math.round(5 * (1 + Math.sin(s.f / 9 + i * 2))), rm.y + rm.fh - 35, { sex: 'f', age: 24 + i * 9, year: o.year, seed: 31 + i, frame: s.f, action: 'walk', pal: o.pal });
+  }
 
   // 人物：按房间轮流分配
   const rooms = placed.filter((q) => q.k !== 'lift' && q.k !== 'stair');

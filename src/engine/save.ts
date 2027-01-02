@@ -1,3 +1,4 @@
+import { ORDER_IDS } from './orders';
 import { STAFF_IDS, STAFF_MAX } from './staff';
 import { WORK_IDS, WORK_MAX } from './works';
 import type { GameState } from './types';
@@ -42,6 +43,8 @@ export function migrateSave(raw: unknown): GameState | null {
     suitors: Array.isArray(obj.suitors) ? obj.suitors : [],
     kinMatch: obj.kinMatch && Array.isArray(obj.kinMatch.suitors) ? obj.kinMatch : null,
     holdKin: obj.holdKin === true,
+    orders: Object.fromEntries(ORDER_IDS.filter((id) => obj.orders?.[id] === true).map((id) => [id, true])),
+    orderLog: Array.isArray(obj.orderLog) ? obj.orderLog : [],
     orphans: Array.isArray(obj.orphans) ? obj.orphans : [],
     jobChain: Array.isArray(obj.jobChain) ? obj.jobChain : [],
     pics: Array.isArray(obj.pics) ? obj.pics : [],

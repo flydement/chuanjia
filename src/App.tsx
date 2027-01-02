@@ -1,3 +1,4 @@
+import { staffOf } from './engine/staff';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { curCard, currentMonth, repeatLastYear, retire, toggleKids, marriageStyle } from './engine/game';
 import type { Member } from './engine/types';
@@ -170,7 +171,7 @@ export default function App() {
           )}>
             {view === 'street'
               ? <Street key={`street-${s.seed}`} s={s} festive={festive} />
-              : <HouseView key={`house-${s.seed}`} festive={festive} house={s.assets.house} year={s.year} pal={pal.c} onPick={(id) => setModal(`kin:${id}`)} people={inView.map((m) => ({ id: m.id, name: m.name, sex: m.sex, age: ageOf(s, m), seed: Number(m.id.slice(1)) || 1 }))} />}
+              : <HouseView key={`house-${s.seed}`} festive={festive} guards={staffOf(s, 'guard')} maids={staffOf(s, 'maid')} house={s.assets.house} year={s.year} pal={pal.c} onPick={(id) => setModal(`kin:${id}`)} people={inView.map((m) => ({ id: m.id, name: m.name, sex: m.sex, age: ageOf(s, m), seed: Number(m.id.slice(1)) || 1 }))} />}
           </Stage>
           {view === 'house' && <p className="scene-tip">点画面里的人看近况{home(s).length > inView.length ? `；屋里站不下，还有 ${home(s).length - inView.length} 人在“当家”页` : ''}</p>}
           <div className="stats panel" data-tour="stats">

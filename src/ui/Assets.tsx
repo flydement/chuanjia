@@ -1,3 +1,4 @@
+import { Account } from './Account';
 import { landCap, shopCap } from '../engine/staff';
 import { harvestOn, taxOf } from '../engine/harvest';
 import { gateDelta, gateOf, officialsOf, rankGain, rankName, rankNext, rankOf, rankOn } from '../engine/rank';
@@ -32,6 +33,8 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
         <div className={s.assets.debt > 0 ? 'bad' : ''}><small>欠债</small><b>{money(s.assets.debt, s.year)}</b></div>
         <div><small>名声</small><b>{num(s.rep)}</b></div>
       </div>
+
+      {s.report?.gains && <><h3 className="p-h3">去年的账</h3><Account r={s.report} /></>}
 
       {rankOn(s) && (
         <>

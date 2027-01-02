@@ -1,3 +1,4 @@
+import { Account } from './Account';
 import { harvestOf, harvestOn, harvestText } from '../engine/harvest';
 import { placeOf } from '../engine/state';
 import { yearName } from '../engine/world';
@@ -70,6 +71,7 @@ function SummaryCard({ sm, now, onNext }: { sm: YearSummary; now: number; onNext
           <div className={cls(sm.dRep)}><span>名声</span><b>{sign(sm.dRep)} {Math.abs(sm.dRep)}</b></div>
           {(sm.debt > 0 || sm.dDebt !== 0) && <div className={cls(-sm.dDebt)}><span>欠债</span><b>{sm.debt > 0 ? money(sm.debt, sm.year) : '还清了'}</b></div>}
         </div>
+        {sm.gains && <details className="k-acc-d"><summary>这一年的账</summary><Account r={sm} /></details>}
         {lines.length > 0 && <p className="yf-lines">{lines.join(" ")}</p>}
         {sm.picks.length > 0 && (
           <ul className="yf-picks" aria-label="今年拿的主意">
