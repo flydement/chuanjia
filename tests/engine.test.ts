@@ -158,7 +158,7 @@ describe('家庭与生育', () => {
         const bad = checkInvariants(s);
         expect(bad, `${st.name} #${i}`).toEqual([]);
         if (!s.everMarried && !head(s).spouseId) {
-          expect(s.members.filter((m) => m.origin === 'birth' && m.parents.includes(s.headId) && !m.inLaw).length).toBe(0);
+          expect(s.members.filter((m) => m.origin === 'birth' && m.parents.includes(s.headId) && !m.inLaw && !m.natural).length).toBe(0);
         }
       }
     }

@@ -1,7 +1,7 @@
 import { CARDS } from './events';
 import type { GameState, Member } from './types';
 import { act, choose, curCard, endPlan } from './game';
-import { pickOption } from './bot';
+import { ownCall, pickOption } from './bot';
 import { ageOf, byId, factor, formatMoney, wealth } from './state';
 import { relationLabel } from './relations';
 import { END_YEAR, JOBS, MODERN_YEAR, NEWS, eraOf } from './world';
@@ -36,7 +36,7 @@ export interface YearSummary {
   /** 这一年选过的事和结果 */
   picks: { title: string; text: string; ok?: boolean }[];
 }
-export type StopKind = 'epoch' | 'echo' | 'adopt' | 'birth' | 'death' | 'marriage' | 'succession' | 'over';
+export type StopKind = 'epoch' | 'echo' | 'adopt' | 'affair' | 'birth' | 'death' | 'marriage' | 'succession' | 'over';
 export interface DigestRow { year: number; text: string; stop: StopKind | null }
 export interface Digest { from: number; to: number; rows: DigestRow[]; reason: string }
 /** 快进结果。pending 是停在卡上的那一年的开年快照，供之后继续算这一年的小结 */
@@ -119,6 +119,7 @@ export function mustDecide(s: GameState): StopKind | null {
   if (c.kind === 'epoch' || c.big) return 'epoch';
   if (c.kind === 'echo') return 'echo';
   if (c.kind === 'adopt' || c.options.some((o) => o.fx.adopt)) return 'adopt';
+  if (c.options.filter((o) => ownCall(o.fx)).length > 1) return 'affair';
   return null;
 }
 
@@ -170,7 +171,7 @@ export function stepYear(s: GameState, skipEcho = false): StopKind | null {
 }
 
 const STOP_TEXT: Record<StopKind, string> = {
-  epoch: '遇到时代大事', echo: '旧事有了回响', adopt: '有人托孤，要你拿主意', birth: '家里添了人口', death: '家里有人故去',
+  epoch: '遇到时代大事', echo: '旧事有了回响', adopt: '有人托孤，要你拿主意', affair: '家里有桩为难的事，要你拿主意', birth: '家里添了人口', death: '家里有人故去',
   marriage: '家里办了喜事', succession: '该交班了', over: '这一世走到了头',
 };
 /** 快进时替你应下的旧事回响 */

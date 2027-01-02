@@ -158,7 +158,7 @@ const isShu = (s: GameState, m: Member): boolean => m.origin === 'birth' && (!!m
  * 过继、领养的另有“嗣”“养”，不论嫡庶；1950 年以后不再分。
  */
 export function birthRank(s: GameState, m: Member): '' | '嫡出' | '庶出' {
-  if (s.year >= 1950 || m.origin !== 'birth' || m.inLaw) return '';
+  if (s.year >= 1950 || m.origin !== 'birth' || m.inLaw || m.natural) return '';
   if (isShu(s, m)) return '庶出';
   const dad = m.parents.find((p) => s.members.find((x) => x.id === p)?.sex === 'm');
   return dad && s.members.some((x) => x.id !== m.id && x.parents.includes(dad) && isShu(s, x)) ? '嫡出' : '';

@@ -1,0 +1,29 @@
+import { TIE_NAME, tieBreak, tieHouseCost, tieLeak, tieMate, tieOf, tieUpkeep } from '../engine/affair';
+import { endTie, houseTie, tieHouseWhy, tieWedWhy, tieWhy, wedTie } from '../engine/game';
+import { actor } from '../engine/state';
+import type { GameState, Member } from '../engine/types';
+import { yearName } from '../engine/world';
+import { money } from './format';
+import type { Run } from './types';
+
+/** 近况卡里的“私下来往”：没有成亲的两个人 */
+export function TieBox({ s, m, run }: { s: GameState; m: Member; run: Run }) {
+  const t = tieOf(s, m.id);
+  const o = tieMate(s, m.id);
+  if (!t || !o || !m.alive) return null;
+  const own = [t.a, t.b].includes(actor(s).id);
+  const why = tieWhy(s, m.id);
+  const nh = tieHouseWhy(s, m.id);
+  const no = tieWedWhy(s, m.id);
+  return (
+    <div className="m-note">
+      <h3>{TIE_NAME[t.kind]}</h3>
+      <p>{m.name}和{o.name}私下来往，没有成亲。{t.known ? `${yearName(t.known)}传开了，名声年年可能再掉。` : `外人还不知道，每年约 ${Math.round(tieLeak(t) * 100)}% 的几率传开，到时${t.kind === 'blood' ? '名誉扫地' : '名声大跌'}。`}{t.house && `在城外另有住处，每年花 ${money(tieUpkeep(s), s.year)}。`}</p>
+      <div className="m-row">
+        <button type="button" className="m-btn" disabled={!!why} title={why ?? ''} onClick={() => run((g) => endTie(g, m.id))}>{own ? '下决心断了' : `劝他们断了（约 ${Math.round(tieBreak(s) * 100)}%）`} · 1月</button>
+        {!t.house && <button type="button" className="m-btn" disabled={!!nh} title={nh ?? ''} onClick={() => run((g) => houseTie(g, m.id))}>{nh && nh !== why ? nh : `在城外另置宅院 · 1月（${money(tieHouseCost(s), s.year)}）`}</button>}
+        {t.kind !== 'inlaw' && <button type="button" className="m-btn" disabled={!!no} title={no ?? ''} onClick={() => run((g) => wedTie(g, m.id))}>{no && no !== why ? no : '成全他们成亲 · 1月'}</button>}
+      </div>
+    </div>
+  );
+}

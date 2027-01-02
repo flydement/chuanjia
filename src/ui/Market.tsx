@@ -1,3 +1,4 @@
+import { AffairBox } from './AffairBox';
 import { STAFF_IDS, STAFF_MAX, STAFF_NOTE, staffName, staffOf, staffOpen, landCap, landFull, shopCap, shopFull, wageBill, wageOf } from '../engine/staff';
 import type { GameState } from '../engine/types';
 import {
@@ -185,6 +186,7 @@ export function Market({ s, run, start: sub, onSub: setSub }: { s: GameState; ru
               </li>
             );
           })}</ul>
+          <AffairBox s={s} run={run} />
         </>
       )}
 

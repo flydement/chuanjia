@@ -1,3 +1,4 @@
+import { tieMate, tiesOf } from '../engine/affair';
 import { VowBox } from './VowBox';
 import { ORDER_IDS, ORDER_TEXT, keepOf, orderOpen } from '../engine/orders';
 import { money } from './format';
@@ -129,6 +130,7 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
   const todo = [
     ...here.filter((m) => m.ill).map((m) => ({ m, text: `${m.id === h.id ? '当家人' : m.name}病了：${m.ill!.name}` })),
     ...here.filter((m) => examYear(s.year) && !examWhy(s, m) && examChance(s, m) >= 0.2).map((m) => ({ m, text: `${m.name}今年可以去考${tierName(s.year, examTier(s, m))}` })),
+    ...here.filter((m) => tiesOf(s).some((t) => t.a === m.id || (t.b === m.id && !here.some((x) => x.id === t.a)))).map((m) => ({ m, text: `${m.name}和${tieMate(s, m.id)?.name ?? ''}私下来往` })),
     ...here.filter((m) => m.id !== actor(s).id && (m.habit ?? 0) >= HOOKED).map((m) => ({ m, text: `${m.name}在外头挥霍，该管教了` })),
     ...here.filter((m) => !kinWedWhy(s, m) && ageOf(s, m) <= 40).map((m) => ({ m, text: `${m.name} ${ageOf(s, m)}岁，可以说亲` })),
   ];

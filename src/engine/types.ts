@@ -43,6 +43,8 @@ export interface Member {
   post?: number;
   /** 庶出：妾所生；生母扶正后改作嫡出 */
   shu?: boolean;
+  /** 私生子女，后来认回家谱的；记着生母的编号 */
+  natural?: string;
   flaw?: string;
   /** 上回规劝（调养）的年份 */
   flawAt?: number;
@@ -64,6 +66,12 @@ export interface Member {
 export interface Heirloom { id: string; name: string; from: string; gen: number; year: number; desc: string; effect: Fx }
 export interface Favor { who: string; kind: '欠人情' | '人欠我们'; value: number; year: number }
 export interface Secret { id: string; text: string; revealYear: number; revealed: boolean; gain?: Fx }
+/** 当家人在外头养的人。house：0 租屋 1 小院 2 别院；known 是哪年被家里知道的 */
+export interface Affair { id: string; /** 是谁养着的；当家的人换了，这段也就断了 */ of: string; name: string; sex: Sex; birth: number; since: number; house: number; servants: number; known?: number }
+/** 家里两个人私下来往，没有成亲；known 是哪年传开的 */
+export interface Tie { a: string; b: string; kind: 'widow' | 'foster' | 'inlaw' | 'blood'; since: number; known?: number; /** 在城外另置了宅院 */ house?: boolean }
+/** 还没上家谱的私生子女 */
+export interface Natural { id: string; mum: string; dad: string; sex: Sex; birth: number; edu: number }
 export type VowKind = 'wealth' | 'land' | 'shops' | 'house' | 'rep' | 'deg' | 'grand' | 'edu' | 'works' | 'close' | 'debt';
 /** 当家人的平生所愿；from 是最早立下它的前人，pass 是传了几回 */
 export interface Vow { kind: VowKind; target: number; by: string; year: number; from?: string; pass?: number; done?: number; said?: string }
@@ -109,7 +117,11 @@ export interface Fx {
   danger?: number; // 当家人去世的概率
   sell?: 'land' | 'heirloom';
   /** 只作用在卡上点名的那位家人身上 */
-  who?: { health?: number; talent?: TalentKey; edu?: number; cure?: boolean; away?: boolean; back?: boolean; /** 毛病改了 */ mend?: boolean; bond?: number; /** 夫妻分开，离开这个家 */ leave?: boolean };
+  who?: { health?: number; talent?: TalentKey; edu?: number; cure?: boolean; away?: boolean; back?: boolean; /** 毛病改了 */ mend?: boolean; bond?: number; /** 夫妻分开，离开这个家 */ leave?: boolean; /** 和守寡的嫂子、没有血缘的养兄妹成亲 */ wed?: 'widow' | 'foster'; /** 不成亲，只私下来往 */ tie?: Tie['kind'] };
+  /** 外头养的人：安置、断了、接进门、瞒不住 */
+  affair?: 'start' | 'end' | 'home' | 'leak';
+  /** 来认亲的私生子女：认下、打发 */
+  natural?: 'take' | 'drop';
 }
 /** 成不成要看运气和本事：p 是本事中等（5）时的把握，key 每高一点多 5% */
 export interface Luck { p: number; key?: TalentKey; by?: 'who'; /** 家丁能帮上忙 */ guard?: boolean; good: { fx: Fx; r: string }; bad: { fx: Fx; r: string } }
@@ -232,6 +244,9 @@ export interface GameState {
   kinMatch?: { id: string; suitors: Suitor[] } | null;
   /** 家人的婚事等当家人张罗，不自行成亲 */
   holdKin?: boolean;
+  affair?: Affair | null;
+  natural?: Natural[];
+  ties?: Tie[];
   vow?: Vow | null;
   vowOffer?: Vow[];
   vowAsked?: number;

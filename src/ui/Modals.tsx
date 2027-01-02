@@ -52,6 +52,10 @@ export function hintsOf(fx: Fx, ta = '这位家人', year = 1900): { t: string; 
   if (fx.talent) out.push({ t: `${TALENT_NAME[fx.talent]}长进 ▲`, up: true });
   if (fx.favor) out.push({ t: fx.favor.kind === '人欠我们' ? '别人欠你人情' : '你欠人情', up: fx.favor.kind === '人欠我们' });
   if (fx.job) out.push({ t: '换行当' });
+  if (fx.affair) out.push({ start: { t: '外头多一个家，年年花钱' }, end: { t: '外头的人断了往来' }, home: { t: '外头的人进门' }, leak: { t: '事情瞒不住', up: false } }[fx.affair]);
+  if (fx.natural === 'take') out.push({ t: '家里添一位私生子女' });
+  if (w?.tie) out.push({ t: w.tie === 'blood' ? '不能成亲，传开了名誉扫地' : '眼下不声张，传开了名声大跌' });
+  if (w?.wed) out.push({ t: `${ta}成亲` });
   if (fx.adopt) out.push({ t: '会收养一个孩子' });
   if (fx.migrate) out.push({ t: '举家迁走' });
   if (fx.flee !== undefined) out.push({ t: '田宅铺子全丢' }, { t: '旧谱封存，另立一世' }, { t: `路上每人约${Math.max(1, Math.round(fx.flee * 10))}成会死`, });
@@ -136,7 +140,7 @@ function OptionButton({ s, card, o, n, picked, locked, onPick }: { s: GameState;
   const ta = byId(s, card.whoId ?? null)?.name;
   const hints = hintsOf(o.fx, ta, s.year);
   const l = o.luck;
-  const side = (word: string, fx: Fx): JSX.Element => <span>{word}：{hintsOf(fx, ta, s.year).map((h) => <b key={h.t}>{h.t} </b>)}</span>;
+  const side = (word: string, fx: Fx): JSX.Element => <span>{word}：{hintsOf(fx, ta, s.year).map((h) => <b key={h.t}>{h.t} </b>)}{!hintsOf(fx, ta, s.year).length && <b>平安无事</b>}</span>;
   return (
     <button type="button" className={`m-opt ${picked ? 'pending' : ''}`} disabled={lack} aria-disabled={lack || locked} onClick={onPick}>
       <span className="m-opt-l"><kbd className="m-key" aria-hidden="true">{n}</kbd>{o.label}</span>

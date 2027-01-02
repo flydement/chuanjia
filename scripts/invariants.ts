@@ -43,7 +43,7 @@ export function checkInvariants(s: GameState): string[] {
       }
     }
     // 迁徙后的谱上第一辈（root），父母在封存的旧谱里。亲生孩子必须有一位在家谱里的母亲；只有一位父母的只能是带来的孩子（父母是入门的人）
-    if (m.origin === 'birth' && m.parents.length === 1 && real[0] && !real[0].inLaw) bad.push(`${tag(m)} 只有一位父母却不是带来的孩子`);
+    if (m.origin === 'birth' && m.parents.length === 1 && real[0] && !real[0].inLaw && !m.natural) bad.push(`${tag(m)} 只有一位父母却不是带来的孩子`);
     if (m.origin === 'birth' && m.parents.length === 0 && !m.inLaw && !m.root && m.id !== 'p1' && m.id !== 'p2') bad.push(`${tag(m)} 凭空出现的孩子`);
   }
   // 同家在世的人不重名；外迁父母的孩子不留在家里；入门配偶名字不是单字名；代管人必须在世
@@ -60,7 +60,7 @@ export function checkInvariants(s: GameState): string[] {
   // 未婚当家人没有亲生孩子
   if (head) {
     for (const k of s.members) {
-      if (k.origin === 'birth' && k.parents.includes(head.id) && k.parents.length < 2 && !head.inLaw) bad.push(`${tag(k)} 是当家人单独生的`);
+      if (k.origin === 'birth' && k.parents.includes(head.id) && k.parents.length < 2 && !head.inLaw && !k.natural) bad.push(`${tag(k)} 是当家人单独生的`);
     }
   }
   return bad;

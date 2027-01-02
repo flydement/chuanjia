@@ -1,0 +1,60 @@
+import { AFFAIR_SERVANTS, AFFAIR_START, affairCost, affairHouse, affairOpen, affairWord, housePriceOf, leakChance, naturalsOf } from '../engine/affair';
+import { affairMove, affairServant, affairWhy, bringHome, bringWhy, enrolNatural, enrolWhy, quitAffair, startAffair } from '../engine/game';
+import { byId, factor } from '../engine/state';
+import type { GameState } from '../engine/types';
+import { yearName } from '../engine/world';
+import { money } from './format';
+import type { Run } from './types';
+
+/** 外头的家：安置、宅院、家仆、私生子女 */
+export function AffairBox({ s, run }: { s: GameState; run: Run }) {
+  const x = s.affair;
+  const kids = naturalsOf(s);
+  const why = affairWhy(s);
+  const busy = s.phase !== 'plan' || s.ap < 1;
+  return (
+    <section aria-label="外头的家">
+      <h3 className="p-h3">外头的家</h3>
+      {!x && (
+        <>
+          <p className="p-empty">在外头养一位{affairWord(s.year)}。年年要花钱，伤夫妻情分；被家里知道了，名声和门第都要掉。</p>
+          <button type="button" className="p-btn" disabled={!!why} onClick={() => run(startAffair)}>{why ?? `安置一位 · 1月（${money(AFFAIR_START * factor(s), s.year)}）`}</button>
+        </>
+      )}
+      {x && (
+        <div className="p-item">
+          <div className="p-item-h"><b>{x.name}</b><span className="p-chip">{x.known ? `${yearName(x.known)}起家里都知道` : '家里还不知道'}</span></div>
+          <p className="p-item-d">{s.year - x.birth} 岁，住在{affairHouse(x.house, s.year)}，{x.servants ? `有 ${x.servants} 位家仆` : '没有家仆'}。每年花 {money(affairCost(s), s.year)}{x.known ? '' : `；今年走漏风声的几率约 ${Math.round(leakChance(s) * 100)}%`}。</p>
+          <div className="p-row">
+            {[1, 2].filter((lv) => lv > x.house).map((lv) => {
+              const cost = housePriceOf(s, lv) - housePriceOf(s, x.house) * 0.6;
+              return <button key={lv} type="button" className="p-btn" disabled={s.phase !== 'plan' || !affairOpen(s.year) || s.assets.cash < cost} onClick={() => run((g) => affairMove(g, lv))}>置{affairHouse(lv, s.year)}（{money(cost, s.year)}）</button>;
+            })}
+            <button type="button" className="p-btn" disabled={s.phase !== 'plan' || !affairOpen(s.year) || x.servants >= AFFAIR_SERVANTS} onClick={() => run((g) => affairServant(g, 1))}>添一位家仆</button>
+            <button type="button" className="p-btn ghost" disabled={s.phase !== 'plan' || !x.servants} onClick={() => run((g) => affairServant(g, -1))}>辞一位家仆</button>
+          </div>
+          <p className="p-empty">自家宅院比租屋隐蔽；有家仆照看，孩子少夭折、多读书，可人多嘴也杂。</p>
+          <div className="p-row">
+            <button type="button" className="p-btn" disabled={busy || !!bringWhy(s)} onClick={() => run(bringHome)}>{bringWhy(s) ?? '接进门 · 1月'}</button>
+            <button type="button" className="p-btn ghost" disabled={busy} onClick={() => run(quitAffair)}>断了往来 · 1月（{money(8 * factor(s), s.year)}）</button>
+          </div>
+        </div>
+      )}
+      {kids.length > 0 && (
+        <>
+          <h4 className="p-h4">没上家谱的孩子</h4>
+          <ul className="p-cards">{kids.map((n) => {
+            const no = enrolWhy(s, n);
+            return (
+              <li key={n.id} className="p-item">
+                <div className="p-item-h"><b>{byId(s, n.dad)?.name}的{n.sex === 'm' ? '儿子' : '女儿'}</b><span className="p-chip">{s.year - n.birth} 岁</span></div>
+                <div className="p-row"><button type="button" className="p-btn" disabled={!!no} onClick={() => run((g) => enrolNatural(g, n.id))}>{no ?? '接回家，写进家谱 · 1月'}</button></div>
+              </li>
+            );
+          })}</ul>
+          <p className="p-empty">认回来会掉些名声，也伤夫妻情分。不认，长大了也许会自己找上门。</p>
+        </>
+      )}
+    </section>
+  );
+}

@@ -1,3 +1,5 @@
+import { TieBox } from './TieBox';
+import { partFrom, partWhy } from '../engine/game';
 import { bondWord, FLAW_NOTE, mendChance, SICKLY } from '../engine/flaws';
 import { companyWhy, keepCompany, mendCost, mendFlaw, mendWhy } from '../engine/game';
 import { KinGrid } from './KinGrid';
@@ -70,6 +72,7 @@ export function KinModal({ s, id, run, close, onPick }: { s: GameState; id: stri
           <Meter label="情分" v={Math.round(m.bond)} max={100} />
           <p className="m-muted">情分好，更容易有孩子。毛病、纳妾、逛青楼都伤情分。</p>
           {companyWhy(s, m) !== '只陪自己的家室' && <button type="button" className="m-btn" disabled={!!companyWhy(s, m)} title={companyWhy(s, m) ?? ''} onClick={() => run((g) => keepCompany(g, id))}>{companyWhy(s, m) ?? `陪${m.name}一个月 · 1月`}</button>}
+          {(partWhy(s, m) === null || (m.bond < 35 && partWhy(s, m) !== '只管自己的婚事')) && <button type="button" className="m-btn" disabled={!!partWhy(s, m)} title={partWhy(s, m) ?? ''} onClick={() => run((g) => partFrom(g, id))}>{s.year < 1950 ? '和离' : '离婚'} · 1月</button>}
         </section>
       )}
       {here && m.flaw && (
@@ -81,6 +84,7 @@ export function KinModal({ s, id, run, close, onPick }: { s: GameState; id: stri
       )}
       <KinGrid key={id} s={s} title="儿女" list={kids} mode="kids" onPick={onPick} shut={kids.length > 6} />
 
+      <TieBox s={s} m={m} run={run} />
       {m.alive && m.ill && (
         <div className="m-note m-kin-ill">
           <span><b>病着</b>　{m.ill.name}，{m.ill.since === s.year ? '今年' : `${m.ill.since}年`}得的。{m.ill.treated ? '今年看过大夫，还在养。' : '拖着会越来越重；请大夫也未必一次就好。'}</span>
