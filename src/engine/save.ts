@@ -1,3 +1,4 @@
+import { fixDoubleWed } from './fixwed';
 import { readyNaturals } from './natural';
 import { ORDER_IDS } from './orders';
 import { STAFF_IDS, STAFF_MAX } from './staff';
@@ -109,7 +110,7 @@ export function deserializeSave(raw: string | null | undefined): GameState | nul
   if (!raw) return null;
   try {
     const s = migrateSave(JSON.parse(raw));
-    if (s) readyNaturals(s);
+    if (s) { readyNaturals(s); fixDoubleWed(s); }
     return s;
   } catch {
     return null;

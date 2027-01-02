@@ -1457,6 +1457,7 @@ function surprise(s: GameState, su: Suitor): string {
 }
 export function marry(s: GameState, su: Suitor, type: GameState['marriage'] = '娶妻'): string {
   const a = actor(s);
+  if (spouseOf(s, a)) return '你已经成家了';
   const f = factor(s);
   const sp = makeMember(s, {
     sex: su.sex, name: su.name, birth: s.year - su.age, talents: su.talents, spouseId: a.id, inLaw: true, flaw: su.flaw ?? undefined, ...suitTraits(su),
@@ -1468,6 +1469,9 @@ export function marry(s: GameState, su: Suitor, type: GameState['marriage'] = '�
   leaveFolk(s, su.nb, 20, `${su.name}和${a.name}成了亲，两家成了亲家。`);
   s.everMarried = true;
   s.marriage = type;
+  // 亲事定了，媒人带来的其余几位就散了
+  s.suitors = [];
+  s.suitorsFor = undefined;
   // 聘礼不够：差额记成债（赊欠），不拦着成亲
   s.assets.cash += su.dowry * f;
   let owed = 0;
@@ -1938,7 +1942,7 @@ export function canAct(s: GameState, id: ActionId): string | null {
     case 'teach': if (!minors(s).length) return '家里没有未成年的孩子'; break;
     case 'match': if (spouseOf(s, a)) return '你已经成家了'; if (a.concubine) return '守着这个家，不再另嫁'; break;
     case 'concubine': { const why = concubineWhy(s); if (why) return why; break; }
-    case 'ask': if (!s.suitors.some((x) => !x.revealed)) return '先托人说媒'; break;
+    case 'ask': if (!s.suitorsFor && spouseOf(s, a)) return '你已经成家了'; if (!s.suitors.some((x) => !x.revealed)) return '先托人说媒'; break;
     case 'adopt': if (minors(s).length >= ADOPT_CAP) return '家里的孩子已经够多了'; break;
     case 'career': if (hasFlag(s, `career_gen_${s.gen}`)) return '这一代已经立过业'; break;
     case 'write': if (!s.wishes.some((w) => !w.done && w.check === 'write')) return '没有要写的心愿'; break;
