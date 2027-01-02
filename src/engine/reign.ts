@@ -29,10 +29,10 @@ export function ensureReigns(s: GameState): void {
 }
 
 /** 一句评语和缘由，由重到轻只取一条 */
-export function judge(r: Pick<Reign, 'from' | 'to' | 'w0' | 'w1' | 'rep0' | 'rep1' | 'works' | 'kids' | 'moved' | 'vow' | 'vowDone'>, m: Member, diedAt?: number): [string, string] {
+export function judge(r: Pick<Reign, 'from' | 'to' | 'w0' | 'w1' | 'rep0' | 'rep1' | 'works' | 'kids' | 'moved' | 'calm' | 'vow' | 'vowDone'>, m: Member, diedAt?: number): [string, string] {
   const years = r.to - r.from;
   const [w0, w1] = [r.w0, r.w1];
-  if (r.moved) return ['开基立业', `逃难到${r.moved}，重新立起了这个家`];
+  if (r.moved) return ['开基立业', `${r.calm ? '举家迁到' : '逃难到'}${r.moved}，重新立起了这个家`];
   if (w0 !== undefined && w1 !== undefined && w0 > 40 && w1 < w0 * 0.4) return (m.habit ?? 0) >= HOOKED ? ['浪荡败家', '家底大半败在了外头'] : ['家道中落', '接手时的家底，只剩下不到四成'];
   if ((m.deg?.lv ?? 0) >= 3) return ['金榜题名', '考中了进士，全族脸上有光'];
   if (m.job === 'guan' && (m.post ?? 0) >= 2) return ['光耀门楣', `官做到了${jobTitle(m)}`];
@@ -56,7 +56,7 @@ export function closeReign(s: GameState): Reign {
   const r: Reign = {
     name: m.name, sex: m.sex, gen: s.gen, book, from: k.year, to: s.year, job: m.job ? (m.job === 'guan' ? jobTitle(m) : jobById(m.job)?.name) : undefined,
     w0: k.w, w1: wealth(s), rep0: k.rep, rep1: s.rep, kids: s.members.filter((x) => x.parents.includes(m.id)).length,
-    works: k.works === undefined ? undefined : Math.max(0, works(s) - k.works), moved: k.moved ? placeOf(s) : undefined,
+    works: k.works === undefined ? undefined : Math.max(0, works(s) - k.works), moved: k.moved ? placeOf(s) : undefined, calm: k.calm,
     vow: s.vow ? vowText(s, s.vow) : undefined, vowDone: !!s.vow?.done,
   };
   [r.word, r.why] = judge(r, m, m.alive ? undefined : ageOf(s, m));

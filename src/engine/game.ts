@@ -1,11 +1,15 @@
+import { careFee, lostMums, natAge, natBond, schoolFee, settleNaturals } from './natural';
+import { kinTitle } from './relations';
+import { elderOf, fetchable, graveCost, GRAVE_GAP, kidsHere, leaveTown, MOVE_AP, MOVE_GAP, moveCost, PLACES, repAt, sendCost, settleTowns, townAt, townsOf, traitHere, travelCost } from './town';
 import { fillStreet, folkById, loveOf, folkAge, folkFor, knownAffair, leaveFolk, makeMatch, matchFor, meddle, overhear, rolesFor, settleStreet } from './street';
 import { troubled } from './cards_peril';
-import { AFFAIR_AGE, AFFAIR_SERVANTS, AFFAIR_START, AFFAIR_MAX, affairCost, affairHouse, affairKids, hiddenKin, askOf, noteAffair, taughtKid, type AskKind, affairOf, affairsOf, affairOpen, claimant, fosterFor, housePriceOf, leakChance, naturalsOf, newAffair, PICK_AGE, pickPrice, TEMPERS, pruneTies, settleNaturals, TIE_COST, TIE_NAME, tieKind, tieBar, bloodFor, sonFor, tieBreak, tieChild, tieHouseCost, tieLeak, tieMover, tieOf, tiesOf, tieUpkeep, widowFor } from './affair';
+import { AFFAIR_AGE, AFFAIR_SERVANTS, AFFAIR_START, AFFAIR_MAX, affairCost, affairHouse, affairKids, hiddenKin, askOf, noteAffair, taughtKid, type AskKind, affairOf, affairsOf, affairOpen, claimant, fosterFor, housePriceOf, leakChance, naturalsOf, newAffair, PICK_AGE, pickPrice, TEMPERS, pruneTies, TIE_COST, TIE_NAME, tieKind, tieBar, bloodFor, sonFor, tieBreak, tieChild, tieHouseCost, tieLeak, tieMover, tieOf, tiesOf, tieUpkeep, widowFor } from './affair';
 import { addBond, bondBirth, FLAWS, keepRate, mendChance, SICKLY, suitTraits } from './flaws';
 import { leaveVow, offerVows, settleVow, takeVow } from './vows';
 import { stampFeats } from './feats';
 import { closeReign, ensureReigns, markOf } from './reign';
 import { keepOf, orderOpen } from './orders';
+import { aidSum, FAME_COST, fameFade, fameWhy, hushOne, type FameUse } from './fame';
 import { GUARD_EDGE, STAFF_IDS, STAFF_MAX, landCap, landFull, shopCap, shopFull, staffName, staffOf, staffOpen, wageBill, wageOf, type StaffId } from './staff';
 import { FAMINE, GRAIN_CAP, GRAIN_LOT, GRAIN_ROT, HARVEST, foodCost, grainPar, grainPrice, harvestOf, harvestOn, landYield, taxOf } from './harvest';
 import { bribeBad, BRIBE_OK, POST_MAX, bribeCost, degLv, examChance, examFee, examFit, examShut, examTier, examYear, fallChance, nextExam, postName, postOf, postPay, recommendEra, riseChance, tierName } from './exam';
@@ -160,12 +164,12 @@ export const SHOP_LEVEL_MULT = [0, 1, 1.45, 2.0] as const;
 export const effectiveUnits = (n: number, full: number): number => (n <= full ? n : full + Math.sqrt(n - full + 0.25) - 0.5);
 /** 田租在全部租入里的那一份，平年的数 */
 export function landRent(s: GameState): number {
-  return effectiveUnits(s.assets.land, landFull(s)) * (classOfHead(s) === '农' ? 1.3 : 1) * factor(s) * (1 + 0.04 * workLv(s, 'road'));
+  return effectiveUnits(s.assets.land, landFull(s)) * (classOfHead(s) === '农' ? 1.3 : 1) * factor(s) * (1 + 0.04 * workLv(s, 'road')) * (traitHere(s, 'land') ? 1.15 : 1);
 }
 export function rentIncome(s: GameState): number {
   const f = factor(s);
   const lv = Math.max(1, Math.min(3, s.assets.shopLevel ?? 1));
-  return landRent(s) + effectiveUnits(s.assets.shops ?? 0, shopFull(s)) * 3.2 * SHOP_LEVEL_MULT[lv] * f * (1 + 0.04 * workLv(s, 'road'));
+  return landRent(s) + effectiveUnits(s.assets.shops ?? 0, shopFull(s)) * 3.2 * SHOP_LEVEL_MULT[lv] * f * (1 + 0.04 * workLv(s, 'road')) * (traitHere(s, 'shop') ? 1.15 : 1);
 }
 
 // ——— 效果 ———
@@ -230,7 +234,7 @@ export function applyFx(s: GameState, fx: Fx, who?: Member): void {
   if (fx.affair === 'leak') leakAffair(s, affairOf(s));
   if (fx.affair === 'home') { const why = bringWhy(s); aftermath.push(why ? `只是${why}，还得先在外头安置。` : bringIn(s)); }
   if (fx.gift && !concubineWhy(s)) aftermath.push(giftIn(s));
-  if (fx.natural) { const n = claimant(s); if (n && fx.natural === 'take') { const m = enrol(s, n); aftermath.push(`取名${m.name}，${ageOf(s, m)}岁，从此是家里的人。`); } else if (n) s.natural = naturalsOf(s).filter((x) => x !== n); }
+  if (fx.natural) { const n = claimant(s); if (n && fx.natural === 'take') { const m = enrol(s, n); aftermath.push(`取名${m.name}，${ageOf(s, m)}岁，从此是家里的人。`); } else if (n) n.paid = s.year; }
   if (fx.wish) s.wishes.push({ owner: a.id, text: fx.wish, done: false, check: 'write' });
   if (fx.style) bumpStyle(s, fx.style);
   if (fx.lose) {
@@ -263,7 +267,7 @@ const reportToll = (dead: Member[]): void => {
 };
 /** 一场大难：老人和孩子最先撑不住，体质好的更扛得住；当家人做兵勇一行的，家里伤亡少些 */
 function toll(s: GameState, p: number, why = '死于乱中', spare?: string): Member[] {
-  const guard = (classOfHead(s) === '兵' ? 0.7 : 1) * (1 - 0.08 * workLv(s, 'grain'));
+  const guard = (classOfHead(s) === '兵' ? 0.7 : 1) * (1 - 0.08 * workLv(s, 'grain')) * (traitHere(s, 'hill') ? 0.7 : 1);
   const dead: Member[] = [];
   for (const m of alive(s)) {
     if (m.id === spare) continue;
@@ -282,12 +286,12 @@ const bloodOf = (s: GameState, m: Member): Member => {
   const mate = byId(s, m.spouseId);
   return mate && !mate.inLaw ? mate : s.members.find((x) => !x.inLaw && x.spouseId === m.id) ?? m;
 };
-const PLACES = ['桐川县', '云栖县', '临浦县', '枫溪县', '南浦县', '石桥县', '白鹭县', '梅岭县', '青浦县', '长汀口', '竹山县', '清溪县'];
 /**
  * 举族逃难：旧谱封存（只留直系一支），到了新地方从头立谱，迁来的最长一辈是一世祖。
  * 田地、宅子、铺子、存款、当品都带不走，现钱带走三四成，传家宝最多三件。
  */
-function flee(s: GameState, p: number): void {
+function flee(s: GameState, p: number, to?: string): void {
+  const calm = to !== undefined; // 自己搬走的：不死人，家当变现带走，本家和外头的家都跟着
   const from = placeOf(s);
   closeReign(s); // 前半生记在旧谱里
   // 当家人是嫁进来的，就以配偶这一脉立谱
@@ -305,10 +309,16 @@ function flee(s: GameState, p: number): void {
     grew = false;
     for (const m of home(s)) if (!kin.has(m.id) && ((!up.has(m.id) && m.parents.some((x) => kin.has(x) && !up.has(x))) || (!!m.spouseId && kin.has(m.spouseId)))) { kin.add(m.id); grew = true; }
   }
+  if (calm) {
+    for (const m of home(s)) kin.add(m.id);
+    for (const t of tiesOf(s)) if (t.house) { kin.add(t.a); kin.add(t.b); }
+    for (const m of alive(s)) if (m.away && ageOf(s, m) < 18 && tiesOf(s).some((t) => t.house && [t.a, t.b].some((x) => m.parents.includes(x)))) kin.add(m.id);
+  }
+  const was = new Map(alive(s).filter((m) => !kin.has(m.id) && !m.rewed).map((m) => [m.id, kinTitle(s, m)]));
   const lost = alive(s).filter((m) => !kin.has(m.id)).length;
   const before = s.members.length;
   const total = alive(s).length;
-  const dead = toll(s, p, '死在逃难路上', h0.id).filter((m) => kin.has(m.id));
+  const dead = calm ? [] : toll(s, p, '死在逃难路上', h0.id).filter((m) => kin.has(m.id));
   // —— 封谱
   const line: OldBook['line'] = [];
   for (let m: Member | undefined = base; m; ) {
@@ -320,7 +330,7 @@ function flee(s: GameState, p: number): void {
   const old = s.oldBooks ?? [];
   const begin = old.length ? old[old.length - 1].to : startOf(s);
   s.oldBooks = [...old, {
-    place: from, from: begin, to: s.year, heads: s.gen, people: before, why: curCard(s)?.title ?? '战乱', line,
+    place: from, from: begin, to: s.year, heads: s.gen, people: before, why: calm ? '想换个地方过日子' : curCard(s)?.title ?? '战乱', line, calm: calm || undefined,
     notes: s.ledger.filter((l) => l.big && !/出生了|享年/.test(l.text)).slice(-30),
   }];
   // —— 谁写进新谱：活着的同行人，和这一路上没了的晚辈；先人都留在旧谱里
@@ -336,6 +346,12 @@ function flee(s: GameState, p: number): void {
       for (const x of need) if (!keep.has(x) && byId(s, x)) { keep.add(x); grew = true; }
     }
   }
+  // 没跟着走的，留在当地接着过日子
+  const stay = s.members.filter((m) => m.alive && was.has(m.id) && !keep.has(m.id)).map((m) => ({ m, was: was.get(m.id)! }));
+  const old0 = townAt(s, to ?? '');
+  const gone = new Set(s.members.filter((m) => !keep.has(m.id)).map((m) => m.id));
+  const rep0 = s.rep;
+  const town = leaveTown(s, from, stay, rep0, calm ? 50 : 30);
   s.members = s.members.filter((m) => keep.has(m.id));
   for (const m of s.members) {
     if (m.parents.length && !m.parents.every((x) => keep.has(x))) { m.parents = []; m.root = true; }
@@ -344,11 +360,12 @@ function flee(s: GameState, p: number): void {
   }
   // —— 家当
   const share = 0.25 + rnd(s) * 0.15;
-  s.assets = { cash: s.assets.cash * share, land: 0, house: '异乡租屋', debt: 0, shops: 0, shopLevel: 1, houseOwned: false, bank: 0 };
+  const carried = calm ? moveCash(s) - moveCost(s, movers(s).length) : s.assets.cash * share;
+  s.assets = { cash: carried, land: 0, house: '异乡租屋', debt: 0, shops: 0, shopLevel: 1, houseOwned: false, bank: 0 };
   const book = s.heirlooms.filter((x) => x.id === 'h_zupu').slice(0, 1);
   const best = s.heirlooms.filter((x) => x.id !== 'h_zupu').sort((a, b) => heirloomWorth(b) - heirloomWorth(a)).slice(0, 3 - book.length);
-  const left = s.heirlooms.length - book.length - best.length;
-  s.heirlooms = [...book, ...best];
+  const left = calm ? 0 : s.heirlooms.length - book.length - best.length;
+  if (!calm) s.heirlooms = [...book, ...best];
   s.pawned = [];
   s.favors = [];
   s.secrets = s.secrets.filter((x) => x.revealed).slice(-3);
@@ -359,18 +376,30 @@ function flee(s: GameState, p: number): void {
   s.suitorsFor = undefined;
   s.orphans = [];
   s.kinMatch = null;
-  s.rep = Math.round(s.rep * 0.4);
-  if (rankOn(s)) s.gate = gateOf(s) * 0.6; // 换了地方，旧日门第只剩几分
+  // 乱世里老家还有情分的，就去投奔
+  const shelter = calm ? undefined : townsOf(s).find((t) => t !== town && t.bond >= 50 && t.folk.length);
+  s.rep = calm ? repAt(s, to) : shelter ? Math.max(repAt(s, shelter.place), Math.round(s.rep * 0.4)) : Math.round(s.rep * 0.4);
+  if (rankOn(s)) s.gate = gateOf(s) * (calm ? 0.8 : 0.6); // 换了地方，旧日门第只剩几分
   s.clanYear = undefined;
   // 背井离乡，旧日的心愿先放下，安顿下来再立
-  s.vow = null;
+  if (!calm) s.vow = null;
   s.vowOffer = [];
-  s.affairs = [];
-  s.natural = [];
-  s.ties = [];
+  s.affairPicks = null;
+  if (calm) {
+    // 外头的家一起走，到了先租屋住；新地方没有人晓得旧事
+    s.affairs = affairsOf(s).map((x) => ({ ...x, house: 0, shop: undefined, known: undefined }));
+    s.ties = tiesOf(s).filter((t) => keep.has(t.a) && keep.has(t.b)).map((t) => ({ ...t, known: undefined }));
+    s.natural = naturalsOf(s).filter((n) => keep.has(n.dad) && !gone.has(n.mum));
+  } else {
+    const out = [...affairsOf(s).map((x) => x.name), ...naturalsOf(s).map((n) => n.name ?? '没上家谱的孩子')];
+    if (out.length) aftermath.push(`外头的${out.slice(0, 6).join('、')}${out.length > 6 ? `等 ${out.length} 人` : ''}在乱中失散，没有了音信。`);
+    s.affairs = [];
+    s.natural = [];
+    s.ties = [];
+  }
   s.gen = 1;
   // 当家人没换，只是另立了谱：从这里重新记
-  s.mark = { ...markOf(s), moved: true };
+  s.mark = { ...markOf(s), moved: true, calm: calm || undefined };
   s.headStartYear = s.year;
   s.debtCrisis = false;
   s.prevHeadId = undefined;
@@ -378,17 +407,142 @@ function flee(s: GameState, p: number): void {
   if (s.regentId && !byId(s, s.regentId)?.alive) {
     s.regentId = ageOf(s, h0) < 18 ? home(s).filter((m) => m.id !== h0.id && ageOf(s, m) >= 18)[0]?.id ?? null : null;
   }
-  const used = new Set(s.oldBooks.slice(-6).map((b) => b.place));
-  s.place = pick(s, PLACES.filter((x) => !used.has(x)));
+  const used = new Set([...s.oldBooks.slice(-6).map((b) => b.place), ...townsOf(s).map((t) => t.place)]);
+  s.place = to ?? shelter?.place ?? pick(s, PLACES.filter((x) => !used.has(x)));
   s.neighbors = genNeighbors(s);
+  if (s.street) { s.street.loves = []; s.street.news = []; }
   const a = actor(s);
-  if (s.year < MODERN_YEAR || a.job === 'guan') { a.job = FALLBACK_JOB.id; a.jobYears = Math.floor(a.jobYears / 3); }
+  if (calm ? a.job === 'guan' : s.year < MODERN_YEAR || a.job === 'guan') { a.job = FALLBACK_JOB.id; a.jobYears = Math.floor(a.jobYears / 3); }
   s.ledger = [];
   const root = [...s.members].filter((m) => m.alive && !m.inLaw).sort((x, y) => x.birth - y.birth).find((m) => m.root) ?? h0;
-  log(s, `${s.familyName}家从${from}逃到了${s.place}。旧谱封存，${root.name}是这里的一世祖。`, true);
+  log(s, `${s.familyName}家从${from}${calm ? '迁' : '逃'}到了${s.place}。旧谱封存，${root.name}是这里的一世祖。`, true);
+  const folk = town.folk.length ? `${from}还有 ${town.folk.length} 位族人留在当地` : '';
+  if (calm) {
+    pic(s, 'migrate', `${yearName(s.year)}，一家人搬到了${s.place}。`);
+    moveNote = `一家 ${alive(s).length} 口${s.affairs.length ? '，连同外头的家，' : ''}搬到了${s.place}${old0 ? '，回到了老家' : ''}。带来 ${moneyText(s, carried)}，先租屋住下；名声从 ${Math.round(rep0)} 变成 ${s.rep}。${folk ? `${folk}，往后可以回去寻根。` : ''}`;
+    return;
+  }
+  if (shelter) aftermath.push(`${s.place}的族人听说你们来了，出城十里来接。`);
   aftermath.push(`上路时 ${total} 口人，${dead.length ? `${dead.slice(0, 6).map((m) => m.name).join('、')}${dead.length > 6 ? `等 ${dead.length} 人` : ''}死在了路上` : '同行的一个没少'}${lost ? `，另有 ${lost} 个族人失散` : ''}。田宅铺子都丢下了，只带出 ${moneyText(s, s.assets.cash)}${left > 0 ? `，${left} 件传家宝也没能带走` : ''}。`);
-  aftermath.push(`一家人在${s.place}落了脚，旧谱封存，从${root.name}起重新算一世。`);
+  aftermath.push(`一家人在${s.place}落了脚，旧谱封存，从${root.name}起重新算一世。${folk ? `${folk}，日后太平了可以回去寻根。` : ''}`);
   pic(s, 'migrate', `${yearName(s.year)}，一家人逃到了${s.place}。`);
+}
+let moveNote = '';
+/** 谁跟着搬：家里的人，和安置在城外的家人 */
+export function movers(s: GameState): Member[] {
+  const out = new Set(tiesOf(s).filter((t) => t.house).flatMap((t) => [t.a, t.b]));
+  return alive(s).filter((m) => !m.away || out.has(m.id));
+}
+/** 田宅铺子急着出手，按卖价的九折；粮按市价；存款全取出来 */
+export function moveCash(s: GameState): number {
+  const k = landMult(s.year) * factor(s);
+  const own = s.assets.houseOwned ? (houseCatalog(s).find((x) => x.name === s.assets.house)?.price ?? 0) * 0.6 : 0;
+  return s.assets.cash + (s.assets.bank ?? 0) + 0.9 * (5 * s.assets.land * k + 13 * (s.assets.shops ?? 0) * k + own) + (s.assets.grain ?? 0) * grainPrice(s) * 0.9;
+}
+export function moveWhy(s: GameState): string | null {
+  const why = planWhy(s);
+  if (why) return why;
+  if (s.year >= 1958 && s.year < 1980) return '这些年户口管得严，不能举家搬迁';
+  const last = s.oldBooks?.at(-1)?.to;
+  if (last !== undefined && s.year - last < MOVE_GAP) return `刚搬来不久，${last + MOVE_GAP} 年以后再说`;
+  if (s.ap < MOVE_AP) return `路上要 ${MOVE_AP} 个月，今年来不及了`;
+  if (s.assets.debt > 0) return '先把债还清，债主不放人';
+  if (moveCash(s) < moveCost(s, movers(s).length)) return `盘缠不够，要 ${moneyText(s, moveCost(s, movers(s).length))}`;
+  return null;
+}
+/** 主动迁居：旧谱封存，族产、雇工、街坊都留下，没跟着走的族人在老家接着过 */
+export function migrate(s: GameState, to: string): string {
+  const why = moveWhy(s);
+  if (why) return why;
+  if (to === placeOf(s) || !PLACES.includes(to)) return '没有这个去处';
+  const weak = movers(s).filter((m) => ageOf(s, m) < 6 || ageOf(s, m) >= 60);
+  flee(s, 0, to);
+  for (const m of weak) m.health = clampHealth(m.health - 6);
+  for (let i = 1; i < MOVE_AP; i++) consumeMonth(s);
+  return spendMonth(s, 'move', moveNote);
+}
+
+// ——— 寻根 ———
+export function townWhy(s: GameState, place: string, act: 'visit' | 'send' | 'grave' | 'fetch'): string | null {
+  const t = townAt(s, place);
+  if (!t) return '没有这处老家';
+  const why = act === 'send' ? (s.phase !== 'plan' ? '现在不能行动' : null) : planWhy(s);
+  if (why) return why;
+  if (act !== 'visit' && act !== 'grave' && !t.folk.length) return '老家已经没有人了';
+  if (act === 'send' && t.wrote === s.year) return '今年已经寄过';
+  if (act === 'grave' && t.grave !== undefined && s.year - t.grave < GRAVE_GAP) return `${t.grave} 年刚修过`;
+  if (act === 'fetch' && t.bond < 45) return '情分要到 45';
+  const need = act === 'send' ? sendCost(s) : travelCost(s, t) + (act === 'grave' ? graveCost(s) : 0);
+  return s.assets.cash < need ? `现钱不够，要 ${moneyText(s, need)}` : null;
+}
+export function visitTown(s: GameState, place: string): string {
+  const why = townWhy(s, place, 'visit');
+  if (why) return why;
+  const t = townAt(s, place)!;
+  const a = actor(s);
+  s.assets.cash -= travelCost(s, t);
+  const first = t.seen !== a.id;
+  t.seen = a.id;
+  const e = elderOf(s, t);
+  if (!e) {
+    if (first) s.rep = clamp(s.rep + 1, 0, 100);
+    return spendMonth(s, 'social', `${a.name}回到${place}，老屋已经空了，在祖坟前烧了纸，坐到天黑才走。`);
+  }
+  t.bond = clamp(t.bond + (first ? 18 : 10), 0, 100);
+  let msg = `${a.name}回${place}看望族人，${e.name}${e.was ? `（当年的${e.was}）` : ''}领着 ${t.folk.length} 口人出来迎。`;
+  if (first) {
+    s.rep = clamp(s.rep + 3, 0, 100);
+    if (rankOn(s)) s.gate = clamp(gateOf(s) + 2, 0, 100);
+    msg += '两边的谱摊开一对，一辈一辈都接上了。名声 +3。';
+    log(s, `${a.name}回${place}寻根，和老家的族人对上了谱。`, true);
+  } else {
+    const kid = kidsHere(s)[0];
+    if (kid && chance(s, 0.4)) { kid.edu += 1; msg += `${kid.name}跟着族里的先生念了一阵书。`; }
+    else if (chance(s, 0.5)) { s.favors.push({ who: `${place}的${e.name}`, kind: '人欠我们', value: 1, year: s.year }); msg += '帮着料理了几件难处，他们记着这份情。'; }
+    else { const g = 1.5 * factor(s); s.assets.cash += g; msg += `走时塞了一车土产，值 ${moneyText(s, g)}。`; }
+  }
+  return spendMonth(s, 'social', msg);
+}
+export function sendTown(s: GameState, place: string): string {
+  const why = townWhy(s, place, 'send');
+  if (why) return why;
+  const t = townAt(s, place)!;
+  s.assets.cash -= sendCost(s);
+  t.wrote = s.year;
+  t.bond = clamp(t.bond + 7, 0, 100);
+  t.rep = clamp(t.rep + 2, 0, 100);
+  const msg = `托人给${place}捎去家信和 ${moneyText(s, sendCost(s))}。${t.news.length ? `回信里说：${t.news.at(-1)![1]}` : ''}`;
+  pushMonthLog(s, msg);
+  return msg;
+}
+export function graveTown(s: GameState, place: string): string {
+  const why = townWhy(s, place, 'grave');
+  if (why) return why;
+  const t = townAt(s, place)!;
+  s.assets.cash -= travelCost(s, t) + graveCost(s);
+  t.grave = s.year;
+  t.bond = clamp(t.bond + 15, 0, 100);
+  t.rep = clamp(t.rep + 15, 0, 100);
+  s.rep = clamp(s.rep + 4, 0, 100);
+  if (rankOn(s)) s.gate = clamp(gateOf(s) + 3, 0, 100);
+  log(s, `${actor(s).name}出钱修了${place}的祖坟和老祠堂。`, true);
+  return spendMonth(s, 'social', `${place}的祖坟重新培了土，老祠堂换了新瓦。名声 +4。`);
+}
+/** 从老家过继一个孩子来 */
+export function fetchKid(s: GameState, place: string, id: string): string {
+  const why = townWhy(s, place, 'fetch');
+  if (why) return why;
+  const t = townAt(s, place)!;
+  const a = actor(s);
+  const sp = spouseOf(s, a);
+  const p = fetchable(s, t, Math.min(ageOf(s, a), sp ? ageOf(s, sp) : 999)).find((x) => x.id === id);
+  if (!p) return '这个孩子不合适';
+  s.assets.cash -= travelCost(s, t);
+  const dad = t.folk.find((x) => p.parents.includes(x.id));
+  t.folk = t.folk.filter((x) => x !== p);
+  t.bond = clamp(t.bond - 10, 0, 100);
+  const k = takeOrphan(s, { ...genOrphan(s, 'kin', 4, 10), name: p.name, sex: p.sex, age: s.year - p.birth, bornTo: dad ? `${place}${dad.name}` : `${place}族人` });
+  return spendMonth(s, 'family', `从${place}把${k.name}接了来，过继在${a.name}名下。`);
 }
 const heirloomWorth = (h: { effect: Fx }): number => (h.effect.incomePct ?? 0) + (h.effect.rep ?? 0) * 1.5 + (h.effect.fam ?? 0) * 2;
 /** 当家人这一行属士农工商哪一类；民国以后不再讲这个 */
@@ -577,6 +731,24 @@ const VILLA_NEWS: ((y: number) => string)[] = [
   (y) => (y < 1950 ? '托人捎来一双新做的鞋。' : '织了一件毛衣，说是给你的。'), () => '病了几天，没有让人告诉你。', () => '过年贴了对联，只摆了两副碗筷。', () => '雨大，西墙塌了一角，自己找人修好了。',
 ];
 
+/** 借名声办事：一年一回，花一个月 */
+export function useFame(s: GameState, use: FameUse): string {
+  const why = planWhy(s) ?? fameWhy(s, use);
+  if (why) return why;
+  const a = actor(s);
+  s.fameUsed = s.year;
+  s.rep = clamp(s.rep - FAME_COST[use], 0, 100);
+  if (use === 'hush') return spendMonth(s, 'social', `${a.name}请了几位老人出面，${hushOne(s)}的事，往后没有人再当面提起。`);
+  if (use === 'back') {
+    s.backed = s.year;
+    return spendMonth(s, 'social', `${a.name}替家里的子弟递了话，今年去考，把握大了些。`);
+  }
+  const sum = aidSum(s);
+  const pay = Math.min(s.assets.debt, sum);
+  s.assets.debt -= pay;
+  s.assets.cash += sum - pay;
+  return spendMonth(s, 'social', `街坊念着往日的好处，凑了 ${moneyText(s, sum)}${pay > 0 ? `，先还掉 ${moneyText(s, pay)} 的债` : ''}。`);
+}
 /** 换宅院：往好了换要补差价 */
 export function affairMove(s: GameState, lv: number, id?: string): string {
   const x = affairOf(s, id);
@@ -604,12 +776,15 @@ export function affairServant(s: GameState, d: number, id?: string): string {
 /** 私生子女上家谱：取名、改姓，住进家里 */
 function enrol(s: GameState, n: Natural): Member {
   const dad = byId(s, n.dad)!;
-  const m = makeMember(s, { sex: n.sex, name: genName(s, n.sex, s.familyName, n.birth), birth: n.birth, parents: [n.dad], talents: talentsFrom(s, dad), edu: n.edu, natural: n.mum });
+  // 名字跟着孩子回家；和家里人重了才改
+  s.natural = naturalsOf(s).filter((x) => x.id !== n.id);
+  const name = n.name && !s.members.some((x) => x.alive && x.name === n.name) ? n.name : genName(s, n.sex, s.familyName, n.birth);
+  const m = makeMember(s, { sex: n.sex, name, birth: n.birth, parents: [n.dad], talents: talentsFrom(s, dad), edu: n.edu, natural: n.mum });
   // 爹娘是同一家的骨肉，孩子先天弱些
   if (byId(s, n.mum)?.parents.some((p) => dad.parents.includes(p))) { m.health = clampHealth(m.health - 20); m.talents.body = Math.max(1, m.talents.body - 2); }
   s.members.push(m);
+  if (n.ill) m.health = clampHealth(m.health - 25);
   if (ageOf(s, m) >= 16) giveJob(s, m);
-  s.natural = naturalsOf(s).filter((x) => x.id !== n.id);
   log(s, `${m.name}认祖归宗，写进了家谱，是${dad.name}在外头生的${m.sex === 'm' ? '儿子' : '女儿'}。`, true);
   return m;
 }
@@ -628,6 +803,70 @@ export function enrolNatural(s: GameState, id: string): string {
   if (sp) addBond(sp.inLaw ? sp : actor(s), -12);
   const m = enrol(s, n!);
   return spendMonth(s, 'kin', `${leaked}把孩子接回了家，取名${m.name}，写进了家谱。`);
+}
+/** 生母过世：瞒不住了，孩子都认回来写进家谱。没成年的接回家，成年的在外头自过日子 */
+function mumGone(s: GameState, m: { id: string; name: string; age?: number }): string {
+  const x = affairsOf(s).find((y) => y.id === m.id);
+  const kids = naturalsOf(s).filter((n) => n.mum === m.id && byId(s, n.dad));
+  for (const k of s.members) if (k.natural === m.id && k.alive && !k.away) k.health = clampHealth(k.health - 4);
+  const head0 = `${m.name}过世了${m.age !== undefined ? `，${m.age}岁` : ''}。`;
+  if (x) endAffair(s, x);
+  if (!kids.length) return head0;
+  const fresh = !x?.known;
+  s.rep = clamp(s.rep - (fresh ? 5 : 2), 0, 100);
+  if (fresh && rankOn(s)) s.gate = clamp(gateOf(s) - 3, 0, 100);
+  const a = actor(s);
+  const sp = spouseOf(s, a);
+  if (sp && kids.some((n) => n.dad === a.id)) addBond(sp.inLaw ? sp : a, fresh ? -18 : -6);
+  const names = kids.map((n) => {
+    const k = enrol(s, n);
+    const dad = byId(s, n.dad)!;
+    if (ageOf(s, k) >= 18 || (dad.alive && dad.away)) k.away = true;
+    return `${k.name}（${ageOf(s, k)}岁${k.away ? '，在外头过日子' : '，接回了家'}）`;
+  });
+  return `${head0}${fresh ? '办丧事时事情瞒不住了，' : ''}孩子认祖归宗，写进了家谱：${names.join('、')}。`;
+}
+/** 没上家谱的孩子：看望、念书、供养、请大夫 */
+const natById = (s: GameState, id: string): Natural | undefined => naturalsOf(s).find((x) => x.id === id);
+export const seeWhy = (s: GameState, id: string): string | null => (natById(s, id) ? planWhy(s) : '没有这个孩子');
+export function seeNatural(s: GameState, id: string): string {
+  const why = seeWhy(s, id);
+  if (why) return why;
+  const n = natById(s, id)!;
+  natBond(n, 16);
+  const age = natAge(s, n);
+  const learn = age >= 5 && age <= 17;
+  if (learn) n.edu += 1;
+  return spendMonth(s, 'kin', `去看了${n.name ?? '孩子'}，${learn ? '教着念了几页书' : age < 5 ? '抱了一会儿，走时攥着袖子不放' : '坐下来说了半天话'}。`);
+}
+export function schoolNatural(s: GameState, id: string): string {
+  const n = natById(s, id);
+  if (!n || s.phase !== 'plan') return '现在不能办';
+  if (n.school) { n.school = undefined; return `${n.name ?? '孩子'}不再去学堂了。`; }
+  if (natAge(s, n) < 5 || natAge(s, n) > 17) return '年纪不合适';
+  if (s.assets.cash < schoolFee(s)) return '现钱不够';
+  n.school = true;
+  natBond(n, 6);
+  return `送${n.name ?? '孩子'}去念书，学费每年年底付 ${moneyText(s, schoolFee(s))}。`;
+}
+export function careNatural(s: GameState, id: string): string {
+  const n = natById(s, id);
+  if (!n || s.phase !== 'plan') return '现在不能办';
+  if (n.care) { n.care = undefined; return `停了${n.name ?? '孩子'}的供养。`; }
+  if (s.assets.cash < careFee(s)) return '现钱不够';
+  n.care = true;
+  natBond(n, 6);
+  return `托人照看${n.name ?? '孩子'}，每年年底送去 ${moneyText(s, careFee(s))}。`;
+}
+export function cureNatural(s: GameState, id: string): string {
+  const n = natById(s, id);
+  if (!n?.ill || s.phase !== 'plan') return '现在不能办';
+  if (s.assets.cash < doctorCost(s)) return '现钱不够';
+  s.assets.cash -= doctorCost(s);
+  natBond(n, 5);
+  const ok = chance(s, 0.75);
+  if (ok) n.ill = undefined;
+  return ok ? `大夫去看了${n.name ?? '孩子'}，几帖药下去，能下地跑了。` : `大夫去看了${n.name ?? '孩子'}，病还没退，过阵子可以再请。`;
 }
 /** 接进门：配偶已故就正经成亲；妻子在世只能作妾，1950 年起不行 */
 export function bringWhy(s: GameState, id?: string): string | null {
@@ -839,6 +1078,7 @@ function settleAffair(s: GameState, lines: string[]): void {
     }
   }
   for (const t of settleNaturals(s)) say(t);
+  for (const m of lostMums(s)) say(mumGone(s, m));
   const a = actor(s);
   const sp = spouseOf(s, a);
   const tie = sp && (sp.inLaw ? sp : a);
@@ -3143,7 +3383,10 @@ export function settleYear(s: GameState): void {
   if (harvestOn(s) && harvestOf(s) !== 2) lines.unshift(`今年是${HARVEST[harvestOf(s)]}。`);
   if (s.orderLog?.length) lines.push(`照你的吩咐：${s.orderLog.join('').replace(/。(?=.)/g, '；')}`);
   lines.unshift(`进项 ${moneyText(s, inc)}，开销 ${moneyText(s, cost + interest)}${tax.levy >= factor(s) ? `，其中官府摊派 ${moneyText(s, tax.levy)}` : ''}。`);
-  s.rep = clamp(s.rep + (rnd(s) < Math.abs(35 - s.rep) / 25 ? Math.sign(35 - s.rep) : 0), 0, 100);
+  // 名声低了慢慢回来；过了 60 会被人淡忘
+  const luck = rnd(s);
+  const fade = fameFade(s);
+  s.rep = clamp(s.rep - Math.floor(fade + luck) + (fade > 0 ? 0 : luck < Math.abs(35 - s.rep) / 25 ? Math.sign(35 - s.rep) : 0), 0, 100);
   settleOffice(s, lines);
   const rankNews = settleRank(s);
   if (rankNews) { log(s, rankNews, true); lines.push(rankNews); }
@@ -3183,6 +3426,7 @@ export function settleYear(s: GameState): void {
       if (rnd(s) < p) m.edu += 1;
     }
   }
+  if (traitHere(s, 'book')) for (const m of kidsHere(s)) if (chance(s, 0.15)) m.edu += 1;
   if (workLv(s, 'school')) for (const m of s.members) if (m.alive && m.away && !m.inLaw && ageOf(s, m) >= 6 && ageOf(s, m) <= 17 && chance(s, 0.06 * workLv(s, 'school'))) m.edu += 1;
   // 健康与死亡
   const heirFam = s.heirlooms.reduce((x, h) => x + (h.effect.fam ?? 0), 0);
@@ -3319,7 +3563,8 @@ export function settleYear(s: GameState): void {
     if (m.inLaw || !sp || !m.wed || m.id === s.headId || m.id === s.regentId || sp.id === s.headId || sp.id === s.regentId || rearing(m) || rearing(sp)) continue;
     if (s.year - m.wed < 2 + (Number(m.id.slice(1)) % 2)) continue;
     if (home(s).length <= 12 + homeRoom(s) && line(m) && (!couples.length || m.id === couples[0].id || m.parents.includes(couples[0].id))) continue;
-    const kids = s.members.filter((k) => k.alive && !k.away && k.parents.includes(m.id) && k.id !== s.headId && !(k.spouseId && !k.inLaw));
+    // 带上两人各自没成家的孩子；另一位爹娘还在本宅的就留下
+    const kids = s.members.filter((k) => k.alive && !k.away && (k.parents.includes(m.id) || (k.parents.includes(sp.id) && k.parents.every((p) => p === sp.id || !byId(s, p)?.alive || byId(s, p)!.away))) && k.id !== s.headId && k.id !== s.regentId && !(k.spouseId && !k.inLaw));
     for (const x of [m, sp, ...kids]) x.away = true;
     log(s, `${m.name}与${sp.name}成家有两三年了，带着${kids.length ? '孩子' : '行李'}搬出去另过。`);
   }
@@ -3408,6 +3653,7 @@ export function settleYear(s: GameState): void {
   s.monthLog = [];
   s.ap = MONTH_AP;
   // 街坊过自己的日子
+  for (const n of settleTowns(s)) { log(s, n); }
   const gossip = settleStreet(s);
   if (gossip) log(s, `街坊：${gossip}`);
   s.goal = rollGoal(s);
@@ -3511,6 +3757,7 @@ function tidyArchive(s: GameState): void {
     const keep = new Set<string>([s.headId]);
     const add = (id: string | null): void => { if (id && !keep.has(id)) { const m = byId(s, id); if (m) { keep.add(id); add(m.spouseId); m.parents.forEach(add); } } };
     for (const m of s.members) if (m.alive || (m.death ?? 0) > s.year - 60) { keep.add(m.id); add(m.spouseId); m.parents.forEach(add); }
+    naturalsOf(s).forEach((n) => add(n.dad)); // 孩子还没认，父亲的名字不能先丢
     s.members = s.members.filter((m) => keep.has(m.id));
   }
   if (s.ledger.length > 900) s.ledger = s.ledger.filter((l, i) => i === 0 || l.year > s.year - 100 || (!!l.big && !/出生了/.test(l.text)));

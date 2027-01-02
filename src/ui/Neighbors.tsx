@@ -10,14 +10,17 @@ import {
   ensureNeighbors,
   visitBranch,
 } from '../engine/game';
-import { ageOf } from '../engine/state';
+import { ageOf, placeOf } from '../engine/state';
 import { bereft, kinTitle, lateText, relationLabel } from '../engine/relations';
 
 import { PortraitFrame } from './PortraitFrame';
 import { Bar } from './HomeTab';
 import { eduName } from './format';
 import type { Modal, Run } from './types';
+import { TownBox } from './TownBox';
 import './panel.css';
+
+const SUBS = [['street', '街坊'], ['kin', '旁支'], ['town', '老家与迁居']] as const;
 
 function relTone(v: number): 'ok' | 'warn' | 'bad' {
   if (v >= 65) return 'ok';
@@ -35,10 +38,12 @@ function relWord(v: number): string {
 export function Neighbors({ s, run, open }: { s: GameState; run: Run; open: (m: Modal) => void }) {
   const nbs = ensureNeighbors(s);
   const branches = branchMembers(s);
+  const placeName = `${placeOf(s)}与老家`;
   const noAp = s.phase !== 'plan' || s.ap < 1;
   const month = currentMonth(s);
   const avgRel = Math.round(closeness(s));
   const [all, setAll] = useState(false);
+  const [sub, setSub] = useState<(typeof SUBS)[number][0]>('street');
   const news = [...(s.street?.news ?? [])].reverse();
   const closeCount = nbs.filter((x) => x.relation >= 60).length;
 
@@ -64,9 +69,14 @@ export function Neighbors({ s, run, open }: { s: GameState; run: Run; open: (m: 
   return (
     <div className="tab p-tab">
       <div className="p-book-bar">
-        <h3 className="p-h3">左邻右舍</h3>
+        <h3 className="p-h3">{sub === 'street' ? '左邻右舍' : sub === 'kin' ? '家族旁支' : placeName}</h3>
         <span className="p-chip">{month}月 · 余 {s.ap} 月</span>
       </div>
+      <div className="p-subtabs" role="tablist" aria-label="街坊页分栏">
+        {SUBS.map(([k, n]) => <button key={k} type="button" role="tab" aria-selected={sub === k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{n}</button>)}
+      </div>
+      {sub === 'town' && <TownBox s={s} run={run} />}
+      {sub === 'street' && <>
       <div className="p-stats">
         <div><small>最熟四家好感</small><b>{avgRel}</b></div>
         <div><small>热络知交</small><b>{closeCount} / {nbs.length}</b></div>
@@ -100,7 +110,9 @@ export function Neighbors({ s, run, open }: { s: GameState; run: Run; open: (m: 
         })}
       </ul>
 
-      <h3 className="p-h3">家族旁支<small style={{ marginLeft: 8, fontSize: 12, opacity: 0.8 }}>{houses.length} 户，{branches.length} 人在外</small></h3>
+      </>}
+      {sub === 'kin' && <>
+      <p className="p-empty">{houses.length} 户，{branches.length} 人在外。</p>
       {branches.length === 0 ? (
         <p className="p-empty">眼下家人都在本宅住着。等兄弟姐妹或子女成家外迁、出嫁另过后，会在这里记作旁支，逢年过节可寄信走动。</p>
       ) : (
@@ -114,6 +126,7 @@ export function Neighbors({ s, run, open }: { s: GameState; run: Run; open: (m: 
           )}
         </>
       )}
+      </>}
     </div>
   );
 }

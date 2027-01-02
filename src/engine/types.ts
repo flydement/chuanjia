@@ -73,7 +73,8 @@ export interface AffairPick { id: string; name: string; sex: Sex; birth: number;
 /** 家里两个人私下来往，没有成亲；known 是哪年传开的 */
 export interface Tie { a: string; b: string; kind: 'widow' | 'foster' | 'inlaw' | 'blood' | 'sister' | 'step' | 'cousin' | 'clan' | 'aunt' | 'nwife' | 'far'; since: number; known?: number; /** 在城外另置了宅院 */ house?: boolean }
 /** 还没上家谱的私生子女 */
-export interface Natural { id: string; mum: string; dad: string; sex: Sex; birth: number; edu: number }
+export interface Natural { id: string; mum: string; dad: string; sex: Sex; birth: number; edu: number; name?: string; mumName?: string; /** 生母哪年生的：断了往来以后也还记着 */ mumBirth?: number; /** 病着：哪年起 */ ill?: number; /** 当家人出钱供着念书、供着吃穿 */ school?: boolean; care?: boolean; bond?: number; /** 上门认过亲，给了钱请回的年份 */ paid?: number }
+export interface NatGone { name: string; sex: Sex; birth: number; death: number; dad: string; mum?: string }
 export type VowKind = 'wealth' | 'land' | 'shops' | 'house' | 'rep' | 'deg' | 'grand' | 'edu' | 'works' | 'close' | 'debt';
 /** 当家人的平生所愿；from 是最早立下它的前人，pass 是传了几回 */
 export interface Vow { kind: VowKind; target: number; by: string; year: number; from?: string; pass?: number; done?: number; said?: string }
@@ -81,10 +82,10 @@ export interface Wish { owner: string; text: string; done: boolean; check: strin
 export interface LedgerEntry { year: number; text: string; big?: boolean; /** 远房旁支的事，簿子里默认收起 */ far?: boolean; /** 交班那一条：接手的是第几代 */ gen?: number }
 /** 封存的旧谱：只留当家人这一支直系，不能再改 */
 /** 一位当家人的一笔账；w 是折成当年币值的家产 */
-export interface Reign { name: string; sex?: Sex; gen: number; book: number; from: number; to: number; job?: string; w0?: number; w1?: number; rep0?: number; rep1?: number; kids?: number; works?: number; moved?: string; vow?: string; vowDone?: boolean; word?: string; why?: string }
-export interface ReignMark { id: string; year: number; w?: number; rep?: number; works?: number; moved?: boolean }
+export interface Reign { name: string; sex?: Sex; gen: number; book: number; from: number; to: number; job?: string; w0?: number; w1?: number; rep0?: number; rep1?: number; kids?: number; works?: number; moved?: string; /** 自己搬走的 */ calm?: boolean; vow?: string; vowDone?: boolean; word?: string; why?: string }
+export interface ReignMark { id: string; year: number; w?: number; rep?: number; works?: number; moved?: boolean; calm?: boolean }
 export interface OldBookPerson { name: string; mate?: string; birth: number; death?: number; sex: Sex; job?: string }
-export interface OldBook { place: string; from: number; to: number; heads: number; people: number; why: string; line: OldBookPerson[]; notes: LedgerEntry[] }
+export interface OldBook { place: string; from: number; to: number; heads: number; people: number; why: string; line: OldBookPerson[]; notes: LedgerEntry[]; /** 自己搬走的，不是逃难 */ calm?: boolean }
 export interface Flag { id: string; year: number }
 
 export interface Fx {
@@ -180,9 +181,11 @@ export type Phase = 'plan' | 'cards' | 'settle' | 'succession' | 'over';
 export interface YearReport { year: number; income: number; cost: number; lines: string[]; births: string[]; deaths: string[]; /** 进出的明细，由多到少 */ gains?: [string, number][]; spends?: [string, number][] }
 
 /** 街坊家里的一个人；real 是私生孩子的生父 */
-export interface NbFolk { id: string; name: string; sex: Sex; birth: number; parents: string[]; mate?: string; real?: string; known?: boolean }
+export interface NbFolk { id: string; name: string; sex: Sex; birth: number; parents: string[]; mate?: string; real?: string; known?: boolean; /** 迁走那年是当家人的什么人 */ was?: string }
 /** 街坊之间的情缘：court 相好，affair 私情；seen 是你晓得的年份 */
 export interface StreetLove { a: string; b: string; kind: 'court' | 'affair'; since: number; seen?: number }
+/** 离开过的地方：留下的族人、跟他们的情分、自家在那里的名声 */
+export interface Town { place: string; left: number; bond: number; rep: number; folk: NbFolk[]; news: [number, string][]; n?: number; /** 哪位当家人回来过 */ seen?: string; wrote?: number; grave?: number }
 export interface Street { rng: number; id: number; loves: StreetLove[]; news: [number, string][] }
 export interface Neighbor {
   host?: string;
@@ -263,6 +266,7 @@ export interface GameState {
   affairs?: Affair[];
   affairPicks?: { year: number; by: string; list: AffairPick[] } | null;
   natural?: Natural[];
+  natGone?: NatGone[];
   ties?: Tie[];
   vow?: Vow | null;
   vowOffer?: Vow[];
@@ -275,6 +279,9 @@ export interface GameState {
   /** 现任当家人接手时的光景 */
   mark?: ReignMark;
   /** 交代下去、年年照办的事 */
+  /** 哪年借过名声办事、哪年替子弟说过话 */
+  fameUsed?: number;
+  backed?: number;
   orders?: Partial<Record<'heal' | 'grain' | 'fill' | 'estate' | 'save', boolean>>;
   /** 今年照办了什么，年终小结里说 */
   orderLog?: string[];
@@ -294,6 +301,8 @@ export interface GameState {
   place?: string;
   /** 历次迁徙时封存的旧谱，早的在前 */
   oldBooks?: OldBook[];
+  towns?: Town[];
+  townRng?: number;
   /** 被债压垮的年份 */
   crisisYear?: number;
   /** 年度小目标 */

@@ -14,7 +14,7 @@ export function villas(s: GameState): Villa[] {
     text: `${x.name}住在${affairHouse(x.house, s.year)}，${x.known ? '家里已经知道了' : '家里还不知道'}。`,
     people: [
       { id: x.id, name: x.name, sex: x.sex, age: s.year - x.birth, seed: seed(x.id), kin: false },
-      ...affairKids(s, x).map((n) => ({ id: n.id, name: n.sex === 'm' ? '儿子' : '女儿', sex: n.sex, age: s.year - n.birth, seed: seed(n.id), kin: false })),
+      ...affairKids(s, x).map((n) => ({ id: n.id, name: n.name ?? (n.sex === 'm' ? '儿子' : '女儿'), sex: n.sex, age: s.year - n.birth, seed: seed(n.id), kin: false })),
     ],
   }));
   const kept = tiesOf(s).filter((t) => t.house).flatMap((t) => {

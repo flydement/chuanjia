@@ -1,3 +1,4 @@
+import { NaturalList } from './NaturalList';
 import { AFFAIR_SERVANTS, affairCost, affairHouse, affairOf, affairOpen, ASK_TEXT, askOf, housePriceOf, leakChance, SHOP_EARN, tieMate, tieOf, tieUpkeep } from '../engine/affair';
 import { affairMove, affairServant, bringHome, bringWhy, endTie, MEET_LEAK, meetTie, OUTING_LEAK, quitAffair, tieWhy, VILLA_COST, villaAct, villaWhy, visitAffair, type VillaAct } from '../engine/game';
 import { actor, byId, factor } from '../engine/state';
@@ -54,6 +55,7 @@ export function VillaPanel({ s, id, run, open }: { s: GameState; id: string; run
         <button type="button" className="p-btn" disabled={busy || !!bring} onClick={() => run((g) => bringHome(g, id))}>{bring ?? '接进门 · 1月'}</button>
         <button type="button" className="p-btn ghost" disabled={busy} onClick={() => run((g) => quitAffair(g, id))}>断了往来 · 1月（{money(8 * factor(s), s.year)}）</button>
       </div>
+      <NaturalList s={s} run={run} mum={id} />
       {(x.log?.length ?? 0) > 0 && <ul className="p-villa-log" aria-label="那边这些年">{[...x.log!].reverse().slice(0, 4).map(([y, t], i) => <li key={i}><i>{yearName(y)}</i>{t}</li>)}</ul>}
     </section>
   );

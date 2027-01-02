@@ -30,7 +30,7 @@ export function TieBox({ s, m, run }: { s: GameState; m: Member; run: Run }) {
     <div className="m-note">
       <h3>{TIE_NAME[t.kind]}</h3>
       <p>{m.name}和{o.name}私下来往，没有成亲。{t.known ? `${yearName(t.known)}传开了，名声年年可能再掉。` : `外人还不知道，每年约 ${Math.round(tieLeak(t, s) * 100)}% 的几率传开，到时${t.kind === 'blood' ? '名誉扫地' : '名声大跌'}。`}{t.house && `在城外另有住处，每年花 ${money(tieUpkeep(s), s.year)}。`}</p>
-      {kids.length > 0 && <p>两人有 {kids.length} 个孩子（{kids.map((n) => `${n.sex === 'm' ? '儿子' : '女儿'} ${s.year - n.birth} 岁`).join('、')}），算私生子女，还没有上家谱。可以在“商街 → 消遣”里接回来。</p>}
+      {kids.length > 0 && <p>两人有 {kids.length} 个孩子（{kids.map((n) => `${n.name ?? (n.sex === 'm' ? '儿子' : '女儿')} ${s.year - n.birth} 岁`).join('、')}），算私生子女，还没有上家谱。在“当家 → 家里人”最下面可以供他们念书，也可以接回来。</p>}
       <div className="m-row">
         {own && m.id !== actor(s).id && <button type="button" className="m-btn" disabled={!!why} title={why ?? ''} onClick={() => run((g) => meetTie(g, m.id))}>见一面 · 1月{t.known ? '' : `（${Math.round(MEET_LEAK * 100)}% 当场传开）`}</button>}
         <button type="button" className="m-btn" disabled={!!why} title={why ?? ''} onClick={() => run((g) => endTie(g, m.id))}>{own ? '下决心断了' : `劝他们断了（约 ${Math.round(tieBreak(s) * 100)}%）`} · 1月</button>

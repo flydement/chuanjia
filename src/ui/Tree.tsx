@@ -282,11 +282,11 @@ function Roll({ s, world, rel, onPick }: { s: GameState; world: Map<string, numb
 function OldBooks({ books }: { books: OldBook[] }): JSX.Element {
   return (
     <div className="p-old">
-      <p className="p-note">逃难离开一地，那里的谱就封存了。旁支失了音信，只看得到自己这一支直系。</p>
+      <p className="p-note">离开一地，那里的谱就封存了，只看得到自己这一支直系。留在当地的族人，到“街坊 → 老家与迁居”里找。</p>
       {[...books].reverse().map((b, i) => (
         <details key={`${b.place}${b.to}`} open={i === 0}>
           <summary><b>{b.place}</b><span>{yearName(b.from)}到{yearName(b.to)} · {b.heads} 代当家 · 谱上 {b.people} 人</span></summary>
-          <p className="p-old-why">{yearName(b.to)}，{b.why}，举家逃离。</p>
+          <p className="p-old-why">{yearName(b.to)}，{b.why}，{b.calm ? '举家搬走' : '举家逃离'}。</p>
           <ol>{b.line.map((p, k) => (
             <li key={k}><i>{cn(k + 1)}世</i><div><b>{p.name}</b>{p.mate && <span> 配 {p.mate}</span>}<small>{p.birth}–{p.death ?? '迁走'}{p.death ? `，享年${p.death - p.birth}` : ''}{p.job ? ` · ${jobById(p.job)?.name ?? ''}` : ''}</small></div></li>
           ))}</ol>

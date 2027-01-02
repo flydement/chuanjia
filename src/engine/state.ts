@@ -91,7 +91,9 @@ export function newId(s: GameState): string {
 /** 在世的人，和近三代（70 年内）去世的人，名字不再用 */
 function takenGiven(s: GameState): { name: string }[] {
   const used: { name: string }[] = s.members.filter((m) => m.alive || (m.death ?? 0) >= s.year - 70);
-  return s.affairs?.length ? [...used, ...s.affairs] : used;
+  for (const x of s.affairs ?? []) used.push(x);
+  for (const n of s.natural ?? []) if (n.name) used.push({ name: n.name });
+  return used;
 }
 export function genName(s: GameState, sex: Sex, surname: string, year = s.year): string {
   const pool = GIVEN[sex][nameBand(year)];
@@ -101,7 +103,7 @@ export function genName(s: GameState, sex: Sex, surname: string, year = s.year):
   const free = pool.filter((g) => !tails.has(g));
   if (free.length) return surname + pick(s, free);
   // 名字都用过了：先退到同名不同姓，再不行就换别的年代的名字，保证在世的人不重名
-  const fresh = (list: string[]): string[] => list.filter((g) => !s.affairs?.some((x) => x.name === surname + g) && !s.members.some((m) => m.alive && m.name === surname + g));
+  const fresh = (list: string[]): string[] => list.filter((g) => !s.affairs?.some((x) => x.name === surname + g) && !s.natural?.some((x) => x.name === surname + g) && !s.members.some((m) => m.alive && m.name === surname + g));
   const rest = fresh(pool);
   const any = rest.length ? rest : fresh(Object.values(GIVEN[sex]).flat());
   return surname + pick(s, any.length ? any : pool);

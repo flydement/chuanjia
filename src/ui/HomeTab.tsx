@@ -1,3 +1,5 @@
+import { NaturalList } from './NaturalList';
+import { FameBox } from './FameBox';
 import { useState } from 'react';
 import { tieMate, tiesOf } from '../engine/affair';
 import { VowBox } from './VowBox';
@@ -259,12 +261,14 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
           </div>
         </section>
       ))}
+      <FameBox s={s} run={run} />
       </>}
       {sub === 'kin' && <>
       <h3 className="p-h3">家里人</h3>
       <p className="p-empty">点人看近况：满 18 岁可以说亲，娶进门或嫁出去；病了可以请大夫。</p>
       <label className="p-check"><input type="checkbox" checked={!!s.holdKin} onChange={() => run((g) => { g.holdKin = !g.holdKin; })} />家人的婚事等我张罗（不勾选，他们也会自己成家）</label>
       <MemberGroups s={s} onPick={(m) => open(`kin:${m.id}`)} />
+      <NaturalList s={s} run={run} open={open} />
       </>}
     </div>
   );

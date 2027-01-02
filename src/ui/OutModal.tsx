@@ -1,11 +1,12 @@
 import { affairHouse, affairKids, affairOf, looksWord, naturalsOf, TEMPERS } from '../engine/affair';
-import { bringHome, bringWhy, enrolNatural, enrolWhy, quitAffair, visitAffair } from '../engine/game';
+import { bringHome, bringWhy, quitAffair, visitAffair } from '../engine/game';
 import { bondWord } from '../engine/flaws';
-import { byId, factor } from '../engine/state';
+import { factor } from '../engine/state';
 import type { GameState } from '../engine/types';
 import { yearName } from '../engine/world';
 import { eduName, money } from './format';
 import { Dialog, Meter } from './modalkit';
+import { NaturalActs, natLabel, natLine } from './NaturalList';
 import { PortraitFrame } from './PortraitFrame';
 import type { Run } from './types';
 
@@ -18,9 +19,7 @@ export function OutModal({ s, id, run, close, onPick, manage }: { s: GameState; 
   const foot = <div className="m-row"><span className="m-muted">余 {s.ap} 个月 · 现钱 {money(s.assets.cash, s.year)}</span><span className="m-head-fill" /><button type="button" className="m-btn primary" data-autofocus onClick={close}>好</button></div>;
   if (n) {
     const age = s.year - n.birth;
-    const name = `${byId(s, n.dad)?.name ?? ''}的${n.sex === 'm' ? '儿子' : '女儿'}`;
-    const no = enrolWhy(s, n);
-    const mum = affairOf(s, n.mum)?.name ?? byId(s, n.mum)?.name;
+    const name = natLabel(s, n);
     return (
       <Dialog label={name} title={name} year={s.year} onClose={close} size="md" footer={foot}>
         <div className="m-p-top m-kin-top">
@@ -28,11 +27,13 @@ export function OutModal({ s, id, run, close, onPick, manage }: { s: GameState; 
           <div>
             <div>{age} 岁 · {n.sex === 'm' ? '男' : '女'} · 还没上家谱</div>
             <div className="m-muted">{eduName({ edu: n.edu, birth: n.birth })}</div>
-            {mum && <div className="m-muted">生母：{mum}</div>}
+            <div className="m-muted">{natLine(s, n)}</div>
+            {n.ill && <div className="m-muted">{yearName(n.ill)}起病着，拖着容易没了</div>}
           </div>
         </div>
+        <div className="m-kin-meters"><Meter label="情分" v={Math.round(n.bond ?? 20)} max={100} /></div>
         <p className="m-muted">接回家会掉些名声，也伤夫妻情分。不认，长大了也许会自己找上门。</p>
-        <button type="button" className="m-btn" disabled={!!no} onClick={() => run((g) => enrolNatural(g, n.id))}>{no ?? '接回家，写进家谱 · 1月'}</button>
+        <NaturalActs s={s} n={n} run={run} card />
       </Dialog>
     );
   }
@@ -55,7 +56,7 @@ export function OutModal({ s, id, run, close, onPick, manage }: { s: GameState; 
       {kids.length > 0 && (
         <section>
           <h3>孩子</h3>
-          <div className="m-row">{kids.map((k) => <button key={k.id} type="button" className="m-btn" onClick={() => onPick(k.id)}>{k.sex === 'm' ? '儿子' : '女儿'} · {s.year - k.birth} 岁</button>)}</div>
+          <div className="m-row">{kids.map((k) => <button key={k.id} type="button" className="m-btn" onClick={() => onPick(k.id)}>{natLabel(s, k)} · {s.year - k.birth} 岁</button>)}</div>
         </section>
       )}
       <div className="m-row">

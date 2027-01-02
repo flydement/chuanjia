@@ -78,7 +78,7 @@ const STAMP_OF = (c: Card): Stamp =>
 
 const ECHO_WHAT: [string, string][] = [
   ['lent_', '借出过一笔钱'], ['hoard_', '囤过一批粮'], ['helped_refugee', '收留过逃难的外乡人'], ['yanghuo', '赊过洋货铺的货'],
-  ['moved_', '丢下祖宅，逃到了这里'], ['an_scholar', '留一个赶考的书生吃过饭'], ['an_yizhuang', '给义庄出过一份粮'],
+  ['moved_', '离开祖宅，来到了这里'], ['an_scholar', '留一个赶考的书生吃过饭'], ['an_yizhuang', '给义庄出过一份粮'],
   ['migrated', '举家迁了出去'], ['house_kept', '没卖祖宅'], ['photo_family', '拍过一张全家福'], ['school_donate', '捐过学堂'],
   ['le_purse', '在街心等过失主'], ['le_bridge', '捐钱修过桥'], ['le_plague', '在时疫里施过药'], ['le_wall', '帮人砌过墙'], ['le_well', '打过一口井'],
   ['le_inlaw', '接济过亲家'], ['le_story', '给小辈讲过祖上的事'], ['le_medal', '救人得过一块匾'], ['le_tenant', '宽限过租客'], ['le_broker', '给人做过中人'], ['jar_kept', '把一罐钱藏回了墙里'],

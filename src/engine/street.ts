@@ -175,7 +175,7 @@ function expose(s: GameState, l: StreetLove): string {
   for (const n of [a.n, b.n]) rehost(s, n);
   return `${t}。`;
 }
-const mort = (s: GameState, age: number): number => (s.year < 1900
+export const mort = (s: GameState, age: number): number => (s.year < 1900
   ? age < 5 ? 0.03 : age < 45 ? 0.006 : age < 60 ? 0.022 : age < 70 ? 0.055 : age < 80 ? 0.12 : 0.28
   : age < 45 ? 0.001 : age < 60 ? 0.005 : age < 70 ? 0.015 : age < 80 ? 0.045 : 0.14);
 

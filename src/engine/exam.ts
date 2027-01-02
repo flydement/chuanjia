@@ -1,3 +1,4 @@
+import { traitHere } from './town';
 import { clamp } from './rng';
 import { ageOf, factor } from './state';
 import { rankOf, rankOn } from './rank';
@@ -32,9 +33,10 @@ export const examFee = (s: GameState, m: Member): number => Math.round((recommen
 export function examChance(s: GameState, m: Member): number {
   const rank = rankOn(s) ? rankOf(s) : 0;
   const wit = (m.talents.read - 6) * 0.05 + (m.edu - examNeed(s, m)) * 0.02;
+  const back = (s.backed === s.year ? 0.12 : 0) + (traitHere(s, 'book') ? 0.05 : 0);
   // 举荐看名声和出身，魏晋以后出身更要紧；开科以后主要凭文章
-  if (recommendEra(s.year)) return clamp(0.1 + (s.rep - 40) * 0.004 + rank * (s.year < 220 ? 0.05 : 0.13) + wit, 0.03, 0.85);
-  return clamp([0.35, 0.2, 0.14][examTier(s, m) - 1] + wit + rank * 0.02 + workLv(s, 'school') * 0.01, 0.03, 0.85);
+  if (recommendEra(s.year)) return clamp(0.1 + (s.rep - 40) * 0.004 + rank * (s.year < 220 ? 0.05 : 0.13) + wit + back, 0.03, 0.85);
+  return clamp([0.35, 0.2, 0.14][examTier(s, m) - 1] + wit + rank * 0.02 + workLv(s, 'school') * 0.01 + back, 0.03, 0.85);
 }
 /** 这个人够不够格去考；不管今年是不是科年、有没有钱 */
 export function examFit(s: GameState, m: Member): string | null {

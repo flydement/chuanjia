@@ -1,7 +1,7 @@
 import { relationLabel } from './relations';
 import { chance, clamp } from './rng';
 import { staffOpen } from './staff';
-import { actor, ageOf, byId, factor, home } from './state';
+import { actor, ageOf, byId, factor, genName, home } from './state';
 import type { Affair, AffairPick, GameState, Member, Natural, Tie } from './types';
 
 /** 当家人在外头养的人：另置宅院、雇家仆，也可能有了孩子。只写家事和后果 */
@@ -58,33 +58,14 @@ export const noteAffair = (s: GameState, x: Affair, text: string): void => { x.l
 export const affairWord = (year: number): string => (year >= 1950 ? '婚外的人' : '外室');
 
 /** 来认亲的：孩子大了，外头又没了依靠 */
-export const claimant = (s: GameState): Natural | undefined => naturalsOf(s).filter((n) => !affairOf(s, n.mum) && s.year - n.birth >= 12 && s.year - n.birth <= 45 && byId(s, n.dad)).sort((a, b) => a.birth - b.birth)[0];
+export const claimant = (s: GameState): Natural | undefined => naturalsOf(s).filter((n) => !affairOf(s, n.mum) && !n.paid && s.year - n.birth >= 12 && s.year - n.birth <= 45 && byId(s, n.dad)).sort((a, b) => a.birth - b.birth)[0];
 
-/** 外头那一家一年里的添丁、夭折和读书；返回要说的话 */
-export function settleNaturals(s: GameState): string[] {
-  const out: string[] = [];
-  s.natural = naturalsOf(s).filter((n) => {
-    if (!byId(s, n.dad)) return false;
-    const age = s.year - n.birth;
-    if (age > 45) return false;
-    const a = affairOf(s, n.mum);
-    const cared = !!a && a.servants > 0;
-    if (age >= 6 && age <= 17 && chance(s, (cared && a.house > 0 ? 0.6 : 0.2) + (a?.temper === '知书达理' ? 0.35 : 0))) n.edu += 1;
-    const risk = (age < 3 ? 0.1 : age < 15 ? 0.015 : 0.01) * (s.year < 1900 ? 1 : 0.3) * (cared ? 0.5 : 1);
-    if (!chance(s, risk)) return true;
-    if (a) out.push('外头的孩子没留住一个。');
-    return false;
-  });
-  const man = actor(s);
-  if (man.sex !== 'm' || ageOf(s, man) > 65) return out;
-  for (const a of affairsOf(s)) {
-    const age = s.year - a.birth;
-    if (age < 18 || age > 42 || affairKids(s, a).length >= (s.year >= 1980 ? 2 : 4) || !chance(s, 0.08 + (a.bond ?? 55) * 0.0022)) continue;
-    const n: Natural = { id: `n${s.nextId++}`, mum: a.id, dad: man.id, sex: chance(s, 0.5) ? 'm' : 'f', birth: s.year, edu: 0 };
-    s.natural.push(n);
-    out.push(`${a.name}在外头生了个${n.sex === 'm' ? '儿子' : '女儿'}，还没有上家谱。`);
-  }
-  return out;
+/** 记下一个没上家谱的孩子，当场取名 */
+export function newNatural(s: GameState, mum: string, dad: string): Natural {
+  const sex = chance(s, 0.5) ? 'm' : 'f';
+  const n: Natural = { id: `n${s.nextId++}`, mum, dad, sex, birth: s.year, edu: 0, name: genName(s, sex, s.familyName) };
+  s.natural = [...naturalsOf(s), n];
+  return n;
 }
 export const newAffair = (s: GameState, p: AffairPick): Affair => ({ ...p, of: actor(s).id, since: s.year, house: 0, servants: 0, bond: 60 });
 
@@ -224,7 +205,5 @@ export function tieChild(s: GameState, t: Tie): Natural | undefined {
   const [x, y] = [byId(s, t.a)!, byId(s, t.b)!];
   const [dad, mum] = x.sex === 'm' ? [x, y] : [y, x];
   if (ageOf(s, dad) < 18 || ageOf(s, mum) < 18 || ageOf(s, mum) > 42 || naturalsOf(s).filter((n) => n.mum === mum.id).length >= 2 || !chance(s, 0.1)) return undefined;
-  const n: Natural = { id: `n${s.nextId++}`, mum: mum.id, dad: dad.id, sex: chance(s, 0.5) ? 'm' : 'f', birth: s.year, edu: 0 };
-  s.natural = [...naturalsOf(s), n];
-  return n;
+  return newNatural(s, mum.id, dad.id);
 }

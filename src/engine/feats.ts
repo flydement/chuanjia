@@ -59,7 +59,7 @@ export const FEATS: Feat[] = [
   { id: 'gen50', group: '传承', title: '五十代人', desc: '从始祖算起，传到第 50 代', test: (s) => totalGen(s) >= 50 },
   { id: 'y500', group: '传承', title: '五百年人家', desc: '这个家走过 500 年', test: (s) => s.year - startOf(s) >= 500 },
   { id: 'y1000', group: '传承', title: '千年人家', desc: '这个家走过 1000 年', test: (s) => s.year - startOf(s) >= 1000 },
-  { id: 'moved', group: '传承', title: '异乡重立', desc: '逃难之后，在新地方又传了一代', test: (s) => !!s.oldBooks?.length && s.gen >= 2 },
+  { id: 'moved', group: '传承', title: '异乡重立', desc: '离开旧地之后，在新地方又传了一代', test: (s) => !!s.oldBooks?.length && s.gen >= 2 },
   { id: 'reform', group: '传承', title: '浪子回头', desc: '替上了瘾的家人戒掉', test: (s) => any(s, (m) => m.alive && m.reformed === true && (m.habit ?? 0) < HOOKED) },
 ];
 

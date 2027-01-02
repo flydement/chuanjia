@@ -310,3 +310,5 @@
 .p-villa-act.want{outline:2px solid var(--c4);outline-offset:1px}
 .p-villa-log{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:13px}
 .p-villa-log i{font-style:normal;color:var(--c3);margin-right:8px}
+.p-town{display:block;margin-bottom:10px}.p-town details{margin-top:6px}.p-move{margin-top:8px}.p-act.on{outline:2px solid var(--c3)}.p-move .nb-log b,.p-town .nb-log b{margin-right:8px}
+.p-natkid{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:start}.p-natkid>.p-row{grid-column:1/-1}.p-natkid>.p-mcard-body{min-width:0}.p-link{background:none;border:0;padding:0;font:inherit;font-weight:700;color:inherit;text-decoration:underline;cursor:pointer}
