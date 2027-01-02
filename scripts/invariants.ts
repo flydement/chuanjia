@@ -8,6 +8,7 @@ export function checkInvariants(s: GameState): string[] {
   if (by.size !== s.members.length) bad.push('成员 id 重复');
   const head = by.get(s.headId);
   if (!head) bad.push('当家人不在成员表里');
+  if (head?.alive && head.away) bad.push(`${s.year}年 当家人 ${head.name} 不在家里`);
   const tag = (m: { name: string; id: string }): string => `${s.year}年 ${m.name}(${m.id})`;
   for (const m of s.members) {
     if (m.birth > s.year) bad.push(`${tag(m)} 出生年在未来`);

@@ -1,3 +1,4 @@
+import { harvestOf, harvestOn, harvestText } from '../engine/harvest';
 import { placeOf } from '../engine/state';
 import { yearName } from '../engine/world';
 import { useEffect, useRef } from 'react';
@@ -19,6 +20,7 @@ export function YearStrip({ s, summaryOpen }: { s: GameState; summaryOpen: boole
         <b className="yf-time-pill">{yearName(s.year)} · {monthNameOf(m)}（{se.name}）</b>
         {openingOf(s.year)}
       </p>
+      {harvestOn(s) && <p className={`yf-harvest ${harvestOf(s) >= 3 ? 'bad' : ''}`}><b>年景</b>{harvestText(s)}。</p>}
       <p className="yf-whisper">{seasonWhisperOf(s.year, phase, m, placeOf(s))}</p>
     </div>
   );

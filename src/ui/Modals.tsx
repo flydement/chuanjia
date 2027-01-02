@@ -1,3 +1,4 @@
+import { STAFF_IDS, staffName, staffOf } from '../engine/staff';
 import { jobTitle } from '../engine/exam';
 import { CLASS_LIST, CLASS_NOTE } from '../engine/ancient';
 import { useEffect, useRef, useState, type JSX } from 'react';
@@ -27,7 +28,7 @@ const money0 = (n: number, year: number): string => money(Math.abs(n), year);
 /* ————————————————— 事件卡 ————————————————— */
 
 /** 从选项的 fx 推出大致影响，只写方向和轻重，不写精确数。 */
-export function hintsOf(fx: Fx, ta = '这位家人'): { t: string; up?: boolean }[] {
+export function hintsOf(fx: Fx, ta = '这位家人', year = 1900): { t: string; up?: boolean }[] {
   const out: { t: string; up?: boolean }[] = [];
   const mag = (n: number, small: number, big: number): string => (Math.abs(n) >= big ? (n > 0 ? '▲▲' : '▼▼') : Math.abs(n) >= small ? (n > 0 ? '▲' : '▼') : n > 0 ? '△' : '▽');
   if (fx.cash) out.push({ t: `钱 ${mag(fx.cash, 4, 15)}`, up: fx.cash > 0 });
@@ -51,6 +52,8 @@ export function hintsOf(fx: Fx, ta = '这位家人'): { t: string; up?: boolean 
   if (fx.flee !== undefined) out.push({ t: '田宅铺子全丢' }, { t: '旧谱封存，另立一世' }, { t: `路上每人约${Math.max(1, Math.round(fx.flee * 10))}成会死`, });
   if (fx.toll) out.push({ t: fx.toll >= 0.15 ? '会死不少人' : '可能死人' });
   if (fx.lose) out.push({ t: `家财损失${Math.round(fx.lose * 10)}成` });
+  if (fx.rob) out.push({ t: `被抢走现钱约${Math.round(fx.rob * 100)}%`, up: false });
+  for (const id of STAFF_IDS) if (fx.staff?.[id]) out.push({ t: `${staffName(id, year)} ${fx.staff[id]! > 0 ? '+' : '−'}${Math.abs(fx.staff[id]!)}` });
   if (fx.moveAway) out.push({ t: '有人要外出' });
   if (fx.sell) out.push({ t: fx.sell === 'land' ? '卖地' : '当传家宝', up: undefined });
   if (fx.danger) out.push({ t: '有性命之险', up: false });
@@ -90,6 +93,7 @@ const SCENE_KEYS: [RegExp, IllustKind][] = [
 ];
 const sceneKind = (c: Card): IllustKind | null => {
   if (c.options.some((o) => o.fx.flee !== undefined || o.luck?.bad.fx.flee !== undefined)) return 'war';
+  if (c.decade === '土匪') return 'war';
   const t = `${c.title}${c.text}`;
   return SCENE_KEYS.find(([re]) => re.test(t))?.[1] ?? null;
 };
@@ -125,16 +129,16 @@ function OptionButton({ s, card, o, n, picked, locked, onPick }: { s: GameState;
   const need = o.need ? o.need * factor(s) : 0;
   const lack = need > 0 && need > s.assets.cash;
   const ta = byId(s, card.whoId ?? null)?.name;
-  const hints = hintsOf(o.fx, ta);
+  const hints = hintsOf(o.fx, ta, s.year);
   const l = o.luck;
-  const side = (word: string, fx: Fx): JSX.Element => <span>{word}：{hintsOf(fx, ta).map((h) => <b key={h.t}>{h.t} </b>)}</span>;
+  const side = (word: string, fx: Fx): JSX.Element => <span>{word}：{hintsOf(fx, ta, s.year).map((h) => <b key={h.t}>{h.t} </b>)}</span>;
   return (
     <button type="button" className={`m-opt ${picked ? 'pending' : ''}`} disabled={lack} aria-disabled={lack || locked} onClick={onPick}>
       <span className="m-opt-l"><kbd className="m-key" aria-hidden="true">{n}</kbd>{o.label}</span>
       {(hints.length > 0 || need > 0 || l) && (
         <span className="m-opt-h">
           {hints.map((h) => <span key={h.t}><b>{h.t}</b></span>)}
-          {l && <span className="m-odds">{oddsWord(luckChance(s, card, l))}{l.key ? ` · 看${l.by === 'who' ? `${ta}的` : '你的'}${TALENT_NAME[l.key]}` : ' · 看运气'}</span>}
+          {l && <span className="m-odds">{oddsWord(luckChance(s, card, l))}{l.key ? ` · 看${l.by === 'who' ? `${ta}的` : '你的'}${TALENT_NAME[l.key]}` : ' · 看运气'}{l.guard && s.year < 1950 ? `，${staffName('guard', s.year)} ${staffOf(s, 'guard')} 人` : ''}</span>}
           {l && side('成', l.good.fx)}
           {l && side('不成', l.bad.fx)}
           {need > 0 && !lack && <span>要备 {money0(need, s.year)}</span>}

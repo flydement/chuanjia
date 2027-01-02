@@ -1,8 +1,10 @@
+import { landCap, shopCap } from '../engine/staff';
+import { harvestOn, taxOf } from '../engine/harvest';
 import { gateDelta, gateOf, officialsOf, rankGain, rankName, rankNext, rankOf, rankOn } from '../engine/rank';
 import { useState } from 'react';
 import type { GameState } from '../engine/types';
-import { LAND_CAP, SHOP_CAP, addWish, buyLand, buyShop, callAllFavors, callFavor, heirloomValue, homeRoom, landPrice, rentIncome, repayAllFavors, repayDebt, repayFavor, sellHeirloom, sellLand, shopPrice } from '../engine/game';
-import { byId, fixedAssetsValue } from '../engine/state';
+import { addWish, buyLand, buyShop, callAllFavors, callFavor, heirloomValue, homeRoom, landPrice, rentIncome, repayAllFavors, repayDebt, repayFavor, sellHeirloom, sellLand, shopPrice } from '../engine/game';
+import { byId, factor, fixedAssetsValue } from '../engine/state';
 import { STYLES, yearName } from '../engine/world';
 import { money, num } from './format';
 import type { Run } from './types';
@@ -21,6 +23,7 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
   const activeWishes = s.wishes.filter((w) => !w.done).length;
   const fixedVal = fixedAssetsValue(s);
   const annualRent = rentIncome(s);
+  const tax = taxOf(s);
   return (
     <div className="tab p-tab">
       <h3 className="p-h3">流动资金与名声</h3>
@@ -51,13 +54,16 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
         <div><small>农田</small><b>{num(s.assets.land)} 亩</b></div>
         <div><small>商铺门面</small><b>{num(s.assets.shops ?? 0)} 间</b></div>
         <div><small>固定资产估值</small><b>{money(fixedVal, s.year)}</b></div>
-        <div><small>年租/铺租</small><b>{money(annualRent, s.year)}</b></div>
+        <div><small>年租/铺租（平年）</small><b>{money(annualRent, s.year)}</b></div>
+        {harvestOn(s) && <div><small>田赋</small><b>{tax.land ? money(tax.land, s.year) : tax.free ? '免' : '0'}</b></div>}
+        {harvestOn(s) && <div><small>富户摊派</small><b>{money(tax.levy, s.year)}</b></div>}
       </div>
+      {harvestOn(s) && <p className="p-empty">现钱和存款合起来超过 {money(500 * factor(s), s.year)}，超出的每年要被摊派 3%。家里有举人以上功名或有人做官，田赋全免、摊派减半。</p>}
       <div className="p-row">
         <button
           type="button"
           className="p-btn"
-          disabled={s.assets.cash < lp || s.assets.land >= LAND_CAP}
+          disabled={s.assets.cash < lp || s.assets.land >= landCap(s)}
           title={`需备 ${money(lp, s.year)}`}
           onClick={() => run((g) => buyLand(g))}
         >
@@ -66,7 +72,7 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
         <button
           type="button"
           className="p-btn"
-          disabled={s.assets.cash < sp || (s.assets.shops ?? 0) >= SHOP_CAP}
+          disabled={s.assets.cash < sp || (s.assets.shops ?? 0) >= shopCap(s)}
           title={`需备 ${money(sp, s.year)}`}
           onClick={() => run((g) => buyShop(g))}
         >

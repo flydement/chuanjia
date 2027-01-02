@@ -203,7 +203,7 @@ describe('家庭与生育', () => {
       couples++;
       expect(sib.away, `种子 ${seed}`).toBe(true);
       expect(p.away, `种子 ${seed}`).toBe(true);
-      expect(s.ledger.some((l) => l.text.includes('另过')), `种子 ${seed}`).toBe(true);
+      expect(s.ledger.some((l) => /另过|派去外地/.test(l.text)), `种子 ${seed}`).toBe(true);
     }
     expect(couples).toBeGreaterThanOrEqual(15);
   });

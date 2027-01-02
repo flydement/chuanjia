@@ -1,3 +1,4 @@
+import { STAFF_IDS, STAFF_MAX } from './staff';
 import { WORK_IDS, WORK_MAX } from './works';
 import type { GameState } from './types';
 
@@ -68,6 +69,8 @@ export function migrateSave(raw: unknown): GameState | null {
       shopLevel: typeof obj.assets.shopLevel === 'number' && obj.assets.shopLevel >= 1 ? Math.min(3, Math.floor(obj.assets.shopLevel)) : 1,
       houseOwned: typeof obj.assets.houseOwned === 'boolean' ? obj.assets.houseOwned : false,
       bank: typeof obj.assets.bank === 'number' && Number.isFinite(obj.assets.bank) ? obj.assets.bank : 0,
+      grain: typeof obj.assets.grain === 'number' && obj.assets.grain > 0 ? obj.assets.grain : 0,
+      staff: Object.fromEntries(STAFF_IDS.map((id) => [id, Math.floor(Number(obj.assets?.staff?.[id]))] as const).filter(([, n]) => n >= 1).map(([id, n]) => [id, Math.min(STAFF_MAX[id], n)])),
       works: Object.fromEntries(WORK_IDS.map((id) => [id, Math.floor(Number(obj.assets?.works?.[id]))] as const).filter(([, n]) => n >= 1).map(([id, n]) => [id, Math.min(WORK_MAX, n)])),
     },
     stats: {

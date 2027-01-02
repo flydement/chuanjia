@@ -50,3 +50,7 @@ html.reduce .yf-card,html.reduce .yf-flip{animation:none!important}
 .yf-picks b{margin-right:8px}
 .yf-picks .ok b::after{content:' ✔'}
 .yf-picks .no b::after{content:' ✘'}
+
+.yf-harvest{margin:4px 0;font-size:13px}
+.yf-harvest b{margin-right:6px;padding:0 5px;border:1px solid currentColor;border-radius:6px;font-weight:400;font-size:12px}
+.yf-harvest.bad{color:var(--bad)}

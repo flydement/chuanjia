@@ -1,11 +1,14 @@
+import { STAFF_IDS, STAFF_MAX, STAFF_NOTE, staffName, staffOf, staffOpen, landCap, landFull, shopCap, shopFull, wageBill, wageOf } from '../engine/staff';
 import type { GameState } from '../engine/types';
 import {
   BANK_RATE,
-  LAND_CAP,
-  SHOP_CAP,
   SHOP_LEVEL_NAME,
   bankNameOf,
   buildWork,
+  grainWhy,
+  hireWhy,
+  staffChange,
+  tradeGrain,
   CLAN,
   CLAN_GAP,
   clanCost,
@@ -42,12 +45,13 @@ import {
 import { BETS, FUN_IDS, FUN_NOTE, banned, betOf, funCost, funName, funOpen, habitOf, habitWord, poxChance, wornNote } from '../engine/fun';
 import { actor, ageOf, factor, fixedAssetsValue } from '../engine/state';
 import { WORK_IDS, WORK_MAX, WORK_NOTE, workCost, workGain, workLv, workName, workOpen, workUpkeep, workWhy } from '../engine/works';
-import { money, num } from './format';
+import { GRAIN_CAP, GRAIN_LOT, GRAIN_ROT, grainPar, grainPrice, harvestOf, harvestOn, harvestText } from '../engine/harvest';
+import { money, num, unit } from './format';
 import { oddsWord } from './modalkit';
 import type { Run } from './types';
 import './panel.css';
 
-export type MarketSub = 'estate' | 'works' | 'fun' | 'shop' | 'pawn' | 'bank';
+export type MarketSub = 'estate' | 'staff' | 'works' | 'fun' | 'shop' | 'pawn' | 'bank';
 
 function effectText(eff: Record<string, unknown>): string {
   const parts: string[] = [];
@@ -59,6 +63,7 @@ function effectText(eff: Record<string, unknown>): string {
 
 export function Market({ s, run, start: sub, onSub: setSub }: { s: GameState; run: Run; start: MarketSub; onSub: (k: MarketSub) => void }) {
   const f = factor(s);
+  const price2 = (n: number): string => `${n.toFixed(2)}${unit(s.year)}`;
   const habit = habitOf(s);
   const lp = landPrice(s);
   const sp = shopPrice(s);
@@ -83,14 +88,38 @@ export function Market({ s, run, start: sub, onSub: setSub }: { s: GameState; ru
         <div><small>年租/铺租</small><b>{money(annualRent, s.year)}</b></div>
       </div>
 
-      <div className="p-subtabs six" role="tablist" aria-label="商街功能区">
+      <div className="p-subtabs seven" role="tablist" aria-label="商街功能区">
         <button type="button" role="tab" aria-selected={sub === 'estate'} className={sub === 'estate' ? 'on' : ''} onClick={() => setSub('estate')}>置业</button>
         <button type="button" role="tab" aria-selected={sub === 'works'} className={sub === 'works' ? 'on' : ''} onClick={() => setSub('works')}>族产</button>
+        <button type="button" role="tab" aria-selected={sub === 'staff'} className={sub === 'staff' ? 'on' : ''} onClick={() => setSub('staff')}>雇人</button>
         <button type="button" role="tab" aria-selected={sub === 'fun'} className={sub === 'fun' ? 'on' : ''} onClick={() => setSub('fun')}>消遣</button>
         <button type="button" role="tab" aria-selected={sub === 'shop'} className={sub === 'shop' ? 'on' : ''} onClick={() => setSub('shop')}>商铺</button>
         <button type="button" role="tab" aria-selected={sub === 'pawn'} className={sub === 'pawn' ? 'on' : ''} onClick={() => setSub('pawn')}>当铺</button>
         <button type="button" role="tab" aria-selected={sub === 'bank'} className={sub === 'bank' ? 'on' : ''} onClick={() => setSub('bank')}>{bankLabel}</button>
       </div>
+
+      {sub === 'staff' && (
+        <>
+          <h3 className="p-h3">雇人 · 看家、照料、种地、管账</h3>
+          <p className="p-empty">雇人、辞人都不花月份，工钱年底一起付{wageBill(s) > 0 ? `（现在每年 ${money(wageBill(s), s.year)}）` : ''}，现钱不够会从存款里支。发不出工钱，人就都走了。逃难带不走{s.year < 1950 ? '' : '，1950 到 1979 年不兴雇人'}。</p>
+          <ul className="p-cards">{STAFF_IDS.filter((id) => staffOpen(id, s.year)).map((id) => {
+            const why = hireWhy(s, id);
+            const n = staffOf(s, id);
+            return (
+              <li key={id} className="p-item">
+                <div className="p-item-h"><b>{staffName(id, s.year)}</b><span className="p-chip">{n} / {STAFF_MAX[id]} 人</span></div>
+                <p className="p-item-d">{STAFF_NOTE[id].replaceAll('家丁', staffName('guard', s.year))}</p>
+                <div className="p-row">
+                  <button type="button" className="p-btn" disabled={!!why} title={why ?? ''} onClick={() => run((g) => staffChange(g, id, 1))}>雇一位（每年 {money(wageOf(s, id), s.year)}）</button>
+                  <button type="button" className="p-btn ghost" disabled={!n || s.phase !== 'plan'} onClick={() => run((g) => staffChange(g, id, -1))}>辞一位</button>
+                  {why && s.phase === 'plan' && <span className="p-empty">{why}</span>}
+                </div>
+              </li>
+            );
+          })}</ul>
+          {STAFF_IDS.every((id) => !staffOpen(id, s.year)) && <p className="p-empty">这年头不兴雇人，家里的事自己动手。</p>}
+        </>
+      )}
 
       {sub === 'works' && (
         <>
@@ -162,24 +191,38 @@ export function Market({ s, run, start: sub, onSub: setSub }: { s: GameState; ru
           <ul className="p-cards">
             <li className="p-item">
               <div className="p-item-h"><b>农田</b><span className="p-chip">现有 {num(s.assets.land)} 亩</span></div>
-              <p className="p-item-d">稳产田租，头 12 亩每亩年收约 {money(1.0 * f, s.year)}，再多就照看不过来，越添收得越少。最多置办 {LAND_CAP} 亩。</p>
+              <p className="p-item-d">稳产田租，头 {landFull(s)} 亩每亩年收约 {money(1.0 * f, s.year)}，再多就照看不过来，越添收得越少。最多置办 {landCap(s)} 亩。{staffOpen('hand', s.year) && `每雇一位长工，这两个数都多 8 亩（现有 ${staffOf(s, 'hand')} 位）。`}</p>
               <div className="p-row">
-                <button type="button" className="p-btn" disabled={s.assets.cash < lp || s.assets.land >= LAND_CAP} onClick={() => run((g) => buyLand(g))}>
+                <button type="button" className="p-btn" disabled={s.assets.cash < lp || s.assets.land >= landCap(s)} onClick={() => run((g) => buyLand(g))}>
                   买一亩（{money(lp, s.year)}）
                 </button>
+                <button type="button" className="p-btn" disabled={s.assets.cash < lp * 10 || s.assets.land + 10 > landCap(s)} onClick={() => run((g) => buyLand(g, 10))}>买十亩（{money(lp * 10, s.year)}）</button>
                 <button type="button" className="p-btn ghost" disabled={s.assets.land < 1} onClick={() => run((g) => sellLand(g))}>
                   卖出一亩
                 </button>
               </div>
             </li>
+            {harvestOn(s) && (
+              <li className="p-item">
+                <div className="p-item-h"><b>粮仓</b><span className="p-chip">{num(s.assets.grain ?? 0)} / {GRAIN_CAP} 石</span></div>
+                <p className="p-item-d">今年{harvestText(s)}。市价一石 {price2(grainPrice(s))}，平年 {price2(grainPar(s))}。</p>
+                <p className="p-item-d">歉年荒年会先吃自家的仓，省口粮钱。存粮每年霉掉 {GRAIN_ROT * 100}%。{harvestOf(s) >= 3 ? '眼下高价卖粮，名声 −4、邻里好感 −4；平价粜粮名声 +3；施粥名声 +6、门第 +2（一年只算头一回）。' : ''}</p>
+                <div className="p-row">
+                  <button type="button" className="p-btn" disabled={!!grainWhy(s, 'buy')} title={grainWhy(s, 'buy') ?? ''} onClick={() => run((g) => tradeGrain(g, 'buy'))}>买 {GRAIN_LOT} 石（{money(GRAIN_LOT * grainPrice(s), s.year)}）</button>
+                  <button type="button" className="p-btn ghost" disabled={!!grainWhy(s, 'sell')} title={grainWhy(s, 'sell') ?? ''} onClick={() => run((g) => tradeGrain(g, 'sell'))}>卖 {GRAIN_LOT} 石（{money(GRAIN_LOT * grainPrice(s), s.year)}）</button>
+                  {harvestOf(s) >= 3 && <button type="button" className="p-btn" disabled={!!grainWhy(s, 'cheap')} title={grainWhy(s, 'cheap') ?? ''} onClick={() => run((g) => tradeGrain(g, 'cheap'))}>平价粜粮（{money(GRAIN_LOT * grainPar(s), s.year)}）</button>}
+                  {harvestOf(s) >= 3 && <button type="button" className="p-btn" disabled={!!grainWhy(s, 'give')} title={grainWhy(s, 'give') ?? ''} onClick={() => run((g) => tradeGrain(g, 'give'))}>施粥 {GRAIN_LOT} 石</button>}
+                </div>
+              </li>
+            )}
             <li className="p-item">
               <div className="p-item-h">
                 <b>商铺门面 · {SHOP_LEVEL_NAME[shopLv]}</b>
                 <span className="p-chip">现有 {num(s.assets.shops ?? 0)} 间</span>
               </div>
-              <p className="p-item-d">临街铺面，当前等级可享更高铺租收益（小门面 → 老字号 → 大商行）。头 4 间收足租，再多越添收得越少。最多 {SHOP_CAP} 间。</p>
+              <p className="p-item-d">临街铺面，当前等级可享更高铺租收益（小门面 → 老字号 → 大商行）。头 {shopFull(s)} 间收足租，再多越添收得越少。最多 {shopCap(s)} 间。{staffOpen('clerk', s.year) && `每雇一位账房先生，这两个数都多 3 间（现有 ${staffOf(s, 'clerk')} 位）。`}</p>
               <div className="p-row">
-                <button type="button" className="p-btn" disabled={s.assets.cash < sp || (s.assets.shops ?? 0) >= SHOP_CAP} onClick={() => run((g) => buyShop(g))}>
+                <button type="button" className="p-btn" disabled={s.assets.cash < sp || (s.assets.shops ?? 0) >= shopCap(s)} onClick={() => run((g) => buyShop(g))}>
                   买一间（{money(sp, s.year)}）
                 </button>
                 {(s.assets.shops ?? 0) >= 1 && shopLv < 3 && (

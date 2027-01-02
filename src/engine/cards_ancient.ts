@@ -1,11 +1,12 @@
+import { harvestOf } from './harvest';
 import { rankOf } from './rank';
 import type { Card, Fx, GameState, Opt, TalentKey } from './types';
 import { descendants } from './cards_era';
 import { ageOf, home } from './state';
 
 /** 1840 年以前的事件卡：战乱、大疫等固定年份的大事，和各朝的日常 */
-const L = (label: string, p: number, key: TalentKey | undefined, good: [Fx, string], bad: [Fx, string]): Opt =>
-  ({ label, fx: {}, luck: { p, key, good: { fx: good[0], r: good[1] }, bad: { fx: bad[0], r: bad[1] } } });
+const L = (label: string, p: number, key: TalentKey | undefined, good: [Fx, string], bad: [Fx, string], guard = false): Opt =>
+  ({ label, fx: {}, luck: { p, key, guard, good: { fx: good[0], r: good[1] }, bad: { fx: bad[0], r: bad[1] } } });
 const O = (label: string, fx: Fx, r: string): Opt => ({ label, fx, r });
 type W = (s: GameState) => boolean;
 
@@ -17,11 +18,11 @@ const ep = (year: number, title: string, text: string, options: Opt[]): void => 
 const war = (year: number, title: string, text: string, way: string, hold: string, hard = 0): void => ep(year, title, text, [
   L('守着祖宅，哪儿也不去', 0.5 - hard, 'social',
     [{ lose: 0.2, toll: 0.06, rep: 2, style: 'family' }, '大门被砸过两回，祖宅总算保住了。'],
-    [{ flee: 0.3 }, '乱兵一把火烧了半条街，家里人连夜逃了出去。']),
+    [{ flee: 0.3 }, '乱兵一把火烧了半条街，家里人连夜逃了出去。'], true),
   O(way, { flee: 0.12 }, '你把祖宗牌位裹进包袱，锁上了再也回不来的门。'),
   L(hold, 0.6 - hard, 'body',
     [{ lose: 0.4, toll: 0.1 }, '山里熬了大半年，下来时屋子还在，粮食早没了。'],
-    [{ flee: 0.24 }, '寨子还是破了，你们只能跟着逃难的人往外走。']),
+    [{ flee: 0.24 }, '寨子还是破了，你们只能跟着逃难的人往外走。'], true),
 ]);
 /** 大疫、大饥：人会死，家不动 */
 const plague = (year: number, title: string, text: string, toll: number, opts: [string, string][]): void => ep(year, title, text, [
@@ -155,6 +156,7 @@ const a = (id: string, from: number, to: number, weight: number, title: string, 
 const man: W = (s) => home(s).some((m) => m.sex === 'm' && ageOf(s, m) >= 18 && ageOf(s, m) <= 55);
 const kid: W = (s) => descendants(s).some((m) => ageOf(s, m) >= 6 && ageOf(s, m) < 18);
 const land: W = (s) => s.assets.land > 0;
+const lean: W = (s) => harvestOf(s) >= 3;
 
 a('yao', 1, 1580, 9, '服徭役', '里正拿着名册来了，今年你家要出一个人去修城，管饭不给钱。', [
   O('自己去', { health: -6, rep: 1, style: 'work' }, '两个月下来，你手上磨出了一层厚茧。'), O('出钱雇人代役', { cash: -6 }, '替你去的那人，回来时瘦脱了形。'), O('求里正缓一缓', { cash: -2, rep: -1 }, '他收了东西，把你家挪到了明年。')], man);
@@ -162,14 +164,14 @@ a('bing', 1, 1840, 7, '点兵', '边上又打起来了，县里按户点兵，�
   O('花钱免役', { cash: -11 }, '名册上的红圈，换成了别家。'), L('应征去', 0.75, 'body', [{ cash: 10, rep: 4, health: -6 }, '一年后你回来了，腰上多了一块赏赐的铜牌。'], [{ health: -28, rep: 3 }, '你回来了，少了两根手指，夜里常常惊醒。']), O('连夜躲进山', { cash: -4, rep: -4 }, '里正挨了板子，见了你家的人就啐一口。')], man);
 a('shui', 1, 1839, 9, '催税的上门', '收成还没进仓，催税的就坐在了堂屋里，张口要多加三成。', [
   O('照数交了', { cash: -5, rep: 1 }, '他把粮袋扛走，还顺走了一只鸡。'), L('翻出旧例，跟他理论', 0.5, 'read', [{ rep: 3, cash: -1, style: 'honest' }, '你一条条念出来，他只好按旧例收。'], [{ cash: -8, health: -3 }, '他冷笑一声，又添了一笔。']), O('塞点好处', { cash: -3, style: 'social' }, '秤砣往回挪了挪。')]);
-a('huang', 1, 1839, 7, '蝗虫过境', '天边一片黄云压过来，落地才看清，全是蝗虫。', [
-  O('敲锣打鼓，全家去赶', { health: -3, cash: -2, style: 'work' }, '嗓子喊哑了，保住了一半。'), O('抢收半熟的庄稼', { cash: -4 }, '青穗子晒干了，勉强能吃。'), O('拜蝗神', { cash: -7, fam: 1 }, '蝗虫吃饱了，自己走了。')], land);
+a('huang', 1, 1839, 24, '蝗虫过境', '天边一片黄云压过来，落地才看清，全是蝗虫。', [
+  O('敲锣打鼓，全家去赶', { health: -3, cash: -2, style: 'work' }, '嗓子喊哑了，保住了一半。'), O('抢收半熟的庄稼', { cash: -4 }, '青穗子晒干了，勉强能吃。'), O('拜蝗神', { cash: -7, fam: 1 }, '蝗虫吃饱了，自己走了。')], (s) => land(s) && lean(s));
 a('shuizai', 1, 1839, 7, '河堤决了口', '半夜里锣响，河堤决了，水已经到了巷口。', [
   O('上堤去堵', { health: -5, rep: 5, style: 'charity' }, '你在水里站了一夜，口子堵住了。'), O('带家人上屋顶', { cash: -8 }, '水退了，屋里积了半尺泥。'), O('先搬粮食', { cash: -3, fam: -3 }, '粮食保住了，一家人都着了凉。')]);
 a('zei', 1, 1839, 7, '山贼下山', '山贼捎来话，三天之内要五十贯，不然就放火。', [
-  O('凑钱买平安', { cash: -9 }, '钱放在土地庙，第二天不见了。'), L('联合街坊守夜', 0.6, 'social', [{ rep: 5, style: 'risk' }, '火把一亮，贼看人多，退了。'], [{ cash: -10, health: -8, rep: 2 }, '打了一场，贼跑了，你家也被抢走不少。']), O('去县里报官', { cash: -3, rep: -1 }, '官兵来的时候，贼已经走了两天。')]);
+  O('凑钱买平安', { cash: -9 }, '钱放在土地庙，第二天不见了。'), L('联合街坊守夜', 0.6, 'social', [{ rep: 5, style: 'risk' }, '火把一亮，贼看人多，退了。'], [{ cash: -10, health: -8, rep: 2 }, '打了一场，贼跑了，你家也被抢走不少。'], true), O('去县里报官', { cash: -3, rep: -1 }, '官兵来的时候，贼已经走了两天。')]);
 a('qiuyu', 1, 1839, 6, '求雨', '两个月没下雨，乡里要办一场求雨，请你家出个头。', [
-  O('出钱操办', { cash: -5, rep: 4, style: 'social' }, '巧得很，第三天真的下了雨。'), O('不如去挖渠', { health: -3, rep: 2, talent: 'craft', style: 'work' }, '渠引来了上游的水，几十亩地都沾了光。'), O('随大流磕个头', { cash: -1 }, '你跪在人群里，膝盖都麻了。')]);
+  O('出钱操办', { cash: -5, rep: 4, style: 'social' }, '巧得很，第三天真的下了雨。'), O('不如去挖渠', { health: -3, rep: 2, talent: 'craft', style: 'work' }, '渠引来了上游的水，几十亩地都沾了光。'), O('随大流磕个头', { cash: -1 }, '你跪在人群里，膝盖都麻了。')], lean);
 a('niu', 1, 1839, 8, '耕牛病了', '家里那头老牛倒在圈里，不吃不喝，眼泪汪汪地看着你。', [
   L('请牛医来看', 0.6, undefined, [{ cash: -3, rep: 1 }, '灌了几天药，它又站起来了。'], [{ cash: -9 }, '没救活，还得再买一头。']), O('趁早卖了', { cash: 4, fam: -1 }, '牛被牵走时，回头叫了一声。'), O('今年用人拉犁', { health: -6, cash: 1, style: 'work' }, '肩膀磨破了，地总算翻完了。')], land);
 a('can', 1, 1839, 7, '蚕结茧了', '今年的蚕养得好，满屋都是沙沙声，茧子白得发亮。', [

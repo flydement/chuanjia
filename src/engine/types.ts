@@ -86,6 +86,10 @@ export interface Fx {
   toll?: number;
   /** 现钱、存款、田地损失的比例 */
   lose?: number;
+  /** 被抢：只丢现钱和存粮的比例 */
+  rob?: number;
+  /** 雇工增减 */
+  staff?: Partial<Record<'guard' | 'maid' | 'hand' | 'clerk', number>>;
   migrate?: boolean;
   unflag?: string; // 回响触发后消掉的 flag 前缀
   danger?: number; // 当家人去世的概率
@@ -94,7 +98,7 @@ export interface Fx {
   who?: { health?: number; talent?: TalentKey; edu?: number; cure?: boolean; away?: boolean; back?: boolean };
 }
 /** 成不成要看运气和本事：p 是本事中等（5）时的把握，key 每高一点多 5% */
-export interface Luck { p: number; key?: TalentKey; by?: 'who'; good: { fx: Fx; r: string }; bad: { fx: Fx; r: string } }
+export interface Luck { p: number; key?: TalentKey; by?: 'who'; /** 家丁能帮上忙 */ guard?: boolean; good: { fx: Fx; r: string }; bad: { fx: Fx; r: string } }
 /** 从 from 年起换一种说法；opts 逐项对应 [选项, 结果]，效果不变 */
 export interface CardAlt { from: number; title?: string; text?: string; opts?: [string, string][] }
 
@@ -113,6 +117,8 @@ export interface Card {
   /** 能被这张卡点名的家人；文案里用 {who}、{rel} */
   cast?: (s: GameState) => Member[];
   alts?: CardAlt[];
+  /** 随家境、世道变的权重倍数 */
+  odds?: (s: GameState) => number;
   /** 本次点到的人（resolveCard 填上） */
   whoId?: string;
   kind: 'era' | 'epoch' | 'echo' | 'female' | 'male' | 'adopt' | 'gen';
@@ -171,7 +177,7 @@ export interface GameState {
   members: Member[];
   /** 左邻右舍 */
   neighbors?: Neighbor[];
-  assets: { cash: number; land: number; house: string; debt: number; shops?: number; shopLevel?: number; houseOwned?: boolean; bank?: number; /** 族产各办到几级；逃难带不走 */ works?: Partial<Record<'hall' | 'school' | 'grain' | 'road', number>> };
+  assets: { cash: number; land: number; house: string; debt: number; shops?: number; shopLevel?: number; houseOwned?: boolean; bank?: number; /** 仓里的粮，石 */ grain?: number; /** 雇工各几人 */ staff?: Partial<Record<'guard' | 'maid' | 'hand' | 'clerk', number>>; /** 族产各办到几级；逃难带不走 */ works?: Partial<Record<'hall' | 'school' | 'grain' | 'road', number>> };
   rep: number;
   /** 门第分 0–100；祖上出过几代做官的当家人 */
   gate?: number;

@@ -1,3 +1,5 @@
+import { GUARD_EDGE, STAFF_IDS, STAFF_MAX, landCap, landFull, shopCap, shopFull, staffName, staffOf, staffOpen, wageBill, wageOf, type StaffId } from './staff';
+import { FAMINE, GRAIN_CAP, GRAIN_LOT, GRAIN_ROT, HARVEST, foodCost, grainPar, grainPrice, harvestOf, harvestOn, landYield, taxOf } from './harvest';
 import { BRIBE_BAD, BRIBE_OK, POST_MAX, bribeCost, degLv, examChance, examFee, examFit, examShut, examTier, examYear, fallChance, nextExam, postName, postOf, postPay, recommendEra, riseChance, tierName } from './exam';
 import { canDo, gateOf, jobNeed, openJobs, rankOf, rankOn, rankWeight, settleRank } from './rank';
 import { BETS, HOOKED, POX, banned, betOf, funCost, funName, funOpen, poxChance, wornNote, wornRisk, type FunId } from './fun';
@@ -185,10 +187,14 @@ export const SHOP_LEVEL_MULT = [0, 1, 1.45, 2.0] as const;
 
 /** 产业多了照看不过来：头 full 份收足租，再往后每添一份多收的越来越少 */
 export const effectiveUnits = (n: number, full: number): number => (n <= full ? n : full + Math.sqrt(n - full + 0.25) - 0.5);
+/** 田租在全部租入里的那一份，平年的数 */
+export function landRent(s: GameState): number {
+  return effectiveUnits(s.assets.land, landFull(s)) * (classOfHead(s) === '农' ? 1.3 : 1) * factor(s) * (1 + 0.04 * workLv(s, 'road'));
+}
 export function rentIncome(s: GameState): number {
   const f = factor(s);
   const lv = Math.max(1, Math.min(3, s.assets.shopLevel ?? 1));
-  return (effectiveUnits(s.assets.land, 12) * (classOfHead(s) === '农' ? 1.3 : 1) * f + effectiveUnits(s.assets.shops ?? 0, 4) * 3.2 * SHOP_LEVEL_MULT[lv] * f) * (1 + 0.04 * workLv(s, 'road'));
+  return landRent(s) + effectiveUnits(s.assets.shops ?? 0, shopFull(s)) * 3.2 * SHOP_LEVEL_MULT[lv] * f * (1 + 0.04 * workLv(s, 'road'));
 }
 
 // ——— 效果 ———
@@ -255,6 +261,11 @@ export function applyFx(s: GameState, fx: Fx, who?: Member): void {
     s.assets.bank = (s.assets.bank ?? 0) * (1 - fx.lose);
     s.assets.land -= Math.round(s.assets.land * fx.lose * 0.5);
   }
+  if (fx.rob) {
+    s.assets.cash *= 1 - fx.rob;
+    s.assets.grain = Math.floor(grainOf(s) * (1 - fx.rob));
+  }
+  if (fx.staff) for (const id of STAFF_IDS) if (fx.staff[id]) s.assets.staff = { ...s.assets.staff, [id]: clamp(staffOf(s, id) + fx.staff[id]!, 0, STAFF_MAX[id]) };
   if (fx.toll) reportToll(toll(s, fx.toll));
   if (fx.flee !== undefined) flee(s, fx.flee);
   if (fx.migrate) {
@@ -779,7 +790,7 @@ export function askStay(s: GameState, id: string): string {
 /** 离家；丧偶再婚的，未成年孩子跟着走 */
 function leaveHome(s: GameState, m: Member): void {
   m.away = true;
-  for (const k of s.members) if (k.alive && !k.away && k.parents.includes(m.id) && ageOf(s, k) < 18) k.away = true;
+  for (const k of s.members) if (k.alive && !k.away && k.id !== s.headId && k.parents.includes(m.id) && ageOf(s, k) < 18) k.away = true;
 }
 
 // ——— 安排家里人：教导、行当、分家、接回 ———
@@ -822,7 +833,7 @@ export function setKinJob(s: GameState, id: string, jobId: string): string {
 /** 一家子：本人、同在一处的配偶、没成年的孩子 */
 function houseOf(s: GameState, m: Member): Member[] {
   const sp = spouseOf(s, m);
-  return [m, ...(sp && sp.away === m.away ? [sp] : []), ...s.members.filter((k) => k.alive && k.away === m.away && ageOf(s, k) < 18 && (k.parents.includes(m.id) || (!!sp && k.parents.includes(sp.id))))];
+  return [m, ...(sp && sp.away === m.away ? [sp] : []), ...s.members.filter((k) => k.alive && k.id !== s.headId && k.away === m.away && ageOf(s, k) < 18 && (k.parents.includes(m.id) || (!!sp && k.parents.includes(sp.id))))];
 }
 export const settleCost = (s: GameState): number => 5 * factor(s);
 export function splitWhy(s: GameState, m: Member | undefined): string | null {
@@ -905,7 +916,7 @@ export function callDoctor(s: GameState, id: string): string {
 function settleIllness(s: GameState, m: Member, lines: string[]): void {
   const age = ageOf(s, m);
   if (m.ill) {
-    if (chance(s, (m.ill.name === POX(s.year) ? 0.1 : 0.35) + (m.health > 60 ? 0.15 : 0) + (m.ill.treated ? 0.25 : 0) + (m.talents.body - 6) * 0.04)) {
+    if (chance(s, (m.ill.name === POX(s.year) ? 0.1 : 0.35) + (m.health > 60 ? 0.15 : 0) + (m.ill.treated ? 0.25 : 0) + (m.talents.body - 6) * 0.04 + 0.05 * staffOf(s, 'maid'))) {
       lines.push(`${m.name}的${m.ill.name}好了。`);
       m.ill = undefined;
     } else {
@@ -915,7 +926,7 @@ function settleIllness(s: GameState, m: Member, lines: string[]): void {
     return;
   }
   const base = age < 6 ? 0.04 : age < 45 ? 0.015 : age < 65 ? 0.04 : 0.08;
-  if (chance(s, base * bodyRisk(m) * (m.health < 40 ? 1.8 : 1))) {
+  if (chance(s, base * bodyRisk(m) * (m.health < 40 ? 1.8 : 1) * (1 - 0.08 * staffOf(s, 'maid')))) {
     m.ill = { name: pick(s, ILLS(s.year)), since: s.year };
     m.health = clampHealth(m.health - 6);
     lines.push(`${m.name}得了${m.ill.name}。`);
@@ -1335,17 +1346,17 @@ export function landPrice(s: GameState): number {
   return 6 * landMult(s.year) * factor(s);
 }
 /** 县城就这么大，田和铺面能买到的有限；事件送的、旧存档里超出的照样留着 */
-export const LAND_CAP = 50;
-export const SHOP_CAP = 12;
-export function buyLand(s: GameState): string {
-  if (s.assets.land >= LAND_CAP) return `附近能买的田都在你家名下了（${LAND_CAP} 亩）`;
-  const cost = landPrice(s);
-  if (s.assets.cash < cost) return `钱不够，置办一处地产需 ${moneyText(s, cost)}`;
+export function buyLand(s: GameState, n = 1): string {
+  const cap = landCap(s);
+  if (s.assets.land + n > cap) return `附近能买的田都在你家名下了（${cap} 亩）`;
+  const cost = landPrice(s) * n;
+  if (s.assets.cash < cost) return `钱不够，置办${n > 1 ? ` ${n} 亩` : '一处'}地产需 ${moneyText(s, cost)}`;
   s.assets.cash -= cost;
-  s.assets.land += 1;
+  s.assets.land += n;
   s.rep = clamp(s.rep + 1, 0, 100);
-  log(s, `置办了一处地产，花去 ${moneyText(s, cost)}。`);
-  return `置办了一处地产，花去 ${moneyText(s, cost)}。`;
+  const text = `置办了${n > 1 ? ` ${n} 亩` : '一处'}地产，花去 ${moneyText(s, cost)}。`;
+  log(s, text);
+  return text;
 }
 export function repayDebt(s: GameState): string {
   if (s.assets.debt <= 0) return '目前没有欠债';
@@ -1436,7 +1447,7 @@ export function shopPrice(s: GameState): number {
   return 16 * landMult(s.year) * factor(s);
 }
 export function buyShop(s: GameState): string {
-  if ((s.assets.shops ?? 0) >= SHOP_CAP) return `街上肯出手的门面都买下了（${SHOP_CAP} 间）`;
+  if ((s.assets.shops ?? 0) >= shopCap(s)) return `街上肯出手的门面都买下了（${shopCap(s)} 间）`;
   const cost = shopPrice(s);
   if (s.assets.cash < cost) return `钱不够，购置一间门面商铺需 ${moneyText(s, cost)}`;
   s.assets.cash -= cost;
@@ -1736,7 +1747,7 @@ export function resolveCard(s: GameState, c: Card): Card {
 /** 带运气的选项，眼下有几成把握 */
 export function luckChance(s: GameState, c: Card, l: Luck): number {
   const m = l.by === 'who' ? byId(s, c.whoId ?? null) : actor(s);
-  return clamp(l.p + (l.key && m ? (m.talents[l.key] - 5) * 0.05 : 0), 0.1, 0.95);
+  return clamp(l.p + (l.key && m ? (m.talents[l.key] - 5) * 0.05 : 0) + (l.guard ? GUARD_EDGE * staffOf(s, 'guard') : 0), 0.1, 0.95);
 }
 export function availableCards(s: GameState): Card[] {
   const full = minors(s).length >= ADOPT_CAP;
@@ -1749,7 +1760,7 @@ export function endPlan(s: GameState): void {
   // 古代的日子过得慢些，平常年份一件事，有的年份风平浪静
   const n = s.year < MODERN_YEAR ? (roll < 0.25 ? 2 : roll < 0.85 ? 1 : 0) : ageOf(s, actor(s)) < 18 ? 1 : roll < 0.3 ? 3 : roll < 0.8 ? 2 : 1;
   s.picks = [];
-  const pool = availableCards(s).map((c) => ({ id: c.id, w: c.weight * freshness(s, c) }));
+  const pool = availableCards(s).map((c) => ({ id: c.id, w: c.weight * freshness(s, c) * (c.odds?.(s) ?? 1) }));
   const picked: string[] = [];
   for (let i = 0; i < n; i++) {
     const c = weighted(s, pool.filter((x) => !picked.includes(x.id)), (x) => x.w);
@@ -1986,6 +1997,7 @@ export function buildWork(s: GameState, id: WorkId): string {
   s.assets.cash = Math.max(0, s.assets.cash - (price - fromBank));
   const lv = workLv(s, id) + 1;
   s.assets.works = { ...s.assets.works, [id]: lv };
+  s.acted.push('build');
   s.rep = clamp(s.rep + 1 + lv, 0, 100);
   if (id === 'road') for (const n of ensureNeighbors(s)) n.relation = clamp(n.relation + 8, 0, 100);
   const name = workName(id, s.year);
@@ -2198,6 +2210,112 @@ export function holdClan(s: GameState, id: ClanId): string {
   log(s, text, true);
   return spendMonth(s, 'clan', text);
 }
+// ——— 粮仓：丰年买、荒年用 ———
+export const grainOf = (s: GameState): number => s.assets.grain ?? 0;
+/** 年终：歉年荒年先吃仓里的粮，省下口粮钱；余粮每年霉掉一些。返回省下的比例 */
+function eatGrain(s: GameState, lines: string[]): number {
+  if (!s.assets.grain) return 0;
+  if (!harvestOn(s)) {
+    const sum = s.assets.grain * grainPar(s);
+    s.assets.cash += sum;
+    s.assets.grain = 0;
+    lines.push(`粮食统购，仓里的存粮卖给了粮站，得 ${moneyText(s, sum)}。`);
+    return 0;
+  }
+  let saved = 0;
+  if (harvestOf(s) >= 3) {
+    const need = home(s).length * 5;
+    const use = Math.min(need, s.assets.grain);
+    s.assets.grain -= use;
+    saved = (use / need) * 0.5;
+    lines.push(`${HARVEST[harvestOf(s)]}里开了自家的仓，吃掉 ${Math.round(use)} 石，省下不少口粮钱。`);
+  }
+  s.assets.grain = Math.floor(s.assets.grain * (1 - GRAIN_ROT));
+  return saved;
+}
+export function grainWhy(s: GameState, how: 'buy' | 'sell' | 'cheap' | 'give'): string | null {
+  if (s.phase !== 'plan') return '现在不能行动';
+  if (!harvestOn(s)) return '粮食统购统销了';
+  if (how === 'buy') return grainOf(s) + GRAIN_LOT > GRAIN_CAP ? '仓满了' : s.assets.cash < GRAIN_LOT * grainPrice(s) ? '现钱不够' : null;
+  if (grainOf(s) < GRAIN_LOT) return `仓里不足 ${GRAIN_LOT} 石`;
+  if (how !== 'sell' && harvestOf(s) < 3) return '歉年荒年才用得上';
+  return null;
+}
+/** 每次进出一批。歉年荒年：高价卖掉名声；平价粜粮、施粥得人心 */
+export function tradeGrain(s: GameState, how: 'buy' | 'sell' | 'cheap' | 'give'): string {
+  const why = grainWhy(s, how);
+  if (why) return why;
+  const hard = harvestOf(s) >= 3;
+  const sum = GRAIN_LOT * (how === 'cheap' ? grainPar(s) : grainPrice(s));
+  const rep = (n: number): void => { s.rep = clamp(s.rep + n, 0, 100); };
+  const near = (n: number): void => { for (const x of ensureNeighbors(s)) x.relation = clamp(x.relation + n, 0, 100); };
+  const again = s.acted.includes('alms');
+  let text = '';
+  if (how === 'buy') {
+    s.assets.cash -= sum;
+    s.assets.grain = grainOf(s) + GRAIN_LOT;
+    text = `买进 ${GRAIN_LOT} 石粮，花去 ${moneyText(s, sum)}。`;
+  } else {
+    s.assets.grain = grainOf(s) - GRAIN_LOT;
+    if (how !== 'give') s.assets.cash += sum;
+    if (how === 'sell') {
+      if (hard) { rep(-4); near(-4); }
+      text = `卖出 ${GRAIN_LOT} 石粮，得 ${moneyText(s, sum)}。${hard ? '有人在背后骂你囤粮发财。' : ''}`;
+    } else if (how === 'cheap') {
+      if (!again) { rep(3); near(4); }
+      text = `平价粜了 ${GRAIN_LOT} 石粮，得 ${moneyText(s, sum)}，买粮的人排到了街口。`;
+    } else {
+      if (!again) { rep(6); near(8); if (rankOn(s)) s.gate = clamp(gateOf(s) + 2, 0, 100); }
+      bumpStyle(s, 'charity', 2);
+      text = `开仓施粥，舍出 ${GRAIN_LOT} 石粮，救了不少人。`;
+      if (!again) log(s, text, harvestOf(s) === FAMINE);
+    }
+    if (how !== 'sell' && !again) s.acted.push('alms');
+  }
+  pushMonthLog(s, text);
+  return text;
+}
+// ——— 雇工 ———
+export function hireWhy(s: GameState, id: StaffId): string | null {
+  if (s.phase !== 'plan') return '现在不能行动';
+  if (!staffOpen(id, s.year)) return '这年头不兴雇人了';
+  if (staffOf(s, id) >= STAFF_MAX[id]) return '人手够了';
+  if (s.assets.cash + (s.assets.bank ?? 0) < wageBill(s) + wageOf(s, id)) return '付不起一年的工钱';
+  return null;
+}
+/** n 为 1 雇一位，-1 辞一位。工钱年底才付 */
+export function staffChange(s: GameState, id: StaffId, n: 1 | -1): string {
+  const why = n > 0 ? hireWhy(s, id) : s.phase !== 'plan' ? '现在不能行动' : staffOf(s, id) ? null : '没有雇这样的人';
+  if (why) return why;
+  s.assets.staff = { ...s.assets.staff, [id]: staffOf(s, id) + n };
+  const text = `${n > 0 ? '雇了' : '辞了'}一位${staffName(id, s.year)}。`;
+  pushMonthLog(s, text);
+  return text;
+}
+function settleStaff(s: GameState, lines: string[]): void {
+  const w = s.assets.staff;
+  if (!w) return;
+  const shut = STAFF_IDS.filter((id) => w[id] && !staffOpen(id, s.year));
+  if (shut.length) {
+    for (const id of shut) w[id] = 0;
+    log(s, '家里雇的人都结了工钱，各回各家。', true);
+    lines.push('家里雇的人都结了工钱，各回各家。');
+  }
+  const due = wageBill(s);
+  if (due <= 0) return;
+  if (s.assets.cash + (s.assets.bank ?? 0) < due) {
+    for (const id of STAFF_IDS) w[id] = 0;
+    s.rep = clamp(s.rep - 2, 0, 100);
+    lines.push('发不出工钱，雇的人都走了，名声 −2。');
+    return;
+  }
+  const bank = Math.max(0, due - s.assets.cash);
+  s.assets.bank = (s.assets.bank ?? 0) - bank;
+  s.assets.cash = Math.max(0, s.assets.cash - (due - bank));
+  lines.push(`雇工的工钱 ${moneyText(s, due)}。`);
+  const care = staffOf(s, 'maid');
+  if (care) for (const m of home(s)) m.health = clampHealth(m.health + care);
+}
 /** 族产每年的维持：拿不出钱就荒掉一级，不为它背债；1950 年归公 */
 function settleWorks(s: GameState, lines: string[]): void {
   const w = s.assets.works;
@@ -2232,6 +2350,10 @@ export function settleYear(s: GameState): void {
   // 收支
   let inc = incomeOf(s, a, true);
   for (const m of home(s)) if (m.id !== a.id && ageOf(s, m) >= 16) inc += incomeOf(s, m, false);
+  // 年景：田租随收成涨落，种田的营生受一半影响
+  const yieldK = landYield(s) - 1;
+  for (const m of home(s)) if (ageOf(s, m) >= 16 && jobClass(m.job ?? '') === '农') inc += incomeOf(s, m, m.id === a.id) * yieldK * 0.5;
+  inc += landRent(s) * yieldK;
   const sp = spouseOf(s, a);
   if (sp && !sp.job) inc += 2 * f;
   inc += rentIncome(s);
@@ -2242,8 +2364,10 @@ export function settleYear(s: GameState): void {
     lines.push(`${bankNameOf(s.year)}存息 ${moneyText(s, bankInt)}。`);
   }
   settleWorks(s, lines);
+  settleStaff(s, lines);
   settleHabits(s, lines);
-  const cost = livingCost(s);
+  const tax = taxOf(s);
+  const cost = livingCost(s) * foodCost(s) * (1 - eatGrain(s, lines)) + tax.land + tax.levy;
   const interest = s.assets.debt * 0.06;
   if (classOfHead(s) === '商') inc *= 1.15;
   s.assets.cash += inc - cost - interest;
@@ -2264,7 +2388,8 @@ export function settleYear(s: GameState): void {
     lines.push('债压得全家抬不起头。');
     if (s.assets.debt > 60 * f) settleHeavyDebt(s, lines);
   }
-  lines.unshift(`进项 ${moneyText(s, inc)}，开销 ${moneyText(s, cost + interest)}。`);
+  if (harvestOn(s) && harvestOf(s) !== 2) lines.unshift(`今年是${HARVEST[harvestOf(s)]}。`);
+  lines.unshift(`进项 ${moneyText(s, inc)}，开销 ${moneyText(s, cost + interest)}${tax.levy >= factor(s) ? `，其中官府摊派 ${moneyText(s, tax.levy)}` : ''}。`);
   s.rep = clamp(s.rep + (rnd(s) < Math.abs(35 - s.rep) / 25 ? Math.sign(35 - s.rep) : 0), 0, 100);
   settleOffice(s, lines);
   const rankNews = settleRank(s);
@@ -2425,7 +2550,7 @@ export function settleYear(s: GameState): void {
     if (!home(s).some((x) => x.id !== m.id && x.id !== s.headId && !x.inLaw && ageOf(s, x) >= 18)) continue;
     const others = home(s).filter((x) => !x.inLaw && x.id !== s.headId && ageOf(s, x) >= 18).length;
     if ((home(s).length > 5 && chance(s, 0.5)) || (ageOf(s, m) >= 40 && others > 1 && chance(s, 0.2))) {
-      const members = [m, ...(spouseOf(s, m) ? [spouseOf(s, m)!] : []), ...s.members.filter((k) => k.alive && !k.away && k.parents.includes(m.id) && ageOf(s, k) < 18)];
+      const members = [m, ...(spouseOf(s, m) ? [spouseOf(s, m)!] : []), ...s.members.filter((k) => k.alive && !k.away && k.id !== s.headId && k.parents.includes(m.id) && ageOf(s, k) < 18)];
       for (const x of members) x.away = true;
       log(s, `${m.name}一家搬出去另立门户。`);
     }
@@ -2523,21 +2648,40 @@ export function rollGoal(s: GameState): GameState['goal'] {
   const a = actor(s);
   if (!a || ageOf(s, a) < 18) return null;
   const f = factor(s);
-  const opts: NonNullable<GameState['goal']>[] = [
-    { kind: 'cash', text: `年底手里攒下 ${moneyText(s, (s.assets.cash / f + 6) * f)}`, target: s.assets.cash + 6 * f, done: false },
-    { kind: 'rep', text: `名声涨到 ${Math.min(100, Math.round(s.rep) + 3)}`, target: Math.min(100, Math.round(s.rep) + 3), done: false },
-    { kind: 'health', text: '全家人健康都不低于 50', target: 50, done: false },
-  ];
+  const opts: NonNullable<GameState['goal']>[] = [];
+  const add = (kind: string, text: string, target = 1): void => { opts.push({ kind, text, target, done: false }); };
+  const purse = s.assets.cash + (s.assets.bank ?? 0);
+  // 已经富足、名声已满、人人健康时，不再出这几样
+  if (purse < 400 * f) add('cash', `年底手里攒下 ${moneyText(s, s.assets.cash + Math.max(6 * f, s.assets.cash * 0.05))}`, s.assets.cash + Math.max(6 * f, s.assets.cash * 0.05));
+  if (s.rep < 92) add('rep', `名声涨到 ${Math.round(s.rep) + 3}`, Math.round(s.rep) + 3);
+  if (home(s).some((m) => m.health < 65)) add('health', '全家人健康都不低于 50', 50);
+  const sick = home(s).find((m) => m.ill);
+  if (sick) add(`heal:${sick.id}`, `把${sick.name}的${sick.ill!.name}治好`);
+  const single = home(s).find((m) => !kinWedWhy(s, m) && ageOf(s, m) <= 35);
+  if (single) add(`wed:${single.id}`, `给${single.name}说成一门亲事`);
+  if (examYear(s.year) && home(s).some((m) => !examFit(s, m))) add('act:exam', recommendEra(s.year) ? '托人举荐一位子弟' : '送一位子弟去赶考');
+  if (WORK_IDS.some((id) => !workWhy(s, id) && workCost(s, id) * 2 < purse)) add('act:build', '替族里办一件事');
+  if (workLv(s, 'hall') && (s.clanYear ?? -99) + CLAN_GAP <= s.year) add('act:clan', '召集族人议一回事');
+  if (harvestOn(s) && harvestOf(s) <= 1 && grainOf(s) < 100 && purse > 60 * f) add('grain', '趁粮价低，仓里存够 100 石', 100);
+  if (harvestOn(s) && harvestOf(s) >= 3 && grainOf(s) >= GRAIN_LOT) add('act:alms', '开仓施粥或平价粜粮');
+  if (s.assets.land < Math.min(landCap(s), landFull(s) + 8) && s.assets.cash > landPrice(s) * 2) add('land', `田产添到 ${s.assets.land + 1} 亩`, s.assets.land + 1);
+  if (ensureNeighbors(s).length) add('act:neighbor', '去街坊家走动一回');
+  if (branchMembers(s).length) add('act:letter', '给在外的亲人寄一封家书');
   if (minors(s).length) opts.push({ kind: 'act:teach', text: '亲自教一回孩子', target: 1, done: false });
   if (!spouseOf(s, a) && s.year - a.birth >= 18 && s.year - a.birth <= 60) opts.push({ kind: 'act:match', text: '托人说一回媒', target: 1, done: false });
   if (s.assets.debt > 0) opts.push({ kind: 'debt', text: '把债压到一半以下', target: s.assets.debt / 2, done: false });
   if (s.wishes.some((w) => !w.done && w.check === 'write')) opts.push({ kind: 'act:write', text: '把心愿写进《传家簿》', target: 1, done: false });
-  return pick(s, opts);
+  const fresh = opts.filter((o) => o.kind.split(':').slice(0, 2).join(':') !== s.goal?.kind.split(':').slice(0, 2).join(':'));
+  return pick(s, fresh.length ? fresh : opts);
 }
 export function goalMet(s: GameState, g: NonNullable<GameState['goal']>): boolean {
   if (g.kind === 'cash') return s.assets.cash >= g.target;
   if (g.kind === 'rep') return s.rep >= g.target;
   if (g.kind === 'health') return home(s).every((m) => m.health >= g.target);
+  if (g.kind === 'land') return s.assets.land >= g.target;
+  if (g.kind === 'grain') return grainOf(s) >= g.target;
+  if (g.kind.startsWith('heal:')) { const m = byId(s, g.kind.slice(5)); return !!m?.alive && !m.ill; }
+  if (g.kind.startsWith('wed:')) { const m = byId(s, g.kind.slice(4)); return !!m?.alive && !!spouseOf(s, m); }
   if (g.kind === 'debt') return s.assets.debt <= g.target;
   if (g.kind.startsWith('act:')) return s.acted.includes(g.kind.slice(4));
   return false;
@@ -2639,7 +2783,7 @@ export function succeed(s: GameState, id: string, share = 0): string {
       m.away = true;
       const sp = spouseOf(s, m);
       if (sp) sp.away = true;
-      for (const k of s.members) if (k.alive && k.parents.includes(m.id) && ageOf(s, k) < 18) k.away = true;
+      for (const k of s.members) if (k.alive && k.id !== s.headId && k.parents.includes(m.id) && ageOf(s, k) < 18) k.away = true;
       s.favors.push({ who: `${m.name}（分家）`, kind: '人欠我们', value: 1, year: s.year });
     }
     s.rep = clamp(s.rep + 2, 0, 100);

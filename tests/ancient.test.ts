@@ -216,7 +216,7 @@ describe('战乱迁徙', () => {
     const s = playTo(newGame(5, 'm', '周'), 30);
     let d = fastForwardBig(s, 40, true);
     // 开头就可能碰上要拿主意的事：替他拿了，再接着快进
-    for (let i = 0; i < 10 && d.to === d.from; i++) { playYear(s, STRATEGIES[1]); d = fastForwardBig(s, 40, true); }
+    for (let i = 0; i < 10 && d.to === d.from; i++) { while (s.phase === 'cards') choose(s, 0); playYear(s, STRATEGIES[1]); d = fastForwardBig(s, 40, true); }
     expect(d.to).toBeGreaterThan(d.from);
     expect(d.rows.filter((r) => r.stop && /birth|marriage/.test(r.stop))).toEqual([]);
   });

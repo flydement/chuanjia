@@ -301,6 +301,8 @@ button,.btn{border-radius:10px;border-width:2px;box-shadow:inset 0 -2px 0 rgba(0
 .stat-go{margin-left:auto}
 .p-subtabs.six{display:grid;grid-template-columns:repeat(6,1fr)}
 @media (max-width:900px){.p-subtabs.six{grid-template-columns:repeat(3,1fr)}}
+.p-subtabs.seven{display:grid;grid-template-columns:repeat(7,1fr)}
+@media (max-width:900px){.p-subtabs.seven{grid-template-columns:repeat(4,1fr)}}
 .yr b{line-height:1.3;text-shadow:none}
 @media (max-width:900px){
   /* 世道在下面年景那一格已经写了，顶栏不再重复 */
