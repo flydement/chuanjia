@@ -1,6 +1,6 @@
 import { yearName } from '../engine/world';
 import type { GameState } from '../engine/types';
-import { migrateSave } from '../engine/save';
+import { reviveSave } from '../engine/save';
 
 export interface Settings { sound: boolean; music: boolean; font: number; reduce: boolean; contrast: boolean; auto: boolean; speed: 1 | 2 }
 const KEY = 'chuanjia-settings-v1';
@@ -42,7 +42,7 @@ export function readAutosaves(): AutoSave[] {
     const v = JSON.parse(localStorage.getItem(AUTO_KEY) ?? '[]') as AutoSave[];
     return Array.isArray(v)
       ? v.map((x) => {
-          const st = migrateSave(x?.state);
+          const st = reviveSave(x?.state);
           return st ? { ...x, state: st } : null;
         }).filter((x): x is AutoSave => x !== null)
       : [];

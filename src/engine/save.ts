@@ -106,12 +106,17 @@ export function serializeSave(s: GameState): string {
   return JSON.stringify({ ...s, v: SAVE_VERSION });
 }
 
+/** 读档都走这里：补齐字段，再修旧版本留下的毛病 */
+export function reviveSave(raw: unknown): GameState | null {
+  const s = migrateSave(raw);
+  if (s) { readyNaturals(s); fixDoubleWed(s); }
+  return s;
+}
+
 export function deserializeSave(raw: string | null | undefined): GameState | null {
   if (!raw) return null;
   try {
-    const s = migrateSave(JSON.parse(raw));
-    if (s) { readyNaturals(s); fixDoubleWed(s); }
-    return s;
+    return reviveSave(JSON.parse(raw));
   } catch {
     return null;
   }
