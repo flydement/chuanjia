@@ -335,9 +335,9 @@ describe('各行有各行的事', () => {
     }
     expect(bad).toEqual([]);
   });
-  it('快进到交班不为旧事回响停下，但汇总里写明', () => {
+  it.each([0, 2, 4])('快进到交班不为旧事回响停下，但汇总里写明（第 %i 局起两局）', (from) => {
     let told = 0;
-    for (let i = 0; i < 6; i++) {
+    for (let i = from; i < from + 2; i++) {
       const s = newGame(80 + i, 'm', '周');
       for (let g = 0; g < 400 && s.year < 500 && s.phase !== 'over'; g++) {
         if (s.phase === 'plan') {
@@ -349,7 +349,7 @@ describe('各行有各行的事', () => {
         else playYear(s, STRATEGIES[0]);
       }
     }
-    expect(told).toBeGreaterThan(5);
+    expect(told).toBeGreaterThanOrEqual(2); // 三组合起来仍是多于 5 次
   });
 });
 
