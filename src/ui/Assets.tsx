@@ -4,7 +4,8 @@ import { harvestOn, taxOf } from '../engine/harvest';
 import { gateDelta, gateOf, officialsOf, rankGain, rankName, rankNext, rankOf, rankOn } from '../engine/rank';
 import { useState } from 'react';
 import type { GameState } from '../engine/types';
-import { buyLand, buyShop, callAllFavors, callFavor, heirloomValue, homeRoom, landPrice, rentIncome, repayAllFavors, repayDebt, repayFavor, sellHeirloom, sellLand, shopPrice } from '../engine/game';
+import { HeirCard } from './HeirCard';
+import { buyLand, buyShop, callAllFavors, callFavor, heirloomValue, homeRoom, landPrice, rentIncome, repayAllFavors, repayDebt, repayFavor, sellLand, shopPrice } from '../engine/game';
 import { byId, factor, fixedAssetsValue } from '../engine/state';
 import { STYLES, yearName } from '../engine/world';
 import { money, num } from './format';
@@ -109,19 +110,13 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
 
       {sub === 'heir' && <>
       <h3 className="p-h3">传家宝</h3>
+      <p className="p-item-d">东西年年会旧，残破了就不顶用，修好才算数；家里宽裕时会自己请人修。交给六到十七岁的孩子带着，对应的本事会慢慢长；交给大人，旧得慢些。</p>
       {s.heirlooms.length === 0 ? <p className="p-empty">还没有。家里传下的东西，会在这里留下来历。</p> : (
         <ul className="p-cards">{s.heirlooms.map((h) => (
           <li key={h.id} className="p-item">
             <div className="p-item-h"><b>{h.name}</b><span className="p-chip">约值 {money(heirloomValue(s, h), s.year)}</span></div>
             <p className="p-item-d">{h.desc}</p>
-            <p className="p-item-m">{yearName(h.year)}入家，{h.from}传下{h.gen >= 1 ? `，第${h.gen}代手里` : ''}</p>
-            {confirm === h.id ? (
-              <div className="p-row">
-                <span className="p-warn">当掉“{h.name}”，名声会下降，换不回来。</span>
-                <button type="button" className="p-btn danger" onClick={() => { run((g) => sellHeirloom(g, h.id)); setConfirm(null); }}>确认当掉</button>
-                <button type="button" className="p-btn" onClick={() => setConfirm(null)}>留着</button>
-              </div>
-            ) : <button type="button" className="p-btn ghost" onClick={() => setConfirm(h.id)}>当掉…</button>}
+            <HeirCard s={s} h={h} run={run} />
           </li>))}
         </ul>
       )}

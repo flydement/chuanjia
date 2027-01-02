@@ -1,4 +1,5 @@
 import { bodyRisk, deathChance } from './mortality';
+import { heirSound, heirloomValue, noteHeir, passHeirlooms, settleHeirlooms } from './heirloom';
 import { ageAffairs, affairHealth } from './affairlife';
 import { AIM_TEXT, aimOpen, growKid, homeKids, turnChance, tutorGain, type Kid } from './growth';
 export { bodyRisk, deathChance };
@@ -21,7 +22,7 @@ import { canDo, gateOf, jobNeed, openJobs, rankOf, rankOn, rankWeight, settleRan
 import { BETS, HOOKED, POX, banned, betOf, funCost, funName, funOpen, poxChance, wornNote, type FunId } from './fun';
 import { WORK_IDS, workCost, workLv, workName, workOpen, workUpkeep, workWhy, type WorkId } from './works';
 import { CLASS_LIST, JOB_HEIR, jobClass, oldWords, type JobClass } from './ancient';
-import type { Card, Flag, Fx, GameState, Heirloom, Luck, Member, Neighbor, OldBook, Opt, Orphan, Origin, Sex, Suitor, TalentKey, Talents, Natural, Affair, AffairPick, NbFolk, Tie } from './types';
+import type { Card, Flag, Fx, GameState, Luck, Member, Neighbor, OldBook, Opt, Orphan, Origin, Sex, Suitor, TalentKey, Talents, Natural, Affair, AffairPick, NbFolk, Tie } from './types';
 import { TALENT_NAME } from './types';
 import { chance, clamp, pick, ri, rnd, weighted } from './rng';
 import { descendants, withKinCache } from './cards_era';
@@ -150,7 +151,7 @@ export function incomeOf(s: GameState, m: Member, isActor: boolean): number {
 }
 function incomePct(s: GameState): number {
   let p = 0;
-  for (const h of s.heirlooms) p += (h.effect.incomePct ?? 0) / 100;
+  for (const h of s.heirlooms) if (heirSound(h)) p += (h.effect.incomePct ?? 0) / 100;
   for (const n of s.houseStyles) p += styleDef(n)?.income ?? 0;
   return p;
 }
@@ -370,6 +371,7 @@ function flee(s: GameState, p: number, to?: string): void {
   const best = s.heirlooms.filter((x) => x.id !== 'h_zupu').sort((a, b) => heirloomWorth(b) - heirloomWorth(a)).slice(0, 3 - book.length);
   const left = calm ? 0 : s.heirlooms.length - book.length - best.length;
   if (!calm) s.heirlooms = [...book, ...best];
+  for (const h of s.heirlooms) noteHeir(s, h, calm ? '跟着一家人迁了新居。' : '逃难路上，一路背了出来。');
   s.pawned = [];
   s.favors = [];
   s.secrets = s.secrets.filter((x) => x.revealed).slice(-3);
@@ -2573,7 +2575,8 @@ export function pawnHeirloom(s: GameState, id: string): string {
   const val = Math.max(1, heirloomValue(s, h));
   const redeemPrice = Math.round(val * 1.25);
   s.heirlooms.splice(i, 1);
-  (s.pawned ??= []).push({ ...h, pawnYear: s.year, redeemPrice });
+  noteHeir(s, h, '进了当铺。');
+  (s.pawned ??= []).push({ ...h, keeper: undefined, pawnYear: s.year, redeemPrice });
   s.assets.cash += val;
   s.rep = clamp(s.rep - 1, 0, 100);
   const msg = `活当了「${h.name}」，得 ${moneyText(s, val)}（日后可用 ${moneyText(s, redeemPrice)} 赎回）。`;
@@ -2590,6 +2593,7 @@ export function redeemHeirloom(s: GameState, id: string): string {
   list.splice(i, 1);
   const { pawnYear: _p, redeemPrice: _r, ...rest } = item;
   s.heirlooms.push(rest);
+  noteHeir(s, rest, '从当铺赎了回来。');
   s.rep = clamp(s.rep + 2, 0, 100);
   const msg = `从当铺赎回了「${item.name}」（花 ${moneyText(s, item.redeemPrice)}），物归原主。`;
   log(s, msg, true);
@@ -2652,15 +2656,10 @@ export function sellHeirloom(s: GameState, id: string): string {
   s.heirlooms.splice(i, 1);
   s.assets.cash += v;
   s.rep = clamp(s.rep - 3, 0, 100);
-  log(s, `当掉了传家宝“${h.name}”，换得${moneyText(s, v)}。`);
-  return `当掉了“${h.name}”。`;
+  log(s, `卖掉了传家宝“${h.name}”，换得${moneyText(s, v)}。`);
+  return `卖掉了“${h.name}”。`;
 }
-/** 传家宝估价：在家里传满 40 年加五成。界面标价、典当、变卖都用这一个数 */
-export const heirloomValue = (s: GameState, h: Heirloom): number => {
-  const key = h.id.replace(/^h_/, '');
-  const def = HEIRLOOMS.find((x) => x.id === key) ?? HEIRLOOMS.find((x) => x.id === key.replace(/_\d+$/, ''));
-  return Math.round((def?.base ?? 3) * factor(s) * (s.year - h.year >= 40 ? 1.5 : 1));
-};
+export { heirloomValue };
 
 // ——— 回合：抽卡 ———
 /** 每十年一套的模板卡（1850s_price、1860s_price…）说的是同一类事，算作一类 */
@@ -3433,6 +3432,7 @@ export function settleYear(s: GameState): void {
   paid('雇工工钱', () => settleStaff(s, lines));
   paid('家人挥霍', () => settleHabits(s, lines));
   paid('外头的家', () => settleAffair(s, lines));
+  paid('修传家宝', () => lines.push(...settleHeirlooms(s)));
   settleTies(s, lines);
   const tax = taxOf(s);
   const sold = purse();
@@ -3514,7 +3514,7 @@ export function settleYear(s: GameState): void {
   if (traitHere(s, 'book')) for (const m of kidsHere(s)) if (chance(s, 0.15)) m.edu += 1;
   if (workLv(s, 'school')) for (const m of s.members) if (m.alive && m.away && !m.inLaw && ageOf(s, m) >= 6 && ageOf(s, m) <= 17 && chance(s, 0.06 * workLv(s, 'school'))) m.edu += 1;
   // 健康与死亡
-  const heirFam = s.heirlooms.reduce((x, h) => x + (h.effect.fam ?? 0), 0);
+  const heirFam = s.heirlooms.reduce((x, h) => x + (heirSound(h) ? h.effect.fam ?? 0 : 0), 0);
   for (const m of s.members) {
     if (!m.alive) continue;
     if (m.away) m.ill = undefined;
@@ -3927,10 +3927,13 @@ export function succeed(s: GameState, id: string, share = 0): string {
   }
   if (s.houseStyles.length > 4) s.houseStyles = s.houseStyles.slice(-4);
   s.styleCount = Object.fromEntries(Object.entries(sc).map(([k, v]) => [k, Math.floor(v / 3)]));
+  const proud = passHeirlooms(s, heir);
+  if (proud) lines.push(proud);
   // 传家宝：东西一代代传，太多了总有朽坏遗失的
   if (s.heirlooms.length >= 9) {
-    const i = s.heirlooms.findIndex((x) => x.id !== 'h_zupu');
-    const [gone] = s.heirlooms.splice(i, 1);
+    // 没人管、最旧最不值钱的那件先没了，不再是最老的那件
+    const gone = s.heirlooms.filter((x) => x.id !== 'h_zupu').sort((a, b) => Number(!!a.keeper) - Number(!!b.keeper) || heirloomValue(s, a) - heirloomValue(s, b))[0];
+    s.heirlooms = s.heirlooms.filter((x) => x !== gone);
     lines.push(`“${gone.name}”传了多年，朽坏得不能用了。`);
   }
   const avail = HEIRLOOMS.filter((h) => s.year >= h.from && s.year <= h.to && !s.heirlooms.some((x) => x.id.includes(h.id)));

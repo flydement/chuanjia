@@ -67,7 +67,7 @@ export interface Member {
   ill?: { name: string; since: number; treated?: boolean };
 }
 
-export interface Heirloom { id: string; name: string; from: string; gen: number; year: number; desc: string; effect: Fx }
+export interface Heirloom { id: string; name: string; from: string; gen: number; year: number; desc: string; effect: Fx; /** 磨损 0–100，满了就残破 */ worn?: number; /** 交给谁保管 */ keeper?: string; /** 传过几任当家人 */ passed?: number; /** 来历 */ log?: [number, string][] }
 export interface Favor { who: string; kind: '欠人情' | '人欠我们'; value: number; year: number }
 export interface Secret { id: string; text: string; revealYear: number; revealed: boolean; gain?: Fx }
 /** 当家人在外头养的人。house：0 租屋 1 小院 2 别院；known 是哪年被家里知道的 */
