@@ -1,3 +1,4 @@
+import { KinGrid } from './KinGrid';
 import { jobTitle } from '../engine/exam';
 import { bodyNote } from '../engine/game';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -314,11 +315,8 @@ function Person({ s, m, world, rel, onPick, onClose, open, onTree }: { s: GameSt
     ['父母', m.parents.map((p) => byId(s, p)).filter((x): x is Member => !!x)],
     [lateMate(s, m) ? (lateMate(s, m)!.sex === 'm' ? '亡夫' : '亡妻') : m.concubine ? '丈夫' : '配偶', s.members.filter((x) => x.id === m.spouseId || (x.spouseId === m.id && !x.concubine))],
     ['妾', s.members.filter((x) => x.concubine && x.spouseId === m.id)],
-    ['手足', s.members.filter((x) => x.id !== m.id && x.parents.some((p) => m.parents.includes(p)))],
-    ['儿女', kids],
-    ['孙辈', grand],
-    ['往下', deep],
   ];
+  const sibs = s.members.filter((x) => x.id !== m.id && x.parents.some((p) => m.parents.includes(p)));
   // 只取他在世那些年的记载，免得同名的后人混进来
   const life = s.ledger.filter((l) => l.text.includes(m.name) && l.year >= m.birth && l.year <= (m.death ?? s.year));
   const shown = [...life.filter((l) => l.big), ...life.filter((l) => !l.big)].slice(0, 6).sort((a, b) => a.year - b.year);
@@ -345,6 +343,10 @@ function Person({ s, m, world, rel, onPick, onClose, open, onTree }: { s: GameSt
           <div key={`${t}l`}>{l.map((x) => <button key={x.id} type="button" className={x.alive ? '' : 'dead'} onClick={() => onPick(x.id)}>{x.name}</button>)}</div>,
         ])}
       </div>
+      <KinGrid key={`k${m.id}`} s={s} title="儿女" list={kids} mode="kids" onPick={onPick} />
+      <KinGrid key={`g${m.id}`} s={s} title="孙辈" list={grand} mode="grand" onPick={onPick} shut={grand.length > 6} />
+      <KinGrid key={`d${m.id}`} s={s} title="再往下" list={deep} mode="grand" onPick={onPick} shut />
+      <KinGrid key={`s${m.id}`} s={s} title="手足" list={sibs} mode="plain" onPick={onPick} shut={sibs.length > 6} />
       {m.alive && <Bar label="健康" value={m.health} max={100} text={`${Math.round(m.health)}`} tone={m.health >= 60 ? 'ok' : m.health >= 30 ? 'warn' : 'bad'} />}
       <div className="p-bars">{(Object.keys(TALENT_NAME) as TalentKey[]).map((k) => <Bar key={k} label={TALENT_NAME[k]} value={m.talents[k]} max={10} />)}</div>
       {m.alive && <p className="p-sub">{bodyNote(m)}</p>}

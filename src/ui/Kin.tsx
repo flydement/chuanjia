@@ -1,7 +1,8 @@
+import { KinGrid } from './KinGrid';
 import { jobTitle, examChance, examFee, examFit, examTier, examYear, recommendEra, tierName } from '../engine/exam';
 import { HOOKED } from '../engine/fun';
 import type { JSX } from 'react';
-import type { GameState, Member } from '../engine/types';
+import type { GameState } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import { useState } from 'react';
 import { actor } from '../engine/state';
@@ -20,7 +21,7 @@ const TK = Object.keys(TALENT_NAME) as (keyof typeof TALENT_NAME)[];
 const flow = (base: number, inWord: string, outWord: string, s: GameState): string => (base === 0 ? '两家都不要钱' : `${base > 0 ? inWord : outWord} ${money(Math.abs(base) * factor(s), s.year)}`);
 
 /** 家人卡：近况、看病、说亲 */
-export function KinModal({ s, id, run, close }: { s: GameState; id: string; run: Run; close: () => void }): JSX.Element | null {
+export function KinModal({ s, id, run, close, onPick }: { s: GameState; id: string; run: Run; close: () => void; onPick: (id: string) => void }): JSX.Element | null {
   const [askSplit, setAskSplit] = useState(false);
   const m = byId(s, id);
   if (!m) return null;
@@ -42,7 +43,6 @@ export function KinModal({ s, id, run, close }: { s: GameState; id: string; run:
     sfx('click', s.year);
   };
   const mum = m.parents.map((p) => byId(s, p)).find((x) => x?.sex === 'f');
-  const kidText = (k: Member): string => `${k.name}（${k.alive ? `${ageOf(s, k)}岁` : '已故'}）`;
   return (
     <Dialog label={`${m.name}的近况`} title={m.name} year={s.year} onClose={close} size={suitors.length ? 'lg' : 'md'}
       footer={<div className="m-row"><span className="m-muted">{currentMonth(s)}月 · 余 {s.ap} 个月 · 现钱 {money(s.assets.cash, s.year)}</span><span className="m-head-fill" /><button type="button" className="m-btn primary" data-autofocus onClick={close}>好</button></div>}>
@@ -54,7 +54,7 @@ export function KinModal({ s, id, run, close }: { s: GameState; id: string; run:
           {m.sex === 'm' && concubinesOf(s, m).length > 0 && <div className="m-muted">妾：{concubinesOf(s, m).map((x) => x.name).join('、')}</div>}
           <div className="m-muted">{lateMate(s, m) ? `${lateText(s, m)}，${lateMate(s, m)!.death}年故` : sp ? `${m.concubine ? '丈夫' : '配偶'}：${sp.name}${sp.alive ? '' : '（已故）'}` : '还没成家'}</div>
           {birthRank(s, m) && mum && <div className="m-muted">生母：{mum.name}</div>}
-          <div className="m-muted">{kids.length ? `儿女：${kids.map(kidText).join('、')}` : '还没有儿女'}</div>
+          {!kids.length && <div className="m-muted">还没有儿女</div>}
         </div>
       </div>
       <div className="m-kin-meters">
@@ -62,6 +62,7 @@ export function KinModal({ s, id, run, close }: { s: GameState; id: string; run:
         {TK.map((k) => <Meter key={k} label={TALENT_NAME[k]} v={m.talents[k]} />)}
       </div>
       {m.alive && <p className="m-muted">{bodyNote(m)}。</p>}
+      <KinGrid key={id} s={s} title="儿女" list={kids} mode="kids" onPick={onPick} shut={kids.length > 6} />
 
       {m.alive && m.ill && (
         <div className="m-note m-kin-ill">

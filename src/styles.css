@@ -307,3 +307,16 @@ button,.btn{border-radius:10px;border-width:2px;box-shadow:inset 0 -2px 0 rgba(0
   .yearbar{display:none}
   .stat-go{margin-left:0;min-height:44px}
 }
+
+/* 近况卡、家谱人物卡里的亲人小格 */
+.k-sec{margin:10px 0}
+.k-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 6px;font-size:13px;font-weight:400}
+.k-h small{font-size:12px;opacity:.8}
+.k-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px;margin-bottom:6px}
+.k-grid button{display:flex;flex-direction:column;align-items:flex-start;min-width:0;min-height:44px;padding:4px 8px;border:1.5px solid currentColor;border-radius:9px;background:transparent;color:inherit;box-shadow:none;text-align:left;line-height:1.35;cursor:pointer}
+.k-grid b{font-size:13px}
+.k-grid small{display:flex;flex-wrap:wrap;gap:0 5px;font-size:11px;opacity:.85;max-width:100%}
+.k-grid button.dead{border-style:dotted}
+.k-foot{display:flex;flex-wrap:wrap;gap:8px}
+.k-more{min-height:32px;padding:3px 10px;border:0;border-radius:8px;background:transparent;color:inherit;box-shadow:none;font-size:12px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+@media (max-width:900px){.k-more{min-height:44px}}

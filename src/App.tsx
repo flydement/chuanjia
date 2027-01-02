@@ -237,7 +237,7 @@ export default function App() {
 
       {modal === 'match' && <Match s={s} run={run} close={() => setModal(null)} />}
       {modal === 'adopt' && <Adopt s={s} run={run} close={() => setModal(null)} />}
-      {modal?.startsWith('kin:') && s.phase === 'plan' && !s.pics?.length && <KinModal s={s} id={modal.slice(4)} run={run} close={() => setModal(null)} />}
+      {modal?.startsWith('kin:') && s.phase === 'plan' && !s.pics?.length && <KinModal s={s} id={modal.slice(4)} run={run} close={() => setModal(null)} onPick={(k) => setModal(`kin:${k}`)} />}
       {modal === 'career' && <Career s={s} run={run} close={() => setModal(null)} />}
 
       {s.phase === 'cards' && card && <CardModal s={s} run={run} />}

@@ -151,7 +151,7 @@ html.reduce .m-overlay,html.reduce .m-dialog,html.reduce .m-tour-box{animation:n
 .m-chips li.locked{border-style:dashed;color:var(--m-muted);background:transparent}
 
 /* ---- 家人近况与说亲 ---- */
-.m-kin-top{align-items:center}
+.m-kin-top{align-items:flex-start}
 .m-kin-meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 18px;margin:10px 0}
 .m-kin-ill{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 .m-kin-wed small{display:block;font-weight:400;font-size:12px}
