@@ -1,4 +1,5 @@
 import { bodyRisk, deathChance } from './mortality';
+import { ageAffairs, affairHealth } from './affairlife';
 import { AIM_TEXT, aimOpen, growKid, homeKids, turnChance, tutorGain, type Kid } from './growth';
 export { bodyRisk, deathChance };
 import { careFee, lostMums, natAge, natBond, readyNatural, schoolFee, settleNaturals } from './natural';
@@ -6,7 +7,7 @@ import { kinTitle } from './relations';
 import { elderOf, fetchable, graveCost, GRAVE_GAP, kidsHere, leaveTown, MOVE_AP, MOVE_GAP, moveCost, PLACES, repAt, sendCost, settleTowns, townAt, townsOf, traitHere, travelCost } from './town';
 import { fillStreet, folkById, loveOf, folkAge, folkFor, knownAffair, leaveFolk, makeMatch, matchFor, meddle, overhear, rolesFor, settleStreet } from './street';
 import { troubled } from './cards_peril';
-import { AFFAIR_AGE, AFFAIR_SERVANTS, AFFAIR_START, AFFAIR_MAX, affairCost, affairHouse, affairKids, hiddenKin, tieTitle, askOf, noteAffair, taughtKid, type AskKind, affairOf, affairsOf, affairOpen, claimant, fosterFor, housePriceOf, leakChance, naturalsOf, newAffair, PICK_AGE, pickPrice, TEMPERS, pruneTies, TIE_COST, TIE_NAME, tieKind, tieBar, bloodFor, sonFor, tieBreak, tieChild, tieHouseCost, tieLeak, tieMover, tieOf, tiesOf, tieUpkeep, widowFor } from './affair';
+import { AFFAIR_AGE, AFFAIR_SERVANTS, AFFAIR_START, AFFAIR_MAX, affairCost, affairHouse, affairKids, hiddenKin, tieTitle, WIFE_TIMES, askOf, noteAffair, taughtKid, type AskKind, affairOf, affairsOf, affairOpen, claimant, fosterFor, housePriceOf, leakChance, naturalsOf, newAffair, PICK_AGE, pickPrice, TEMPERS, pruneTies, TIE_COST, TIE_NAME, tieKind, tieBar, bloodFor, sonFor, tieBreak, tieChild, tieHouseCost, tieLeak, tieMover, tieOf, tiesOf, tieUpkeep, widowFor } from './affair';
 import { addBond, bondBirth, FLAWS, keepRate, mendChance, SICKLY, suitTraits } from './flaws';
 import { leaveVow, offerVows, settleVow, takeVow } from './vows';
 import { stampFeats } from './feats';
@@ -581,7 +582,7 @@ function beginAffair(s: GameState, made?: AffairPick): void {
   const p = made ?? genPick(s, []);
   const x = newAffair(s, p);
   s.affairs = [...affairsOf(s), x];
-  x.nb = leaveFolk(s, p.nb, 0, `${p.name}从家里搬了出去，家里人只说是去了亲戚家。`)?.id;
+  x.nb = leaveFolk(s, p.nb, 0, p.left ? `${p.name}离了夫家，搬走了，谁也说不清去了哪里。` : `${p.name}从家里搬了出去，家里人只说是去了亲戚家。`)?.id;
   s.affairPicks = null;
 }
 function genPick(s: GameState, taken: AffairPick[]): AffairPick {
@@ -645,7 +646,8 @@ function leakAffair(s: GameState, x: Affair | undefined): string {
   if (sp) addBond(sp.inLaw ? sp : a, -25);
   const t = `${a.name}在外头养着${x.name}的事瞒不住了${sp ? `，${sp.name}知道了` : ''}，街坊也知道了。`;
   const nb = s.neighbors?.find((n) => n.id === x.nb);
-  if (nb) nb.relation = clamp(nb.relation - 40, 0, 100);
+  if (nb) nb.relation = clamp(nb.relation - (x.left ? 70 : 40), 0, 100);
+  if (x.left) s.rep = clamp(s.rep - 5, 0, 100);
   log(s, nb ? `${t}${nb.role}那家和你断了来往。` : t);
   const next = affairsOf(s).find((y) => !y.known);
   return next && chance(s, 0.4) ? `${t}这一查，又牵出一处。${leakAffair(s, next)}` : t;
@@ -809,11 +811,11 @@ export function enrolNatural(s: GameState, id: string): string {
   return spendMonth(s, 'kin', `${leaked}把孩子接回了家，取名${m.name}，写进了家谱。`);
 }
 /** 生母过世：瞒不住了，孩子都认回来写进家谱。没成年的接回家，成年的在外头自过日子 */
-function mumGone(s: GameState, m: { id: string; name: string; age?: number }): string {
+function mumGone(s: GameState, m: { id: string; name: string; age?: number; ill?: boolean }): string {
   const x = affairsOf(s).find((y) => y.id === m.id);
   const kids = naturalsOf(s).filter((n) => n.mum === m.id && byId(s, n.dad));
   for (const k of s.members) if (k.natural === m.id && k.alive && !k.away) k.health = clampHealth(k.health - 4);
-  const head0 = `${m.name}过世了${m.age !== undefined ? `，${m.age}岁` : ''}。`;
+  const head0 = `${x ? '外头的' : ''}${m.name}${m.ill ? '病了一场，没能好起来，' : ''}过世了${m.age !== undefined ? `，${m.age}岁` : ''}。`;
   if (x) endAffair(s, x);
   if (!kids.length) return head0;
   const fresh = !x?.known;
@@ -883,6 +885,19 @@ export function cureNatural(s: GameState, id: string): string {
   const ok = chance(s, 0.75);
   if (ok) n.ill = undefined;
   return ok ? `大夫去看了${n.name ?? '孩子'}，几帖药下去，能下地跑了。` : `大夫去看了${n.name ?? '孩子'}，病还没退，过阵子可以再请。`;
+}
+/** 请大夫去外头看病：不花月份，一回不一定好 */
+export function cureAffair(s: GameState, id: string): string {
+  const x = affairOf(s, id);
+  if (!x?.ill || s.phase !== 'plan') return '现在不能办';
+  if (s.assets.cash < doctorCost(s)) return '现钱不够';
+  s.assets.cash -= doctorCost(s);
+  x.bond = clamp((x.bond ?? 55) + 4, 0, 100);
+  x.health = clampHealth(affairHealth(x) + 4);
+  const ok = chance(s, 0.6);
+  if (ok) x.ill = undefined;
+  noteAffair(s, x, ok ? '请大夫来看过，病退了。' : '请大夫来看过，还得养着。');
+  return ok ? `大夫去看了${x.name}，病退了。` : `大夫去看了${x.name}，病还没退，可以再请。`;
 }
 /** 接进门：配偶已故就正经成亲；妻子在世只能作妾，1950 年起不行 */
 export function bringWhy(s: GameState, id?: string): string | null {
@@ -1094,6 +1109,14 @@ function settleAffair(s: GameState, lines: string[]): void {
     }
   }
   for (const t of settleNaturals(s)) say(t);
+  const out = ageAffairs(s);
+  out.news.forEach(say);
+  for (const x of out.dead) {
+    s.affairGone = [...(s.affairGone ?? []), { name: x.name, sex: x.sex, birth: x.birth, since: x.since, death: s.year, ill: !!x.ill }].slice(-12);
+    say(mumGone(s, { id: x.id, name: x.name, age: s.year - x.birth, ill: !!x.ill }));
+    const me = actor(s);
+    me.health = clampHealth(me.health - 4);
+  }
   for (const m of lostMums(s)) say(mumGone(s, m));
   const a = actor(s);
   const sp = spouseOf(s, a);
@@ -2126,20 +2149,38 @@ export function streetAct(s: GameState, id: string, how: 'hush' | 'part' | 'tell
   return spendMonth(s, 'neighbor', how === 'match' ? makeMatch(s, nb) : meddle(s, nb, how));
 }
 
-/** 街坊家这位能不能在外头安置：成年、未婚、没有相好 */
-export const folkOpen = (s: GameState, p: NbFolk): boolean => p.sex !== actor(s).sex && !p.mate && !loveOf(s, p.id) && folkAge(s, p) >= 18 && folkAge(s, p) <= 45;
-export function courtFolk(s: GameState, id: string): string {
-  const at = folkById(s, id);
-  if (!at || !folkOpen(s, at.p)) return '不能有这样的牵扯';
+/** 街坊家这位能不能在外头安置：成年、没有相好；成了亲的也行，只是要多花钱、对方未必答应 */
+export const folkOpen = (s: GameState, p: NbFolk): boolean => p.sex !== actor(s).sex && !loveOf(s, p.id) && folkAge(s, p) >= 18 && folkAge(s, p) <= 45;
+/** 已成家的愿不愿意离了夫家：看两家交情和你的交际 */
+export const folkYes = (s: GameState, n: Neighbor, p: NbFolk): number => (p.mate ? clamp(0.2 + (n.relation - 50) * 0.005 + actor(s).talents.social * 0.03, 0.1, 0.7) : 1);
+/** 已成家的最少要备这些钱，单身的照平常 */
+export const folkPrice = (s: GameState, p: NbFolk): number => pickPrice(s, 8) * (p.mate ? WIFE_TIMES : 1);
+export function folkWhy(s: GameState, n: Neighbor, p: NbFolk): string | null {
+  if (!folkOpen(s, p)) return '不能有这样的牵扯';
   const why = affairWhy(s);
   if (why) return why;
-  if (at.n.host === id) return '要撑着自家门户，走不开';
-  if (at.n.relation < 40) return '两家还不熟，好感需到 40';
-  const made: AffairPick = { ...genPick(s, []), name: at.p.name, sex: at.p.sex, birth: at.p.birth, nb: id };
-  s.affairPicks = { year: s.year, by: actor(s).id, list: [made] };
-  const out = startAffair(s, made.id);
-  s.affairPicks = null;
-  return out;
+  if (n.host === p.id) return '要撑着自家门户，走不开';
+  const need = p.mate ? 50 : 40;
+  if (n.relation < need) return `两家还不熟，好感需到 ${need}`;
+  return s.assets.cash < folkPrice(s, p) ? `现钱不够，要备 ${moneyText(s, folkPrice(s, p))}` : null;
+}
+export function courtFolk(s: GameState, id: string): string {
+  const at = folkById(s, id);
+  if (!at) return '不能有这样的牵扯';
+  const { n, p } = at;
+  const why = folkWhy(s, n, p);
+  if (why) return why;
+  const wed = !!p.mate;
+  const mate = n.folk!.find((x) => x.id === p.mate)?.name;
+  if (wed && !chance(s, folkYes(s, n, p))) {
+    n.relation = clamp(n.relation - 15, 0, 100);
+    s.rep = clamp(s.rep - 3, 0, 100);
+    return spendMonth(s, 'affair', `${p.name}没有答应，往后见了你都绕着走。`);
+  }
+  s.assets.cash -= folkPrice(s, p);
+  beginAffair(s, { ...genPick(s, []), name: p.name, sex: p.sex, birth: p.birth, looks: 8, nb: id, left: wed || undefined });
+  const mine = `${actor(s).name}在外头安置了${p.name}，住在${affairHouse(0, s.year)}。`;
+  return spendMonth(s, 'affair', wed ? `${mate ?? '夫家'}收了一笔钱，${s.year >= 1950 ? '办了离婚' : '写了和离的文书'}，只对外说过不到一处。${mine}` : mine);
 }
 
 /** 左邻右舍互动：搭伙帮衬（好感 >= 50） */

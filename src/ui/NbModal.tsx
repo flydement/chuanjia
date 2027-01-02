@@ -1,4 +1,4 @@
-import { affairWhy, borrowNeighbor, courtFolk, folkOpen, ensureNeighbors, streetAct, tradeNeighbor, visitNeighbor } from '../engine/game';
+import { borrowNeighbor, courtFolk, folkOpen, folkPrice, folkWhy, folkYes, ensureNeighbors, streetAct, tradeNeighbor, visitNeighbor } from '../engine/game';
 import { ageOf, actor, factor } from '../engine/state';
 import { folkAge, folkById, folkRole, knownAffair, loveOf, mateOf, matchFor, newsText } from '../engine/street';
 import type { GameState, NbFolk } from '../engine/types';
@@ -15,7 +15,6 @@ export function NbModal({ s, id, run, close }: { s: GameState; id: string; run: 
   const no = s.phase !== 'plan' || s.ap < 1 || ageOf(s, actor(s)) < 18;
   const affair = knownAffair(s, n);
   const pair = matchFor(s, n);
-  const wait = affairWhy(s);
   const people = [...n.folk!].sort((a, b) => Number(b.id === n.host) - Number(a.id === n.host) || a.birth - b.birth);
   const note = (p: NbFolk): string => {
     const l = loveOf(s, p.id);
@@ -31,9 +30,10 @@ export function NbModal({ s, id, run, close }: { s: GameState; id: string; run: 
       <ul className="nb-folk">{people.map((p) => (
         <li key={p.id}>
           <PortraitFrame sex={p.sex} age={folkAge(s, p)} year={s.year} name={p.name} size="sm" usePortrait={false} seed={p.id} />
-          <span><b>{p.name}</b><small>{folkRole(n, p)} · {folkAge(s, p)} 岁</small>{note(p) && <small>{note(p)}</small>}{folkOpen(s, p) && p.id !== n.host && <button type="button" className="m-btn" disabled={!!wait || n.relation < 40} title={wait ?? ''} onClick={() => run((g) => courtFolk(g, p.id))}>{wait ?? (n.relation < 40 ? '要好感 40' : '安置在外头 · 1月')}</button>}</span>
+          <span><b>{p.name}</b><small>{folkRole(n, p)} · {folkAge(s, p)} 岁</small>{note(p) && <small>{note(p)}</small>}{folkOpen(s, p) && p.id !== n.host && <button type="button" className="m-btn" disabled={!!folkWhy(s, n, p)} onClick={() => run((g) => courtFolk(g, p.id))}>{folkWhy(s, n, p) ?? `安置在外头 · 1月（${money(folkPrice(s, p), s.year)}${p.mate ? `，约 ${Math.round(folkYes(s, n, p) * 100)}% 答应` : ''}）`}</button>}</span>
         </li>
       ))}</ul>
+      {people.some((p) => p.mate && p.id !== n.host && folkOpen(s, p)) && <p className="m-muted">已成家的要替对方了结夫妻名分，开销是平常的四倍，好感要到 50。没答应不收钱，好感 −15、名声 −3；日后传开，这家会和你翻脸，名声也掉得更多。</p>}
       <div className="m-row">
         <button type="button" className="m-btn" disabled={no} onClick={() => run((g) => visitNeighbor(g, n.id))}>串门 · 1月</button>
         <button type="button" className="m-btn" disabled={no || n.relation < 50} onClick={() => run((g) => tradeNeighbor(g, n.id))}>{n.relation < 50 ? '搭伙要好感 50' : '搭伙 · 1月'}</button>

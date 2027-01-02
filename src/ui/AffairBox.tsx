@@ -1,5 +1,6 @@
 import { AFFAIR_MAX, AFFAIR_SERVANTS, affairCost, affairsOf, LEAK_MORE, leakAny, affairHouse, affairOpen, affairWord, housePriceOf, leakChance, looksWord, pickPrice, TEMPERS } from '../engine/affair';
-import { affairMove, affairServant, affairWhy, bringHome, bringWhy, meetAffair, quitAffair, startAffair } from '../engine/game';
+import { affairHealth } from '../engine/affairlife';
+import { affairMove, affairServant, affairWhy, bringHome, bringWhy, cureAffair, doctorCost, meetAffair, quitAffair, startAffair } from '../engine/game';
 import { actor, factor } from '../engine/state';
 import type { GameState } from '../engine/types';
 import { yearName } from '../engine/world';
@@ -21,9 +22,9 @@ export function AffairBox({ s, run, open }: { s: GameState; run: Run; open: (m: 
         <div className="p-item" key={x.id}>
           <button type="button" className="p-out p-out-btn" aria-label={`${x.name}，看近况`} onClick={() => open(`out:${x.id}`)}>
             <PortraitFrame sex={x.sex} age={s.year - x.birth} year={s.year} name={x.name} size="sm" usePortrait={false} seed={x.id} />
-            <span><b>{x.name}</b><small>{s.year - x.birth} 岁{x.temper && ` · ${x.temper}`} · 情分 {Math.round(x.bond ?? 55)} ▸</small></span>
+            <span><b>{x.name}</b><small>{s.year - x.birth} 岁{x.temper && ` · ${x.temper}`} · 健康 {Math.round(affairHealth(x))} · 情分 {Math.round(x.bond ?? 55)} ▸</small></span>
           </button>
-          <div className="p-item-h"><span className="p-chip">{x.known ? `${yearName(x.known)}起家里都知道` : '家里还不知道'}</span></div>
+          <div className="p-item-h"><span className="p-chip">{x.known ? `${yearName(x.known)}起家里都知道` : '家里还不知道'}</span>{x.ill && <button type="button" className="p-btn" disabled={s.phase !== 'plan' || s.assets.cash < doctorCost(s)} onClick={() => run((g) => cureAffair(g, x.id))}>病着，请大夫（{money(doctorCost(s), s.year)}）</button>}</div>
           <p className="p-item-d">住在{affairHouse(x.house, s.year)}，{x.servants ? `有 ${x.servants} 位家仆` : '没有家仆'}。每年花 {money(affairCost(s, x), s.year)}{x.known ? '' : `；今年走漏风声的几率约 ${Math.round(leakChance(s, x) * 100)}%`}。</p>
           <div className="p-row">
             {[1, 2].filter((lv) => lv > x.house).map((lv) => {
@@ -40,9 +41,10 @@ export function AffairBox({ s, run, open }: { s: GameState; run: Run; open: (m: 
           </div>
         </div>
       ))}
+      {(s.affairGone?.length ?? 0) > 0 && <details className="p-far"><summary>过世的（{s.affairGone!.length}）</summary><ul className="nb-log">{[...s.affairGone!].reverse().map((g, i) => <li key={i}>{g.name}，{yearName(g.since)}起在外头，{yearName(g.death)}{g.ill ? '病故' : '过世'}，{g.death - g.birth}岁</li>)}</ul></details>}
       {list.length < AFFAIR_MAX && (
         <>
-          <p className="p-empty">在外头养一位{affairWord(s.year)}。年年要花钱，伤夫妻情分；被家里知道了，名声和门第都要掉。{list.length > 0 ? `最多安置 ${AFFAIR_MAX} 处。每多一处，处处走漏的几率都加 ${Math.round(LEAK_MORE * 100)}%；几处的人碰了面会闹，传开一处还会牵出别处，名声掉得更多。` : ''}</p>
+          <p className="p-empty">在外头养一位{affairWord(s.year)}。年年要花钱，伤夫妻情分；被家里知道了，名声和门第都要掉。{list.length > 0 ? `最多安置 ${AFFAIR_MAX} 处。每多一处，处处走漏的几率都加 ${Math.round(LEAK_MORE * 100)}%；几处的人碰了面会闹，传开一处还会牵出别处，名声掉得更多。` : ''}街坊家的人，点开“街坊”里那一户也能安置；已成家的要花四倍的钱。外头的人一样会生病、过世。</p>
           {!picks.length && <button type="button" className="p-btn" disabled={!!why} onClick={() => run(meetAffair)}>{why ?? (list.length ? '再托人引见三位（不花月份）' : '托人引见三位（不花月份）')}</button>}
           {picks.length > 0 && (
             <ul className="p-cards">{picks.map((p) => (

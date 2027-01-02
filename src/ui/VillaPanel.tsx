@@ -1,6 +1,7 @@
 import { NaturalList } from './NaturalList';
 import { AFFAIR_SERVANTS, affairCost, affairHouse, affairOf, affairOpen, ASK_TEXT, askOf, housePriceOf, leakChance, SHOP_EARN, tieMate, tieOf, tieUpkeep } from '../engine/affair';
-import { affairMove, affairServant, bringHome, bringWhy, endTie, MEET_LEAK, meetTie, OUTING_LEAK, quitAffair, tieWhy, VILLA_COST, villaAct, villaWhy, visitAffair, type VillaAct } from '../engine/game';
+import { affairHealth } from '../engine/affairlife';
+import { affairMove, affairServant, bringHome, bringWhy, cureAffair, doctorCost, endTie, MEET_LEAK, meetTie, OUTING_LEAK, quitAffair, tieWhy, VILLA_COST, villaAct, villaWhy, visitAffair, type VillaAct } from '../engine/game';
 import { actor, byId, factor } from '../engine/state';
 import type { GameState } from '../engine/types';
 import { yearName } from '../engine/world';
@@ -40,6 +41,8 @@ export function VillaPanel({ s, id, run, open }: { s: GameState; id: string; run
   return (
     <section className="panel p-villa" aria-label="别院里能做的事">
       <Bar label="情分" value={x.bond ?? 55} max={100} text={`${Math.round(x.bond ?? 55)}`} tone={(x.bond ?? 55) >= 40 ? 'ok' : 'warn'} />
+      <Bar label="健康" value={affairHealth(x)} max={100} text={`${Math.round(affairHealth(x))}`} tone={affairHealth(x) >= 40 ? 'ok' : 'warn'} />
+      {x.ill && <button type="button" className="p-btn" disabled={s.phase !== 'plan' || s.assets.cash < doctorCost(s)} onClick={() => run((g) => cureAffair(g, id))}>{x.name}病着，请大夫（{money(doctorCost(s), s.year)}）</button>}
       <p className="p-item-d">每年花 {money(affairCost(s, x), s.year)}{x.known ? '' : `；今年走漏的几率约 ${Math.round(leakChance(s, x) * 100)}%`}。{ask ? <b>{x.name}{ASK_TEXT[ask]}。</b> : '今年的心愿已经遂了。'}</p>
       <div className="p-villa-acts">
         <button type="button" className={`p-btn p-villa-act ${ask === 'visit' ? 'want' : ''}`} disabled={busy} onClick={() => run((g) => visitAffair(g, id))}><b>去住一阵 · 1月</b><small>情分 +14</small></button>

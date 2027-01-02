@@ -13,7 +13,7 @@ export const ZHUA: Record<TalentKey, (y: number) => string> = {
 export const AIM_TEXT: Record<TalentKey, string> = { read: '读书出头', calc: '做买卖', craft: '学一门好手艺', social: '走南闯北见世面', body: '练一身好本事' };
 
 /** 按局、按人算出来的定数：不动这一局的随机数，重开存档也不变 */
-function lot(s: GameState, id: string, salt: number): number {
+export function lot(s: GameState, id: string, salt: number): number {
   let h = (s.seed ^ (salt * 0x9e3779b1)) | 0;
   for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);

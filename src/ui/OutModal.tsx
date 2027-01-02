@@ -1,5 +1,5 @@
 import { affairHouse, affairKids, affairOf, looksWord, naturalsOf, TEMPERS } from '../engine/affair';
-import { bringHome, bringWhy, quitAffair, seeWhy, visitAffair } from '../engine/game';
+import { bringHome, bringWhy, cureAffair, doctorCost, quitAffair, seeWhy, visitAffair } from '../engine/game';
 import { bondWord } from '../engine/flaws';
 import { factor } from '../engine/state';
 import type { GameState } from '../engine/types';
@@ -7,6 +7,7 @@ import { yearName } from '../engine/world';
 import { eduName, money } from './format';
 import { Dialog, Meter } from './modalkit';
 import { NaturalActs, natLabel, natLine } from './NaturalList';
+import { affairHealth } from '../engine/affairlife';
 import { AimBox } from './AimBox';
 import { PortraitFrame } from './PortraitFrame';
 import type { Run } from './types';
@@ -53,7 +54,8 @@ export function OutModal({ s, id, run, close, onPick, manage }: { s: GameState; 
           <div className="m-muted">{yearName(a.since)}起来往 · {a.known ? '家里都知道' : '家里还不知道'}</div>
         </div>
       </div>
-      <div className="m-kin-meters"><Meter label="情分" v={Math.round(a.bond ?? 55)} max={100} /></div>
+      <div className="m-kin-meters"><Meter label="健康" v={Math.round(affairHealth(a))} max={100} /><Meter label="情分" v={Math.round(a.bond ?? 55)} max={100} /></div>
+      {a.ill && <div className="m-note m-kin-ill"><span><b>病着</b>　{yearName(a.ill)}得的，拖着容易没了。</span><button type="button" className="m-btn" disabled={s.phase !== 'plan' || s.assets.cash < doctorCost(s)} onClick={() => run((g) => cureAffair(g, a.id))}>请大夫（{money(doctorCost(s), s.year)}）</button></div>}
       <p className="m-muted">{bondWord(a.bond ?? 55)}。久不去会淡，淡透了会自己走。{a.temper && TEMPERS[a.temper] && `${a.temper}：${TEMPERS[a.temper]}。`}</p>
       {kids.length > 0 && (
         <section>

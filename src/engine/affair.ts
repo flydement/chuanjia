@@ -20,6 +20,8 @@ export const TEMPERS: Record<string, string> = {
 };
 export const looksWord = (n: number): string => (n >= 10 ? '容貌出众，见过的人都忘不掉' : n >= 9 ? '很漂亮' : n >= 8 ? '漂亮' : '清秀');
 export const pickPrice = (s: GameState, looks: number): number => (AFFAIR_START + Math.max(0, looks - 7) * 3) * factor(s);
+/** 街坊家成了亲的：要替对方了结夫家，开销是平常的四倍 */
+export const WIFE_TIMES = 4;
 export const affairHouse = (lv: number, year: number): string => (year >= 1950 ? ['租来的房子', '一套小公寓', '一套别墅'] : ['城外的租屋', '一处小院', '一座别院'])[lv];
 /** 1950–1979 年不许私下买房雇人 */
 export const affairOpen = (year: number): boolean => staffOpen('maid', year);
@@ -38,7 +40,7 @@ const affairSpend = (s: GameState, x: Affair): number => ([5, 7, 16][x.house] + 
 /** 每多一处，处处都多这么些走漏的几率 */
 export const LEAK_MORE = 0.07;
 /** 瞒得住瞒不住：自家宅院更隐蔽；家仆和孩子多了，嘴也多；多养一处，来回跑得更惹眼 */
-export const leakChance = (s: GameState, x: Affair): number => clamp(([0.22, 0.12, 0.08][x.house] + 0.03 * x.servants + 0.04 * affairKids(s, x).length + (x.shop ? 0.03 : 0)) * (x.temper === '温顺' ? 0.7 : x.temper === '泼辣' ? 1.3 : 1) + LEAK_MORE * (affairsOf(s).length - 1), 0, 0.75);
+export const leakChance = (s: GameState, x: Affair): number => clamp(([0.22, 0.12, 0.08][x.house] + 0.03 * x.servants + 0.04 * affairKids(s, x).length + (x.shop ? 0.03 : 0) + (x.left ? 0.08 : 0)) * (x.temper === '温顺' ? 0.7 : x.temper === '泼辣' ? 1.3 : 1) + LEAK_MORE * (affairsOf(s).length - 1), 0, 0.75);
 /** 今年至少有一处走漏的几率 */
 export const leakAny = (s: GameState): number => 1 - affairsOf(s).filter((x) => !x.known).reduce((p, x) => p * (1 - leakChance(s, x)), 1);
 /** 那边今年盼着的一件事：按年份定，不花随机数 */

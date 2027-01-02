@@ -88,10 +88,10 @@ export function settleNaturals(s: GameState): string[] {
   }
   return out;
 }
-/** 今年过世的生母：家里的人看生死簿；外头的人（断了往来的也算）按年纪、年代走 */
+/** 今年过世的生母：家里的人看生死簿；断了往来的按年纪、年代走。还养在外头的另算，见 ageAffairs */
 export function lostMums(s: GameState): { id: string; name: string; age?: number }[] {
   const out: { id: string; name: string; age?: number }[] = [];
-  for (const id of new Set([...affairsOf(s).map((x) => x.id), ...naturalsOf(s).map((n) => n.mum)])) {
+  for (const id of new Set(naturalsOf(s).map((n) => n.mum).filter((x) => !affairOf(s, x)))) {
     const kid = naturalsOf(s).find((n) => n.mum === id);
     const name = affairOf(s, id)?.name ?? kid?.mumName ?? byId(s, id)?.name ?? '生母';
     const m = byId(s, id);
