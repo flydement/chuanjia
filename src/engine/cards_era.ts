@@ -1,5 +1,5 @@
 import type { Card, Fx, GameState, Member, Opt } from './types';
-import { actor, ageOf, byId, flagYear, home, minors, spouseOf } from './state';
+import { actor, ageOf, byId, flagYear, home, minors, spouseOf, withHomeCache } from './state';
 
 type W = (s: GameState) => boolean;
 const O = (label: string, fx: Fx, r: string): Opt => ({ label, fx, r });
@@ -13,7 +13,7 @@ let kinCache: { s: GameState; list: Member[] } | null = null;
 export function withKinCache<T>(s: GameState, fn: () => T): T {
   kinCache = { s, list: findDescendants(s) };
   try {
-    return fn();
+    return withHomeCache(s, fn);
   } finally {
     kinCache = null;
   }

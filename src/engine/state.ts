@@ -3,7 +3,20 @@ import { GIVEN, SPOUSE_SURNAMES, SURNAMES, TRAITS, nameBand, costFactor } from '
 import { pick, ri, rnd, clamp } from './rng';
 
 export const ageOf = (s: GameState, m: Member): number => (m.alive ? s.year : (m.death ?? s.year)) - m.birth;
-export const byId = (s: GameState, id: string | null): Member | undefined => (id ? s.members.find((m) => m.id === id) : undefined);
+/** 编号 → 名册里的位置。每次取用都核对，名册增删过也不会拿错人 */
+const places = new WeakMap<Member[], Map<string, number>>();
+export const byId = (s: GameState, id: string | null): Member | undefined => {
+  if (!id) return undefined;
+  const list = s.members;
+  let ix = places.get(list);
+  if (!ix) places.set(list, (ix = new Map()));
+  const at = ix.get(id);
+  if (at !== undefined && list[at]?.id === id) return list[at];
+  const i = list.findIndex((m) => m.id === id);
+  if (i < 0) return undefined;
+  ix.set(id, i);
+  return list[i];
+};
 export const head = (s: GameState): Member => byId(s, s.headId)!;
 /** 实际当家的人：继承人未成年时由代管人顶上 */
 export const actor = (s: GameState): Member => {
@@ -14,7 +27,17 @@ export const actor = (s: GameState): Member => {
   return head(s);
 };
 export const alive = (s: GameState): Member[] => s.members.filter((m) => m.alive);
-export const home = (s: GameState): Member[] => s.members.filter((m) => m.alive && !m.away);
+let homeCache: { s: GameState; list: Member[] } | null = null;
+/** 一口气判断几百张卡时，“家里有谁”只算一次。fn 里不能改动家里的人 */
+export function withHomeCache<T>(s: GameState, fn: () => T): T {
+  homeCache = { s, list: home(s) };
+  try {
+    return fn();
+  } finally {
+    homeCache = null;
+  }
+}
+export const home = (s: GameState): Member[] => (homeCache?.s === s ? homeCache.list.slice() : s.members.filter((m) => m.alive && !m.away));
 export const spouseOf = (s: GameState, m: Member): Member | undefined => {
   const sp = byId(s, m.spouseId);
   return sp && sp.alive ? sp : undefined;

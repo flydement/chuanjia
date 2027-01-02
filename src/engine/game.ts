@@ -2515,6 +2515,7 @@ export function settleYear(s: GameState): void {
   }
   if (workLv(s, 'school')) for (const m of s.members) if (m.alive && m.away && !m.inLaw && ageOf(s, m) >= 6 && ageOf(s, m) <= 17 && chance(s, 0.06 * workLv(s, 'school'))) m.edu += 1;
   // 健康与死亡
+  const heirFam = s.heirlooms.reduce((x, h) => x + (h.effect.fam ?? 0), 0);
   for (const m of s.members) {
     if (!m.alive) continue;
     if (m.away) m.ill = undefined;
@@ -2522,7 +2523,6 @@ export function settleYear(s: GameState): void {
     const age = ageOf(s, m);
     const d = HEALTH_DELTA.find(([x]) => age <= x)![1];
     const adj = d === 0 ? 0 : Math.round(d * (m.away ? 0.4 : 0.55) * (1 - (m.talents.body - 6) * 0.1) + (rnd(s) < 0.4 ? 1 : 0));
-    const heirFam = s.heirlooms.reduce((x, h) => x + (h.effect.fam ?? 0), 0);
     m.health = clampHealth(m.health + adj + (s.assets.cash > 5 * f ? 1 : 0) + (m.away ? 0 : Math.min(2, heirFam)) + (age < 15 ? 1 : 0));
     if (m.flaw === '身体有隐疾') m.health = clampHealth(m.health - 2);
     if (m.flaw === '嗜赌' && chance(s, 0.3)) s.assets.cash = Math.max(0, s.assets.cash - 2 * f);
