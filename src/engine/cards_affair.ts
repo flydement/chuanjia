@@ -1,4 +1,4 @@
-import { AFFAIR_AGE, AFFAIR_START, bloodFor, cousinsOf, claimant, selfTie, fosterFor, tieOf, widowFor } from './affair';
+import { AFFAIR_AGE, AFFAIR_START, bloodFor, cousinsOf, wivesOf, claimant, selfTie, fosterFor, tieOf, widowFor } from './affair';
 import { actor, ageOf, factor, head, home, spouseOf } from './state';
 import type { Card, CardAlt, Fx, GameState, Member, Opt, TalentKey } from './types';
 
@@ -17,12 +17,12 @@ export const AFFAIR_CARDS: Card[] = [
     O('从此绕道走', { style: 'family' }, '你换了条路回家，路远些，心里踏实些。'),
     L('只当个朋友', 0.5, 'social', [{ talent: 'social' }, '话说在明处，两家后来还成了常来往的朋友。'], [{ rep: -4 }, '你没当回事，街坊却当了回事。']),
     O('在城外赁间屋，把人安置下', { affair: 'start', cash: -AFFAIR_START }, '钥匙有两把，一把在你袖子里。', AFFAIR_START),
-  ], { when: (s) => self(s) && !s.affair && ageOf(s, actor(s)) >= AFFAIR_AGE && ageOf(s, actor(s)) <= 60 && !!wifeOf(s) && s.assets.cash > 30 * factor(s), alts: [{ from: 1950, opts: [['从此绕道走', '你换了条路回家，路远些，心里踏实些。'], ['只当个朋友', '话说在明处，两家后来还成了常来往的朋友。'], ['在外头租间房，把人安置下', '钥匙有两把，一把藏在办公桌里。']] }] }),
+  ], { when: (s) => self(s) && !s.affairs?.length && ageOf(s, actor(s)) >= AFFAIR_AGE && ageOf(s, actor(s)) <= 60 && !!wifeOf(s) && s.assets.cash > 30 * factor(s), alts: [{ from: 1950, opts: [['从此绕道走', '你换了条路回家，路远些，心里踏实些。'], ['只当个朋友', '话说在明处，两家后来还成了常来往的朋友。'], ['在外头租间房，把人安置下', '钥匙有两把，一把藏在办公桌里。']] }] }),
   c('show', 22, '外头的人找上门来', '你在外头养着的人站在院门口，行李就搁在脚边，说不想再躲躲藏藏。', [
     O('开门，接进家里', { affair: 'home', rep: -2 }, '门开了，一院子的人都没有说话。'),
     O('当面说清，从此断了', { affair: 'end', cash: -8, rep: -1 }, '你给了一笔安家的钱，看着那人走出了巷子。'),
     L('哄回去，慢慢再说', 0.45, 'social', [{}, '好说歹说，总算把人送了回去。'], [{ rep: -6, affair: 'leak' }, '话没说完，家里人已经站在了门里。']),
-  ], { when: (s) => self(s) && s.affair?.of === actor(s).id }),
+  ], { when: (s) => self(s) && s.affairs?.[0]?.of === actor(s).id }),
   c('claim', 26, '门口来认亲的人', '门口站着一个人，手里攥着半块旧玉，说自己是你家留在外头的骨肉。另外半块，就压在家里的箱底。', [
     O('认下，写进家谱', { natural: 'take', rep: -2, style: 'family' }, '你在家谱上添了一行字，墨迹干得很慢。'),
     O('给一笔钱，请回', { natural: 'drop', cash: -12, rep: -1 }, '那人把钱放在石阶上，只带走了那半块玉。', 12),
@@ -63,7 +63,7 @@ export const AFFAIR_CARDS: Card[] = [
     O('备一份钱，送{who}回娘家', { cash: -6, who: { away: true } }, '{who}收下了钱，临走在父亲的牌位前站了很久。'),
     O('这份名分，谁也没守住', { who: { tie: 'step' } }, '父亲的牌位就在隔壁。你们说话的声音，压得比风还低。'),
   ], { cast: (s) => (self(s) ? home(s).filter((m) => selfTie(s, m, 'step')) : []) }),
-  c('cousin', 5, '{who}来信了', '表亲{who}来了一封信，说的都是小时候的事，末尾一句写了又涂掉，对着光还能认出来。', [
+  c('cousin', 3, '{who}来信了', '表亲{who}来了一封信，说的都是小时候的事，末尾一句写了又涂掉，对着光还能认出来。', [
     O('回一封客气的信', { rep: 1 }, '信写得周全，连落款都挑不出毛病。往后来信渐渐少了。'),
     O('把信收进箱底，不回', { health: -1 }, '许多年后有人翻出来，问你这是谁写的，你说忘了。'),
     O('约在老地方见一面', { who: { tie: 'cousin' } }, '你们从小就认得那条路，闭着眼也走得到。'),
@@ -78,7 +78,17 @@ export const AFFAIR_CARDS: Card[] = [
     L('关起门来，把利害说清', 0.5, 'social', [{ style: 'family' }, '话说得很重，两个人都跪下了。往后再没有出过岔子。'], [{ rep: -4, fam: -2 }, '墙外有耳，闲话传了半条街，好在没有人拿得出凭据。']),
     O('装作什么也没看见', { who: { tie: 'blood' } }, '你转身走开，脚步放得很轻。有些事，看见了就再也忘不掉。'),
   ], { cast: (s) => (self(s) ? home(s).filter((m) => m.id !== s.headId && !m.spouseId && !!bloodFor(s, m) && bloodFor(s, m)!.id !== s.headId) : []) }),
-  c('foster', 30, '{who}和一道长大的人', '{who}是抱养来的，和你家亲生的孩子一道长大，没有血缘。如今两人都成年了，忽然一起跪在你面前，说想结为夫妻。', [
+  c('aunt', 5, '{who}留的那盏灯', '{who}嫁进族里这些年，论辈分你要低头行礼，论年纪其实差不了多少。天黑了你送东西过去，灯一直留到你走。', [
+    O('放下东西就走，礼数做足', { rep: 1, style: 'family' }, '你在门外行了礼，没有进屋。往后东西都托人送去。'),
+    O('逢年过节，叫上一大家子同去', { cash: -1, rep: 1 }, '人一多，话就好说了。那盏灯再没有单独为谁留过。'),
+    O('坐到灯油燃尽', { who: { tie: 'aunt' } }, '辈分隔着一层，这层纸一旦破了，族里谁也不会替你们说话。'),
+  ], { cast: (s) => (self(s) ? wivesOf(s, 'aunt') : []) }),
+  c('nwife', 5, '{who}来借米', '{who}嫁进族里没有几年，日子过得冷清，隔些天就来借一回米。米借了又还，还了又借，缸里其实从没有空过。', [
+    O('叫全家都在的时候来拿', { rep: 1, style: 'family' }, '往后院门大开着，米一升一升量得清清楚楚。'),
+    O('送一石米去，免得再跑', { cash: -3, rep: 1 }, '{who}看着那石米，说了声谢，很久没有再来。'),
+    O('米缸旁边，多说了几句话', { who: { tie: 'nwife' } }, '论辈分，你是长辈。正因为是长辈，这件事更见不得光。'),
+  ], { cast: (s) => (self(s) ? wivesOf(s, 'nwife') : []) }),
+  c('foster', 30, '{who}和一道长大的人', '{who}是抱养来的，和家里亲生的一道长大，没有血缘。如今两人都成年了，忽然一起跪在你面前，说想成亲。', [
     O('没有血缘，成全他们', { rep: -4, who: { wed: 'foster' }, style: 'family' }, '喜酒只摆了一桌。改口的时候，两个人都红了眼圈。'),
     O('不成亲，由他们私下来往', { who: { tie: 'foster' } }, '人前他们还是兄妹相称，只是谁都不再提说亲的事。'),
     O('让{who}出去闯几年再说', { who: { away: true, talent: 'social' } }, '{who}背着包袱走了，每个月都有信来，信封上写着两个人的名字。'),

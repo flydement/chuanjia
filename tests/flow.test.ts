@@ -80,9 +80,10 @@ describe('界面流程辅助', () => {
     const s = newGame(3, 'm');
     act(s, 'match');
     const ap = s.ap;
-    const t = s.suitors[2];
+    const was = s.suitors.map((x) => x.revealed);
+    const t = s.suitors.find((x) => !x.revealed)!;
     askSuitor(s, t.id);
-    expect(s.suitors.map((x) => x.revealed)).toEqual([false, false, true]);
+    expect(s.suitors.map((x) => x.revealed)).toEqual(s.suitors.map((x, i) => was[i] || x.id === t.id));
     expect(s.ap).toBe(ap - 1);
     expect(askSuitor(s, t.id)).toMatch(/已经打听/);
     expect(s.ap).toBe(ap - 1);
@@ -144,7 +145,7 @@ describe('月度行动与邻里旁支', () => {
   it('左邻右舍可串门、搭伙、周转，家族旁支可走动', () => {
     const s = newGame(12, 'f');
     const nbs = ensureNeighbors(s);
-    expect(nbs.length).toBe(4);
+    expect(nbs.length).toBe(8);
     const nb = nbs[0];
     const r0 = nb.relation;
     visitNeighbor(s, nb.id);

@@ -21,7 +21,7 @@ const outKid = (a = 18): Cast => own((s) => s.members.filter((m) => m.alive && m
 
 interface More { cast?: Cast; when?: (s: GameState) => boolean; alts?: CardAlt[] }
 const c = (id: string, [a, b]: [number, number], weight: number, title: string, text: string, options: Opt[], more: More = {}): Card => ({
-  id: `l_${id}`, kind: 'gen', decade: '家事', tags: ['家事'], weight, title, text, options, cast: more.cast, alts: more.alts,
+  span: [a, b], id: `l_${id}`, kind: 'gen', decade: '家事', tags: ['家事'], weight, title, text, options, cast: more.cast, alts: more.alts,
   when: (s) => s.year >= a && s.year <= b && (!more.when || more.when(s)) && (!more.cast || more.cast(s).length > 0),
 });
 const ALL: [number, number] = [1, 2026];

@@ -1,3 +1,4 @@
+import { closeness as close } from './street';
 import { degLv, examShut, recommendEra, tierName } from './exam';
 import { gateOf, rankOn } from './rank';
 import { clamp } from './rng';
@@ -14,7 +15,6 @@ const works = (s: GameState): number => WORK_IDS.reduce((n, id) => n + workLv(s,
 const topDeg = (s: GameState): number => Math.max(0, ...home(s).map(degLv));
 const grandkids = (s: GameState, h: Member): number => new Set(kidsOf(s, h).flatMap((k) => kidsOf(s, k)).filter((m) => m.alive).map((m) => m.id)).size;
 const bestKid = (s: GameState): number => Math.max(0, ...home(s).filter((m) => !m.inLaw && m.id !== s.headId && m.birth > head(s).birth).map((m) => m.edu));
-const close = (s: GameState): number => (s.neighbors?.length ? s.neighbors.reduce((n, x) => n + x.relation, 0) / s.neighbors.length : 0);
 
 interface Def {
   now: (s: GameState) => number;
@@ -51,7 +51,7 @@ const DEFS: Record<VowKind, Def> = {
     now: works, aim: (s) => (s.year < 1930 && wealth(s) > 250 && works(s) < 16 && WORK_IDS.some((id) => workOpen(id, s.year)) ? works(s) + 2 : null),
     dead: (s) => s.year >= 1950, text: (s, n) => `再替族里办 ${Math.max(1, n - works(s))} 件事`, how: '在“商街”的“族产”里办',
   },
-  close: { now: close, aim: (s) => (close(s) < 60 ? 70 : null), text: (_, n) => `街坊平均好感到 ${n}`, how: '常去“街坊”页走动' },
+  close: { now: close, aim: (s) => (close(s) < 60 ? 70 : null), text: (_, n) => `最熟的四家街坊平均好感到 ${n}`, how: '常去“街坊”页走动' },
   debt: { now: (s) => (s.assets.debt > 0 ? 0 : 1), aim: (s) => (s.assets.debt > 5 * factor(s) ? 1 : null), text: () => '还清家里的债', how: '在“家产”页还' },
 };
 export const vowText = (s: GameState, v: Vow): string => (v.done ? v.said ?? '' : DEFS[v.kind].text(s, v.target));

@@ -227,7 +227,7 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
         {ORDER_IDS.filter((id) => orderOpen(id, s.year)).map((id) => (
           <label key={id}><input type="checkbox" checked={!!s.orders?.[id]} onChange={(e) => { const on = e.target.checked; run((g) => setOrder(g, id, on)); }} /><b>{ORDER_TEXT[id][0]}</b><small>{ORDER_TEXT[id][1]}</small></label>
         ))}
-        <p className="p-empty">每年结岁前照办。后三样办完，手头至少还留 {money(keepOf(s), s.year)}；有债时先还债，不添田、不存钱。</p>
+        <p className="p-empty">每年结岁前照办。除了请大夫，别的办完，手头至少还留 {money(keepOf(s), s.year)}；有债时先还债，不添田、不存钱。</p>
       </details>
       {s.monthLog && s.monthLog.length > 0 && (
         <section className="p-mlog" aria-label="今年手记">

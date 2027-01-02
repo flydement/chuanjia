@@ -46,7 +46,7 @@ describe('毛病和夫妻情分', () => {
     mendFlaw(s, w.id);
     expect(s.ap).toBe(ap - 1);
     w.flaw = '脾气差';
-    expect(mendWhy(s, w)).toBe('今年已经试过了');
+    expect(mendWhy(s, w)).toBeNull();
     const b = w.bond!;
     keepCompany(s, w.id);
     expect(w.bond).toBe(Math.min(100, b + 8));

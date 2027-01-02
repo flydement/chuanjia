@@ -53,7 +53,8 @@ export function checkInvariants(s: GameState): string[] {
     names.set(m.name, (names.get(m.name) ?? 0) + 1);
     if (m.inLaw && m.birth >= 1368 && m.name.length < 3 && !/[\u4e00-\u9fa5]{2}[\u4e00-\u9fa5]/.test(m.name)) bad.push(`${tag(m)} 入门配偶名字太短`);
     if (m.name.includes('氏·')) bad.push(`${tag(m)} 名字带“氏·”`);
-    if (!m.away && ageOf(s, m) < 18 && m.origin === 'birth' && m.parents.length === 2 && m.parents.every((p) => by.get(p)?.alive && by.get(p)?.away)) bad.push(`${tag(m)} 父母都外迁了，孩子却在家`);
+    // 爹娘先后改嫁、另娶离开本家的，孩子由本家养着，不算
+    if (!m.away && ageOf(s, m) < 18 && m.origin === 'birth' && m.parents.length === 2 && m.parents.every((p) => by.get(p)?.alive && by.get(p)?.away) && !m.parents.every((p) => by.get(p)?.rewed)) bad.push(`${tag(m)} 父母都外迁了，孩子却在家`);
   }
   for (const [n, c] of names) if (c > 1) bad.push(`${s.year}年 在世重名：${n}×${c}`);
   if (s.regentId && !by.get(s.regentId)?.alive) bad.push(`${s.year}年 代管人已去世却还挂着`);

@@ -255,7 +255,8 @@
 /* 窄屏：贴在底部操作栏上方，不随页面走，也不被它盖住 */
 @media (max-width:900px){.p-pop{position:fixed;left:8px;right:8px;bottom:calc(76px + env(safe-area-inset-bottom));max-height:min(56vh,calc(100vh - 150px));z-index:7}.p-x{width:44px;height:44px}}
 .p-kin{display:grid;grid-template-columns:3em 1fr;gap:4px 8px;align-items:center;margin:8px 0;font-size:13px}
-.p-kin>span{color:var(--c3)}
+.p-kin>span{color:var(--c3);white-space:nowrap}
+.p-pop .p-x{border-radius:10px}
 .p-kin>div{display:flex;flex-wrap:wrap;gap:5px}
 .p-kin button{min-height:32px;padding:3px 9px;font-size:13px;border-radius:9px;border:2px solid var(--c2);background:var(--c1);color:var(--c4);box-shadow:none}
 .p-kin button.dead{border-style:dotted}
@@ -295,3 +296,10 @@
 .p-out-btn{width:100%;padding:6px;border:2px solid var(--c2);border-radius:10px;background:var(--c0);color:var(--c4);text-align:left;align-items:center;cursor:pointer}
 .p-out-btn b{display:block;font-size:15px}
 .p-out-btn small{opacity:.85}
+.p-nb-btn{display:flex;gap:10px;width:100%;text-align:left;cursor:pointer;color:inherit;font:inherit;align-items:flex-start}
+.nb-log{margin:0 0 8px;padding:0;list-style:none;font-size:13px;line-height:1.7}
+.nb-folk{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:8px 0;padding:0;list-style:none}
+.nb-folk li{display:flex;gap:8px;align-items:flex-start;min-width:0}
+.nb-folk b,.nb-folk small{display:block}
+.villa-pick{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.villa-pick .on{background:var(--c3);color:var(--on3);font-weight:700}

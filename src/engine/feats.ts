@@ -1,3 +1,4 @@
+import { closeness as close } from './street';
 import { HOOKED } from './fun';
 import { officialsOf, RANK_MAX, rankOf, rankOn } from './rank';
 import { ageOf, alive, factor, home, startOf, totalGen, wealth } from './state';
@@ -8,7 +9,6 @@ export interface Feat { id: string; group: string; title: string; desc: string; 
 const any = (s: GameState, f: (m: Member) => boolean): boolean => s.members.some(f);
 const works = (s: GameState): number[] => Object.values(s.assets.works ?? {}).map((x) => x ?? 0);
 const staff = (s: GameState): number => Object.values(s.assets.staff ?? {}).reduce((a, b) => a + (b ?? 0), 0);
-const close = (s: GameState): number => (s.neighbors?.length ? s.neighbors.reduce((n, x) => n + x.relation, 0) / s.neighbors.length : 0);
 /** 家里同时住着几辈人 */
 export function roofGens(s: GameState): number {
   const list = home(s);
@@ -47,7 +47,7 @@ export const FEATS: Feat[] = [
   { id: 'post3', group: '功名', title: '位列朝堂', desc: '家里有人做到京官（宋以前叫朝官）', test: (s) => any(s, (m) => m.job === 'guan' && (m.post ?? 0) >= 3) },
   { id: 'guan3', group: '功名', title: '三代为官', desc: '出过三位做官的当家人', test: (s) => officialsOf(s) >= 3 },
   { id: 'gate', group: '功名', title: '门第极盛', desc: '门第到最高一等', test: (s) => rankOn(s) && rankOf(s) >= RANK_MAX },
-  { id: 'neighbor', group: '名望', title: '邻里交好', desc: '街坊平均好感到 65', test: (s) => close(s) >= 65 },
+  { id: 'neighbor', group: '名望', title: '邻里交好', desc: '最熟的四家街坊平均好感到 65', test: (s) => close(s) >= 65 },
   { id: 'rep', group: '名望', title: '有口皆碑', desc: '名声满 100', test: (s) => s.rep >= 100 },
   { id: 'work', group: '名望', title: '替族里办事', desc: '办起一样族产', test: (s) => works(s).some((x) => x >= 1) },
   { id: 'works', group: '名望', title: '泽被乡里', desc: '四样族产都办到三级', test: (s) => works(s).filter((x) => x >= 3).length >= 4 },

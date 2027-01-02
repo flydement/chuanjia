@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { grainOf, runOrders, setOrder, settleYear } from '../src/engine/game';
+import { fillGrain, fillLots, grainOf, runOrders, setOrder, settleYear } from '../src/engine/game';
 import { playYear, STRATEGIES } from '../src/engine/bot';
-import { harvestOf } from '../src/engine/harvest';
+import { grainPrice, harvestOf } from '../src/engine/harvest';
 import { keepOf, ORDER_IDS } from '../src/engine/orders';
 import { landFull, staffOf } from '../src/engine/staff';
 import { deserializeSave, serializeSave } from '../src/engine/save';
@@ -14,6 +14,19 @@ const at = (year: number, cash = 1000): GameState => { const s = newGame(3, 'm',
 const yearOf = (ok: (h: number) => boolean): GameState => { for (let y = 1400; ; y++) if (ok(harvestOf({ seed: 3, year: y }))) return at(y); };
 
 describe('交代下去的事', () => {
+  it('粮仓自动补满：平年也买；粮贵的年份不买；钱不多只补一部分，手头留够', () => {
+    const go = (s: GameState): number => { setOrder(s, 'fill', true); runOrders(s); return grainOf(s); };
+    const s = yearOf((h) => h === 2);
+    expect(go(s)).toBe(300);
+    expect(go(yearOf((h) => h >= 3))).toBe(0);
+    const t = yearOf((h) => h === 2);
+    t.assets.cash = keepOf(t) + 60 * grainPrice(t);
+    expect(go(t)).toBe(50);
+    expect(t.assets.cash).toBeGreaterThanOrEqual(keepOf(t));
+    const u = yearOf((h) => h === 2);
+    fillGrain(u);
+    expect([grainOf(u), fillLots(u)]).toEqual([300, 0]);
+  });
   it('没交代就什么也不动；存档里留得住', () => {
     const s = at(1500);
     const was = JSON.stringify([s.assets, s.rng]);

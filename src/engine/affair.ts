@@ -25,32 +25,44 @@ export const affairHouse = (lv: number, year: number): string => (year >= 1950 ?
 export const affairOpen = (year: number): boolean => staffOpen('maid', year);
 export const housePriceOf = (s: GameState, lv: number): number => [0, 40, 150][lv] * factor(s);
 export const naturalsOf = (s: GameState): Natural[] => s.natural ?? [];
-export const affairKids = (s: GameState): Natural[] => naturalsOf(s).filter((n) => n.mum === s.affair?.id);
-export const affairCost = (s: GameState): number => (s.affair ? ([5, 7, 16][s.affair.house] + 1.5 * s.affair.servants + 1.5 * affairKids(s).filter((n) => s.year - n.birth < 18).length) * (s.affair.temper === '会过日子' ? 0.75 : s.affair.temper === '爱排场' ? 1.3 : 1) * factor(s) : 0);
-/** 瞒得住瞒不住：自家宅院更隐蔽，家仆和孩子多了，嘴也多 */
-export const leakChance = (s: GameState): number => (s.affair ? clamp(([0.22, 0.12, 0.08][s.affair.house] + 0.03 * s.affair.servants + 0.04 * affairKids(s).length) * (s.affair.temper === '温顺' ? 0.7 : s.affair.temper === '泼辣' ? 1.3 : 1), 0, 0.6) : 0);
+/** 外头可以不止一处，但处处都添风险 */
+export const AFFAIR_MAX = 4;
+export const affairsOf = (s: GameState): Affair[] => s.affairs ?? [];
+/** 不指明哪一位时，就是最早的那位 */
+export const affairOf = (s: GameState, id?: string): Affair | undefined => (id ? affairsOf(s).find((x) => x.id === id) : affairsOf(s)[0]);
+export const affairKids = (s: GameState, x: Affair): Natural[] => naturalsOf(s).filter((n) => n.mum === x.id);
+export const affairCost = (s: GameState, x: Affair): number => ([5, 7, 16][x.house] + 1.5 * x.servants + 1.5 * affairKids(s, x).filter((n) => s.year - n.birth < 18).length) * (x.temper === '会过日子' ? 0.75 : x.temper === '爱排场' ? 1.3 : 1) * factor(s);
+/** 每多一处，处处都多这么些走漏的几率 */
+export const LEAK_MORE = 0.07;
+/** 瞒得住瞒不住：自家宅院更隐蔽；家仆和孩子多了，嘴也多；多养一处，来回跑得更惹眼 */
+export const leakChance = (s: GameState, x: Affair): number => clamp(([0.22, 0.12, 0.08][x.house] + 0.03 * x.servants + 0.04 * affairKids(s, x).length) * (x.temper === '温顺' ? 0.7 : x.temper === '泼辣' ? 1.3 : 1) + LEAK_MORE * (affairsOf(s).length - 1), 0, 0.75);
+/** 今年至少有一处走漏的几率 */
+export const leakAny = (s: GameState): number => 1 - affairsOf(s).filter((x) => !x.known).reduce((p, x) => p * (1 - leakChance(s, x)), 1);
 export const affairWord = (year: number): string => (year >= 1950 ? '婚外的人' : '外室');
 
 /** 来认亲的：孩子大了，外头又没了依靠 */
-export const claimant = (s: GameState): Natural | undefined => (s.affair ? undefined : naturalsOf(s).filter((n) => s.year - n.birth >= 12 && s.year - n.birth <= 45 && byId(s, n.dad)).sort((a, b) => a.birth - b.birth)[0]);
+export const claimant = (s: GameState): Natural | undefined => naturalsOf(s).filter((n) => !affairOf(s, n.mum) && s.year - n.birth >= 12 && s.year - n.birth <= 45 && byId(s, n.dad)).sort((a, b) => a.birth - b.birth)[0];
 
 /** 外头那一家一年里的添丁、夭折和读书；返回要说的话 */
 export function settleNaturals(s: GameState): string[] {
   const out: string[] = [];
-  const a = s.affair;
-  const cared = (n: Natural): boolean => !!a && n.mum === a.id && a.servants > 0;
   s.natural = naturalsOf(s).filter((n) => {
     if (!byId(s, n.dad)) return false;
     const age = s.year - n.birth;
     if (age > 45) return false;
-    if (age >= 6 && age <= 17 && chance(s, (cared(n) && a!.house > 0 ? 0.6 : 0.2) + (a && n.mum === a.id && a.temper === '知书达理' ? 0.35 : 0))) n.edu += 1;
-    const risk = (age < 3 ? 0.1 : age < 15 ? 0.015 : 0.01) * (s.year < 1900 ? 1 : 0.3) * (cared(n) ? 0.5 : 1);
+    const a = affairOf(s, n.mum);
+    const cared = !!a && a.servants > 0;
+    if (age >= 6 && age <= 17 && chance(s, (cared && a.house > 0 ? 0.6 : 0.2) + (a?.temper === '知书达理' ? 0.35 : 0))) n.edu += 1;
+    const risk = (age < 3 ? 0.1 : age < 15 ? 0.015 : 0.01) * (s.year < 1900 ? 1 : 0.3) * (cared ? 0.5 : 1);
     if (!chance(s, risk)) return true;
-    if (a && n.mum === a.id) out.push('外头的孩子没留住一个。');
+    if (a) out.push('外头的孩子没留住一个。');
     return false;
   });
   const man = actor(s);
-  if (a && man.sex === 'm' && ageOf(s, man) <= 65 && s.year - a.birth >= 18 && s.year - a.birth <= 42 && affairKids(s).length < (s.year >= 1980 ? 2 : 4) && chance(s, 0.08 + (a.bond ?? 55) * 0.0022)) {
+  if (man.sex !== 'm' || ageOf(s, man) > 65) return out;
+  for (const a of affairsOf(s)) {
+    const age = s.year - a.birth;
+    if (age < 18 || age > 42 || affairKids(s, a).length >= (s.year >= 1980 ? 2 : 4) || !chance(s, 0.08 + (a.bond ?? 55) * 0.0022)) continue;
     const n: Natural = { id: `n${s.nextId++}`, mum: a.id, dad: man.id, sex: chance(s, 0.5) ? 'm' : 'f', birth: s.year, edu: 0 };
     s.natural.push(n);
     out.push(`${a.name}在外头生了个${n.sex === 'm' ? '儿子' : '女儿'}，还没有上家谱。`);
@@ -77,14 +89,15 @@ export function fosterFor(s: GameState, m: Member): Member | undefined {
 }
 
 // ——— 不成亲、只私下来往 ———
-export const TIE_NAME: Record<Tie['kind'], string> = { widow: '叔嫂私情', foster: '养兄妹私情', inlaw: '公媳私情', blood: '血亲私情', sister: '叔伯与弟兄媳妇的私情', step: '与庶母的私情', cousin: '表亲私情', clan: '堂亲私情' };
+export const TIE_NAME: Record<Tie['kind'], string> = { widow: '叔嫂私情', foster: '养兄妹私情', inlaw: '公媳私情', blood: '血亲私情', sister: '叔伯与弟兄媳妇的私情', step: '与庶母的私情', cousin: '表亲私情', clan: '堂亲私情', aunt: '与婶母、舅母辈的私情', nwife: '与侄甥媳妇的私情', far: '族亲私情' };
 /** 传开时掉的名声、门第。血亲另算：名誉扫地 */
-export const TIE_COST: Record<Tie['kind'], [number, number]> = { widow: [7, 5], foster: [7, 5], inlaw: [12, 10], blood: [0, 0], sister: [9, 7], step: [14, 12], cousin: [4, 2], clan: [10, 8] };
+export const TIE_COST: Record<Tie['kind'], [number, number]> = { widow: [7, 5], foster: [7, 5], inlaw: [12, 10], blood: [0, 0], sister: [9, 7], step: [14, 12], cousin: [4, 2], clan: [10, 8], aunt: [12, 10], nwife: [12, 10], far: [8, 6] };
 /** 不能成亲的缘故；能成亲的返回 null */
 export function tieBar(t: Tie, year: number): string | null {
-  if (t.kind === 'inlaw' || t.kind === 'step') return '名分在，不能成亲';
+  if (t.kind === 'inlaw' || t.kind === 'step' || t.kind === 'aunt' || t.kind === 'nwife') return '名分在，不能成亲';
   if (t.kind === 'blood') return '血亲不能成亲';
   if (t.kind === 'clan') return '同族不能成亲';
+  if (t.kind === 'far') return '族里不答应';
   if (t.kind === 'cousin' && year >= 1981) return '近亲不许成亲';
   return null;
 }
@@ -101,7 +114,41 @@ export function bloodFor(s: GameState, m: Member): Member | undefined {
   return all.find((x) => x.id === s.headId) ?? all.find((x) => !x.away);
 }
 /** 同住一个院子，比外头更难瞒；另置了宅院就好些 */
-export const tieLeak = (t: Tie): number => (t.house ? 0.08 : 0.2);
+/** 一年里传开的几率；当家人牵扯得越多（别处的私情、外头安置的人），处处都更容易漏 */
+export const tieLeak = (t: Tie, s?: GameState): number => {
+  const me = s && actor(s).id;
+  const more = s && (t.a === me || t.b === me) ? tiesOf(s).filter((x) => x !== t && (x.a === me || x.b === me)).length + affairsOf(s).length : 0;
+  return Math.min(0.75, (t.house ? 0.08 : 0.2) + LEAK_MORE * more);
+};
+/**
+ * 当家人和这位异性算哪一种牵扯；null 是不行。
+ * 一律双方成年。直系血亲（父母祖辈、儿女孙辈）、有血缘的侄甥辈、自己家养大的晚辈、带大自己的长辈都不算。
+ */
+export function tieKind(s: GameState, m: Member): Tie['kind'] | null {
+  const a = actor(s);
+  if (!m.alive || m.rewed || m.id === a.id || m.id === s.regentId || m.sex === a.sex || m.spouseId === a.id || a.spouseId === m.id || tieOf(s, m.id)) return null;
+  if (ageOf(s, a) < 18 || ageOf(s, m) < 18 || ageOf(s, a) > 65 || ageOf(s, m) > 60) return null;
+  const shares = (x: Member, y: Member): boolean => x.parents.some((p) => y.parents.includes(p));
+  const mate = byId(s, m.spouseId);
+  if (m.parents.includes(a.id) || a.parents.includes(m.id) || (!!a.spouseId && m.parents.includes(a.spouseId))) return null;
+  if (!m.inLaw) {
+    if (a.inLaw) return null;
+    // 当家人接手时还没成年的弟妹，是当家人拉扯大的
+    if (shares(a, m) && a.id === s.headId && s.headStartYear - m.birth < 18) return null;
+    if (shares(a, m)) return a.origin === 'birth' && m.origin === 'birth' ? 'blood' : 'foster';
+    const r = relationLabel(s, m);
+    return /^堂[哥姐弟妹]$/.test(r) ? 'clan' : /^表[哥姐弟妹]$/.test(r) ? 'cousin' : null;
+  }
+  if (!mate || ageOf(s, m) < 20) return null;
+  // 嫁进（入赘）来时当家人还小的父辈配偶，算是带大他的
+  if (a.parents.includes(mate.id)) return m.concubine && !mate.alive && Math.abs(m.birth - a.birth) <= 10 ? 'step' : null;
+  if (mate.parents.includes(a.id) || (!!a.spouseId && mate.parents.includes(a.spouseId))) return 'inlaw';
+  if (shares(a, mate)) return mate.alive ? 'sister' : 'widow';
+  const up = a.parents.flatMap((p) => byId(s, p)?.parents ?? []);
+  if (mate.parents.some((p) => up.includes(p))) return Math.abs(m.birth - a.birth) <= 20 ? 'aunt' : null;
+  if (mate.parents.some((p) => { const q = byId(s, p); return !!q && shares(a, q); })) return 'nwife';
+  return 'far';
+}
 export const tieHouseCost = (s: GameState): number => housePriceOf(s, 1);
 export const tieUpkeep = (s: GameState): number => 4 * factor(s);
 /** 当家人自己和这位家人能不能扯上私情：弟兄的媳妇、父亲过世后的庶母、平辈的表亲堂亲。晚辈一律不算 */
@@ -125,6 +172,21 @@ export function cousinsOf(s: GameState, kind: 'cousin' | 'clan'): Member[] {
   if (!gp.size) return [];
   const uncles = new Set(s.members.filter((m) => !a.parents.includes(m.id) && m.parents.some((p) => gp.has(p))).map((m) => m.id));
   return uncles.size ? s.members.filter((m) => m.alive && m.parents.some((p) => uncles.has(p)) && selfTie(s, m, kind)) : [];
+}
+/** 因亲事进了族里的：伯叔舅家的（aunt）、侄子外甥家的（nwife），守寡的也算。都没有血缘，都要成年 */
+export function wivesOf(s: GameState, kind: 'aunt' | 'nwife'): Member[] {
+  const a = actor(s);
+  if (a.sex !== 'm' || a.inLaw || !a.parents.length || ageOf(s, a) < 18 || ageOf(s, a) > 60 || tieOf(s, a.id)) return [];
+  const up = new Set(a.parents.flatMap((p) => byId(s, p)?.parents ?? []));
+  const sibs = kind === 'nwife' ? new Set(s.members.filter((m) => m.id !== a.id && m.parents.some((p) => a.parents.includes(p))).map((m) => m.id)) : up;
+  if (!sibs.size) return [];
+  return s.members.filter((m) => {
+    if (!m.alive || !m.inLaw || m.sex !== 'f' || m.rewed || m.concubine || !m.spouseId || a.parents.includes(m.id) || m.id === s.regentId) return false;
+    const age = ageOf(s, m);
+    if (age < 20 || age > 50 || Math.abs(m.birth - a.birth) > (kind === 'aunt' ? 15 : 25) || tieOf(s, m.id)) return false;
+    const mate = byId(s, m.spouseId);
+    return !!mate && !a.parents.includes(mate.id) && mate.id !== a.id && mate.parents.some((p) => sibs.has(p));
+  });
 }
 /** 搬去别处住的那一位：不能是当家人、代管人 */
 export const tieMover = (s: GameState, t: Tie): Member | undefined => [t.a, t.b].filter((id) => id !== s.headId && id !== s.regentId).map((id) => byId(s, id)).find((m) => !!m?.alive && !byId(s, m.spouseId)?.alive);

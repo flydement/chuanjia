@@ -1,23 +1,21 @@
 import { jobTitle } from '../engine/exam';
-import type { JSX } from 'react';
+import { useState, type JSX } from 'react';
+import { closeness, folkAge, knownAffair, mateOf, newsText } from '../engine/street';
 import type { GameState } from '../engine/types';
 import {
-  borrowNeighbor,
   branchHouses,
   branchMembers,
   type BranchHouse,
   currentMonth,
   ensureNeighbors,
-  tradeNeighbor,
   visitBranch,
-  visitNeighbor,
 } from '../engine/game';
-import { ageOf, factor } from '../engine/state';
+import { ageOf } from '../engine/state';
 import { bereft, kinTitle, lateText, relationLabel } from '../engine/relations';
 
 import { PortraitFrame } from './PortraitFrame';
 import { Bar } from './HomeTab';
-import { eduName, money } from './format';
+import { eduName } from './format';
 import type { Modal, Run } from './types';
 import './panel.css';
 
@@ -38,9 +36,10 @@ export function Neighbors({ s, run, open }: { s: GameState; run: Run; open: (m: 
   const nbs = ensureNeighbors(s);
   const branches = branchMembers(s);
   const noAp = s.phase !== 'plan' || s.ap < 1;
-  const f = factor(s);
   const month = currentMonth(s);
-  const avgRel = nbs.length ? Math.round(nbs.reduce((sum, x) => sum + x.relation, 0) / nbs.length) : 0;
+  const avgRel = Math.round(closeness(s));
+  const [all, setAll] = useState(false);
+  const news = [...(s.street?.news ?? [])].reverse();
   const closeCount = nbs.filter((x) => x.relation >= 60).length;
 
   const houses = branchHouses(s);
@@ -69,58 +68,36 @@ export function Neighbors({ s, run, open }: { s: GameState; run: Run; open: (m: 
         <span className="p-chip">{month}月 · 余 {s.ap} 月</span>
       </div>
       <div className="p-stats">
-        <div><small>邻里平均好感</small><b>{avgRel}</b></div>
+        <div><small>最熟四家好感</small><b>{avgRel}</b></div>
         <div><small>热络知交</small><b>{closeCount} / {nbs.length}</b></div>
         <div><small>旁支亲眷</small><b>{houses.length} 户 {branches.length} 人</b></div>
       </div>
-      <p className="p-empty">远亲不如近邻。串门送礼涨好感，熟了能搭伙生财，急难时还能周转一笔不计息的现钱。</p>
+      <p className="p-empty">远亲不如近邻。串门送礼涨好感，熟了能搭伙生财，急难时还能周转一笔不计息的现钱。点一户，看他家的人和事；交情到 50，说亲时他家的单身人也会来。</p>
+
+      <h4 className="p-h4">街上新闻</h4>
+      {news.length ? <ul className="nb-log">{(all ? news : news.slice(0, 4)).map((x, i) => <li key={i}>{newsText(x)}</li>)}</ul> : <p className="p-empty">眼下太平，没什么新鲜事。</p>}
+      {news.length > 4 && <button type="button" className="p-btn ghost" onClick={() => setAll(!all)}>{all ? '收起' : `还有 ${news.length - 4} 条`}</button>}
 
       <ul className="p-cards">
-        {nbs.map((n) => (
-          <li key={n.id} className="p-item p-nbcard">
-            <div className="p-mcard-btn" style={{ border: 0, padding: 0, background: 'transparent' }}>
-              <PortraitFrame sex={n.sex} age={n.age} year={s.year} name={n.name} size="sm" usePortrait={false} seed={n.id} monogram={n.familyName} />
-              <div className="p-mcard-body">
-                <div className="p-mcard-name">
-                  <b>{n.name}</b>
-                  <i className="p-rel">{n.role}</i>
-                  <i className="p-seal">{relWord(n.relation)}</i>
-                </div>
-                <span className="p-mcard-sub">{n.age}岁 · {n.desc}</span>
-                <Bar label="好感" value={n.relation} max={100} text={`${n.relation}`} tone={relTone(n.relation)} />
-              </div>
-            </div>
-            <div className="p-row">
-              <button
-                type="button"
-                className="p-btn"
-                disabled={noAp}
-                title={`花 ${money(0.6 * f, s.year)} 带点心坐坐，消耗 1 月`}
-                onClick={() => run((g) => visitNeighbor(g, n.id))}
-              >
-                串门 · 1月
+        {nbs.map((n) => {
+          const h = n.folk!.find((p) => p.id === n.host)!;
+          const mate = mateOf(n, h);
+          const free = n.folk!.filter((p) => p.id !== h.id && !p.mate && folkAge(s, p) >= 18).length;
+          const kids = n.folk!.filter((p) => folkAge(s, p) < 18).length;
+          return (
+            <li key={n.id}>
+              <button type="button" className="p-item p-nbcard p-nb-btn" aria-label={`${n.name}家，${n.role}，看看他家`} onClick={() => open(`nb:${n.id}`)}>
+                <PortraitFrame sex={n.sex} age={n.age} year={s.year} name={n.name} size="sm" usePortrait={false} seed={h.id} monogram={n.familyName} />
+                <span className="p-mcard-body">
+                  <span className="p-mcard-name"><b>{n.name}</b><i className="p-rel">{n.role}</i><i className="p-seal">{relWord(n.relation)}</i></span>
+                  <span className="p-mcard-sub">{n.age}岁 · 一家 {n.folk!.length} 口{[mate ? `配偶${mate.name}` : '', kids ? `孩子 ${kids} 个` : '', free ? `${free} 人待婚配` : ''].filter(Boolean).map((x) => ` · ${x}`).join('')}</span>
+                  {knownAffair(s, n) && <span className="p-mcard-sub">有件不好明说的事</span>}
+                  <Bar label="好感" value={n.relation} max={100} text={`${n.relation}`} tone={relTone(n.relation)} />
+                </span>
               </button>
-              <button
-                type="button"
-                className="p-btn"
-                disabled={noAp || n.relation < 50}
-                title={n.relation < 50 ? '好感需到 50' : '搭伙做点小活计赚现钱，消耗 1 月'}
-                onClick={() => run((g) => tradeNeighbor(g, n.id))}
-              >
-                搭伙 · 1月
-              </button>
-              <button
-                type="button"
-                className="p-btn ghost"
-                disabled={noAp || n.relation < 60 || !!n.helped}
-                title={n.helped ? '今年已周转过' : n.relation < 60 ? '好感需到 60' : `借 ${money(4 * f, s.year)} 记人情不计息`}
-                onClick={() => run((g) => borrowNeighbor(g, n.id))}
-              >
-                {n.helped ? '今年已借' : '周转 · 1月'}
-              </button>
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
 
       <h3 className="p-h3">家族旁支<small style={{ marginLeft: 8, fontSize: 12, opacity: 0.8 }}>{houses.length} 户，{branches.length} 人在外</small></h3>

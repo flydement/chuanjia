@@ -57,7 +57,7 @@ function era(decade: string, id: string, weight: number, title: string, text: st
   const y0 = parseInt(decade, 10);
   const y1 = decade === '2020s' ? 2026 : y0 + 9;
   return {
-    id: `ec_${decade}_${id}`, kind: 'era', decade, tags: ['年代', ...tags], weight,
+    span: [y0, y1], id: `ec_${decade}_${id}`, kind: 'era', decade, tags: ['年代', ...tags], weight,
     title, text, options,
     when: (s) => s.year >= y0 && s.year <= y1 && (!when || when(s)),
   };

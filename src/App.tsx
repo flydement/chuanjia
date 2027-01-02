@@ -1,6 +1,6 @@
+import { NbModal } from './ui/NbModal';
 import { OutModal } from './ui/OutModal';
-import { villaHouse, villaPeople } from './ui/villa';
-import { affairHouse } from './engine/affair';
+import { villas } from './ui/villa';
 import { staffOf } from './engine/staff';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { curCard, currentMonth, repeatLastYear, retire, toggleKids, marriageStyle } from './engine/game';
@@ -69,6 +69,7 @@ export default function App() {
   const [askRestart, setAskRestart] = useState(false);
   const [tip, setTip] = useState(0);
   const [viewPick, setView] = useState<'street' | 'house' | 'villa'>('street');
+  const [villaPick, setVillaPick] = useState('');
   const { fastForwardGen, s, startGame, resetGame, pausedWhy, run, toast, setToast, cfg, setCfg, saved, fastForward, advanceMonth, advance, yearSummary, digest, closeSummary, closeDigest } = useGame(modal);
   const layerFree = !!s && !(s.pics?.length) && !(s.handover && s.handover.year === s.year && s.phase === 'plan') && s.phase !== 'succession';
   const festive = !!s && s.phase === 'plan' && s.acted.length === 0 && !yearSummary;
@@ -136,9 +137,10 @@ export default function App() {
   const hd = head(s);
   const rank = (m: Member): number => (m.id === hd.id ? 0 : m.spouseId === hd.id || hd.spouseId === m.id ? 1 : m.parents.includes(hd.id) ? 2 : 3);
   const inView = [...home(s)].sort((a, b) => rank(a) - rank(b)).slice(0, 8);
-  const villa = villaPeople(s);
+  const villaList = villas(s);
+  const villa = villaList.find((v) => v.id === villaPick) ?? villaList[0];
   // 别院空了就回到主街
-  const view = viewPick === 'villa' && !villa.length ? 'street' : viewPick;
+  const view = viewPick === 'villa' && !villa ? 'street' : viewPick;
   const goVilla = (): void => {
     setMarketSub('fun');
     goTab('market');
@@ -178,16 +180,19 @@ export default function App() {
           <div className="viewtabs" role="tablist" aria-label="画面">
             <button role="tab" aria-selected={view === 'street'} className={view === 'street' ? 'on' : ''} onClick={() => setView('street')}>主街</button>
             <button role="tab" aria-selected={view === 'house'} className={view === 'house' ? 'on' : ''} onClick={() => setView('house')}>家里 · {s.assets.house}</button>
-            {villa.length > 0 && <button role="tab" aria-selected={view === 'villa'} className={view === 'villa' ? 'on' : ''} onClick={() => setView('villa')}>别院</button>}
+            {villa && <button role="tab" aria-selected={view === 'villa'} className={view === 'villa' ? 'on' : ''} onClick={() => setView('villa')}>别院{villaList.length > 1 ? ` ${villaList.length}` : ''}</button>}
           </div>
           )}>
             {view === 'street'
               ? <Street key={`street-${s.seed}`} s={s} festive={festive} />
               : view === 'villa'
-                ? <HouseView key={`villa-${s.seed}`} festive={festive} maids={s.affair?.servants ?? 0} house={villaHouse(s)} year={s.year} pal={pal.c} people={villa} onPick={(id) => (villa.find((m) => m.id === id)?.kin ? setModal(`kin:${id}`) : setModal(`out:${id}`))} />
+                ? <HouseView key={`villa-${s.seed}-${villa.id}`} festive={festive} maids={villa.servants} house={villa.house} year={s.year} pal={pal.c} people={villa.people.slice(0, 8)} onPick={(id) => (villa.people.find((m) => m.id === id)?.kin ? setModal(`kin:${id}`) : setModal(`out:${id}`))} />
                 : <HouseView key={`house-${s.seed}`} festive={festive} guards={staffOf(s, 'guard')} maids={staffOf(s, 'maid')} house={s.assets.house} year={s.year} pal={pal.c} onPick={(id) => setModal(`kin:${id}`)} people={inView.map((m) => ({ id: m.id, name: m.name, sex: m.sex, age: ageOf(s, m), seed: Number(m.id.slice(1)) || 1 }))} />}
           </Stage>
-          {view === 'villa' && <p className="scene-tip">{s.affair ? `${s.affair.name}住在${affairHouse(s.affair.house, s.year)}，${s.affair.known ? '家里已经知道了' : '家里还不知道'}。` : ''}点画面里的人，看近况。</p>}
+          {view === 'villa' && villaList.length > 1 && (
+            <div className="villa-pick" role="group" aria-label="换一处别院">{villaList.map((v) => <button key={v.id} type="button" className={`btn sm ${v.id === villa.id ? 'on' : ''}`} aria-pressed={v.id === villa.id} onClick={() => setVillaPick(v.id)}>{v.label}</button>)}</div>
+          )}
+          {view === 'villa' && <p className="scene-tip">{villa.text}点画面里的人，看近况。</p>}
           {view === 'house' && <p className="scene-tip">点画面里的人看近况{home(s).length > inView.length ? `；屋里站不下，还有 ${home(s).length - inView.length} 人在“当家”页` : ''}</p>}
           <div className="stats panel" data-tour="stats">
             <Stat icon="coin" label="现钱" value={money(s.assets.cash, s.year)} />
@@ -254,6 +259,7 @@ export default function App() {
       {modal === 'match' && <Match s={s} run={run} close={() => setModal(null)} />}
       {modal === 'adopt' && <Adopt s={s} run={run} close={() => setModal(null)} />}
       {modal?.startsWith('kin:') && s.phase === 'plan' && !s.pics?.length && <KinModal s={s} id={modal.slice(4)} run={run} close={() => setModal(null)} onPick={(k) => setModal(`kin:${k}`)} />}
+      {modal?.startsWith('nb:') && s.phase === 'plan' && !s.pics?.length && <NbModal s={s} id={modal.slice(3)} run={run} close={() => setModal(null)} />}
       {modal?.startsWith('out:') && s.phase === 'plan' && !s.pics?.length && <OutModal s={s} id={modal.slice(4)} run={run} close={() => setModal(null)} onPick={(k) => setModal(`out:${k}`)} manage={() => { setModal(null); goVilla(); }} />}
       {modal === 'career' && <Career s={s} run={run} close={() => setModal(null)} />}
 

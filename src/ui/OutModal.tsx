@@ -1,4 +1,4 @@
-import { affairHouse, affairKids, looksWord, naturalsOf, TEMPERS } from '../engine/affair';
+import { affairHouse, affairKids, affairOf, looksWord, naturalsOf, TEMPERS } from '../engine/affair';
 import { bringHome, bringWhy, enrolNatural, enrolWhy, quitAffair, visitAffair } from '../engine/game';
 import { bondWord } from '../engine/flaws';
 import { byId, factor } from '../engine/state';
@@ -11,7 +11,7 @@ import type { Run } from './types';
 
 /** 外头的人、没上家谱的孩子：各有一张人物卡 */
 export function OutModal({ s, id, run, close, onPick, manage }: { s: GameState; id: string; run: Run; close: () => void; onPick: (id: string) => void; manage: () => void }) {
-  const x = s.affair?.id === id ? s.affair : null;
+  const x = affairOf(s, id);
   const n = naturalsOf(s).find((k) => k.id === id);
   if (!x && !n) return null;
   const busy = s.phase !== 'plan' || s.ap < 1;
@@ -20,7 +20,7 @@ export function OutModal({ s, id, run, close, onPick, manage }: { s: GameState; 
     const age = s.year - n.birth;
     const name = `${byId(s, n.dad)?.name ?? ''}的${n.sex === 'm' ? '儿子' : '女儿'}`;
     const no = enrolWhy(s, n);
-    const mum = s.affair?.id === n.mum ? s.affair.name : byId(s, n.mum)?.name;
+    const mum = affairOf(s, n.mum)?.name ?? byId(s, n.mum)?.name;
     return (
       <Dialog label={name} title={name} year={s.year} onClose={close} size="md" footer={foot}>
         <div className="m-p-top m-kin-top">
@@ -37,8 +37,8 @@ export function OutModal({ s, id, run, close, onPick, manage }: { s: GameState; 
     );
   }
   const a = x!;
-  const kids = affairKids(s);
-  const no = bringWhy(s);
+  const kids = affairKids(s, a);
+  const no = bringWhy(s, a.id);
   return (
     <Dialog label={a.name} title={a.name} year={s.year} onClose={close} size="md" footer={foot}>
       <div className="m-p-top m-kin-top">
@@ -59,10 +59,10 @@ export function OutModal({ s, id, run, close, onPick, manage }: { s: GameState; 
         </section>
       )}
       <div className="m-row">
-        <button type="button" className="m-btn" disabled={busy} onClick={() => run(visitAffair)}>去住一阵 · 1月</button>
-        <button type="button" className="m-btn" disabled={busy || !!no} onClick={() => run(bringHome)}>{no ?? '接进门 · 1月'}</button>
+        <button type="button" className="m-btn" disabled={busy} onClick={() => run((g) => visitAffair(g, a.id))}>去住一阵 · 1月</button>
+        <button type="button" className="m-btn" disabled={busy || !!no} onClick={() => run((g) => bringHome(g, a.id))}>{no ?? '接进门 · 1月'}</button>
         <button type="button" className="m-btn" onClick={manage}>宅院和家仆…</button>
-        <button type="button" className="m-btn" disabled={busy} onClick={() => run(quitAffair)}>断了往来 · 1月（{money(8 * factor(s), s.year)}）</button>
+        <button type="button" className="m-btn" disabled={busy} onClick={() => run((g) => quitAffair(g, a.id))}>断了往来 · 1月（{money(8 * factor(s), s.year)}）</button>
       </div>
     </Dialog>
   );

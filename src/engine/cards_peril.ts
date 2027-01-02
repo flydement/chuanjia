@@ -14,7 +14,7 @@ interface More { when?: W; cast?: (s: GameState) => Member[]; alts?: CardAlt[]; 
 export const PERIL_CARDS: Card[] = [];
 const c = (tag: string, id: string, [a, b]: [number, number], weight: number, title: string, text: string, options: Opt[], more: More = {}): void => {
   PERIL_CARDS.push({
-    id: `p_${id}`, kind: 'gen', decade: tag, tags: [tag], weight, title, text, options, cast: more.cast, alts: more.alts, odds: more.odds,
+    span: [a, b], id: `p_${id}`, kind: 'gen', decade: tag, tags: [tag], weight, title, text, options, cast: more.cast, alts: more.alts, odds: more.odds,
     when: (s) => s.year >= a && s.year <= b && (!more.when || more.when(s)) && (!more.cast || more.cast(s).length > 0),
   });
 };

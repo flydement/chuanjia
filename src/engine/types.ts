@@ -67,11 +67,11 @@ export interface Heirloom { id: string; name: string; from: string; gen: number;
 export interface Favor { who: string; kind: '欠人情' | '人欠我们'; value: number; year: number }
 export interface Secret { id: string; text: string; revealYear: number; revealed: boolean; gain?: Fx }
 /** 当家人在外头养的人。house：0 租屋 1 小院 2 别院；known 是哪年被家里知道的 */
-export interface Affair { id: string; /** 是谁养着的；当家的人换了，这段也就断了 */ of: string; name: string; sex: Sex; birth: number; since: number; house: number; servants: number; known?: number; looks?: number; temper?: string; bond?: number }
+export interface Affair { id: string; /** 是谁养着的；当家的人换了，这段也就断了 */ of: string; name: string; sex: Sex; birth: number; since: number; house: number; servants: number; known?: number; looks?: number; temper?: string; bond?: number; /** 街坊家出来的，记着是哪一户 */ nb?: string }
 /** 引见的三位，还没定 */
-export interface AffairPick { id: string; name: string; sex: Sex; birth: number; looks: number; temper: string }
+export interface AffairPick { id: string; name: string; sex: Sex; birth: number; looks: number; temper: string; nb?: string }
 /** 家里两个人私下来往，没有成亲；known 是哪年传开的 */
-export interface Tie { a: string; b: string; kind: 'widow' | 'foster' | 'inlaw' | 'blood' | 'sister' | 'step' | 'cousin' | 'clan'; since: number; known?: number; /** 在城外另置了宅院 */ house?: boolean }
+export interface Tie { a: string; b: string; kind: 'widow' | 'foster' | 'inlaw' | 'blood' | 'sister' | 'step' | 'cousin' | 'clan' | 'aunt' | 'nwife' | 'far'; since: number; known?: number; /** 在城外另置了宅院 */ house?: boolean }
 /** 还没上家谱的私生子女 */
 export interface Natural { id: string; mum: string; dad: string; sex: Sex; birth: number; edu: number }
 export type VowKind = 'wealth' | 'land' | 'shops' | 'house' | 'rep' | 'deg' | 'grand' | 'edu' | 'works' | 'close' | 'debt';
@@ -132,6 +132,8 @@ export interface CardAlt { from: number; title?: string; text?: string; opts?: [
 
 export interface Opt { label: string; fx: Fx; r?: string; need?: number; when?: (s: GameState) => boolean; luck?: Luck }
 export interface Card {
+  /** 只在这些年份里出现：先按年份筛，省得张张都问 */
+  span?: [number, number];
   id: string;
   decade: string;
   tags: string[];
@@ -166,6 +168,7 @@ export interface Suitor {
   hasKid: boolean;
   flaw: string | null; // 隐藏信息
   revealed: boolean;
+  nb?: string; // 街坊家的人
   talents: Talents;
 }
 export interface Orphan { id: string; name: string; sex: Sex; age: number; talents: Talents; kind: 'kin' | 'foster' | 'legal'; note: string; bornTo: string }
@@ -174,7 +177,15 @@ export type Phase = 'plan' | 'cards' | 'settle' | 'succession' | 'over';
 
 export interface YearReport { year: number; income: number; cost: number; lines: string[]; births: string[]; deaths: string[]; /** 进出的明细，由多到少 */ gains?: [string, number][]; spends?: [string, number][] }
 
+/** 街坊家里的一个人；real 是私生孩子的生父 */
+export interface NbFolk { id: string; name: string; sex: Sex; birth: number; parents: string[]; mate?: string; real?: string; known?: boolean }
+/** 街坊之间的情缘：court 相好，affair 私情；seen 是你晓得的年份 */
+export interface StreetLove { a: string; b: string; kind: 'court' | 'affair'; since: number; seen?: number }
+export interface Street { rng: number; id: number; loves: StreetLove[]; news: [number, string][] }
 export interface Neighbor {
+  host?: string;
+  folk?: NbFolk[];
+  log?: [number, string][];
   id: string;
   name: string;
   familyName: string;
@@ -205,6 +216,7 @@ export interface GameState {
   members: Member[];
   /** 左邻右舍 */
   neighbors?: Neighbor[];
+  street?: Street;
   assets: { cash: number; land: number; house: string; debt: number; shops?: number; shopLevel?: number; houseOwned?: boolean; bank?: number; /** 仓里的粮，石 */ grain?: number; /** 雇工各几人 */ staff?: Partial<Record<'guard' | 'maid' | 'hand' | 'clerk', number>>; /** 族产各办到几级；逃难带不走 */ works?: Partial<Record<'hall' | 'school' | 'grain' | 'road', number>> };
   rep: number;
   /** 门第分 0–100；祖上出过几代做官的当家人 */
@@ -246,7 +258,7 @@ export interface GameState {
   kinMatch?: { id: string; suitors: Suitor[] } | null;
   /** 家人的婚事等当家人张罗，不自行成亲 */
   holdKin?: boolean;
-  affair?: Affair | null;
+  affairs?: Affair[];
   affairPicks?: { year: number; by: string; list: AffairPick[] } | null;
   natural?: Natural[];
   ties?: Tie[];
@@ -261,7 +273,7 @@ export interface GameState {
   /** 现任当家人接手时的光景 */
   mark?: ReignMark;
   /** 交代下去、年年照办的事 */
-  orders?: Partial<Record<'heal' | 'grain' | 'estate' | 'save', boolean>>;
+  orders?: Partial<Record<'heal' | 'grain' | 'fill' | 'estate' | 'save', boolean>>;
   /** 今年照办了什么，年终小结里说 */
   orderLog?: string[];
   report: YearReport | null;

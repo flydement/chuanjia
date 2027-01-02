@@ -10,6 +10,9 @@ import {
   bankNameOf,
   buildWork,
   grainWhy,
+  fillGrain,
+  fillLots,
+  setOrder,
   hireWhy,
   staffChange,
   tradeGrain,
@@ -211,9 +214,11 @@ export function Market({ s, run, open, start: sub, onSub: setSub }: { s: GameSta
               <li className="p-item">
                 <div className="p-item-h"><b>粮仓</b><span className="p-chip">{num(s.assets.grain ?? 0)} / {GRAIN_CAP} 石</span></div>
                 <p className="p-item-d">今年{harvestText(s)}。市价一石 {price2(grainPrice(s))}，平年 {price2(grainPar(s))}。</p>
+                <label className="p-check"><input type="checkbox" checked={!!s.orders?.fill} onChange={(e) => { const on = e.target.checked; run((g) => setOrder(g, 'fill', on)); }} /> 年年自动买米补满（歉年荒年粮贵，不买）</label>
                 <p className="p-item-d">歉年荒年会先吃自家的仓，省口粮钱。存粮每年霉掉 {GRAIN_ROT * 100}%。{harvestOf(s) >= 3 ? '眼下高价卖粮，名声 −4、邻里好感 −4；平价粜粮名声 +3；施粥名声 +6、门第 +2（一年只算头一回）。' : ''}</p>
                 <div className="p-row">
                   <button type="button" className="p-btn" disabled={!!grainWhy(s, 'buy')} title={grainWhy(s, 'buy') ?? ''} onClick={() => run((g) => tradeGrain(g, 'buy'))}>买 {GRAIN_LOT} 石（{money(GRAIN_LOT * grainPrice(s), s.year)}）</button>
+                  <button type="button" className="p-btn" disabled={!!grainWhy(s, 'buy') || fillLots(s) < 1} onClick={() => run((g) => fillGrain(g) || grainWhy(g, 'buy') || '仓满了')}>一次补满{fillLots(s) > 0 ? `（${money(fillLots(s) * GRAIN_LOT * grainPrice(s), s.year)}）` : ''}</button>
                   <button type="button" className="p-btn ghost" disabled={!!grainWhy(s, 'sell')} title={grainWhy(s, 'sell') ?? ''} onClick={() => run((g) => tradeGrain(g, 'sell'))}>卖 {GRAIN_LOT} 石（{money(GRAIN_LOT * grainPrice(s), s.year)}）</button>
                   {harvestOf(s) >= 3 && <button type="button" className="p-btn" disabled={!!grainWhy(s, 'cheap')} title={grainWhy(s, 'cheap') ?? ''} onClick={() => run((g) => tradeGrain(g, 'cheap'))}>平价粜粮（{money(GRAIN_LOT * grainPar(s), s.year)}）</button>}
                   {harvestOf(s) >= 3 && <button type="button" className="p-btn" disabled={!!grainWhy(s, 'give')} title={grainWhy(s, 'give') ?? ''} onClick={() => run((g) => tradeGrain(g, 'give'))}>施粥 {GRAIN_LOT} 石</button>}

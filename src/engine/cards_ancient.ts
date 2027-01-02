@@ -151,7 +151,7 @@ plague(1816, '没有夏天的一年', '六月里下起了雪，稻子冻死在�
 /** 点得着年份的日常卡 */
 export const ANCIENT_CARDS: Card[] = [];
 const a = (id: string, from: number, to: number, weight: number, title: string, text: string, options: Opt[], when?: W): void => {
-  ANCIENT_CARDS.push({ id: `an_${id}`, kind: 'era', decade: '古代', tags: ['世道'], weight, title, text, options, when: (s) => s.year >= from && s.year <= to && (!when || when(s)) });
+  ANCIENT_CARDS.push({ span: [from, to], id: `an_${id}`, kind: 'era', decade: '古代', tags: ['世道'], weight, title, text, options, when: (s) => s.year >= from && s.year <= to && (!when || when(s)) });
 };
 const man: W = (s) => home(s).some((m) => m.sex === 'm' && ageOf(s, m) >= 18 && ageOf(s, m) <= 55);
 const kid: W = (s) => descendants(s).some((m) => ageOf(s, m) >= 6 && ageOf(s, m) < 18);

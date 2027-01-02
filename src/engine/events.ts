@@ -19,7 +19,7 @@ const flagPre = (s: GameState, pre: string): { id: string; year: number } | unde
 function card(id: string, kind: Card['kind'], range: [number, number], weight: number, title: string, text: string, options: Opt[], more?: { when?: W; tags?: string[]; big?: boolean; callback?: string }): Card {
   const w = more?.when;
   return {
-    id, kind, decade: decadeOf(range[0]), tags: more?.tags ?? [], weight, title, text, options, big: more?.big, callback: more?.callback,
+    span: range, id, kind, decade: decadeOf(range[0]), tags: more?.tags ?? [], weight, title, text, options, big: more?.big, callback: more?.callback,
     when: (s) => s.year >= range[0] && s.year <= range[1] && (!w || w(s)),
   };
 }

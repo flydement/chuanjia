@@ -338,12 +338,12 @@ function Person({ s, m, world, rel, onPick, onClose, open, onTree }: { s: GameSt
         {onTree && <button type="button" className="p-btn ghost" onClick={onTree}>在图上看</button>}
       </div>
       <div className="p-kin">
-        {!kids.length && age >= 18 && <p className="p-sub">{m.alive ? '还没有儿女' : '没有留下儿女'}</p>}
         {kin.filter(([, l]) => l.length).map(([t, l]) => [
           <span key={t}>{t}</span>,
           <div key={`${t}l`}>{l.map((x) => <button key={x.id} type="button" className={x.alive ? '' : 'dead'} onClick={() => onPick(x.id)}>{x.name}</button>)}</div>,
         ])}
       </div>
+      {!kids.length && age >= 18 && <p className="p-sub">{m.alive ? '还没有儿女' : '没有留下儿女'}</p>}
       <KinGrid key={`k${m.id}`} s={s} title="儿女" list={kids} mode="kids" onPick={onPick} />
       <KinGrid key={`g${m.id}`} s={s} title="孙辈" list={grand} mode="grand" onPick={onPick} shut={grand.length > 6} />
       <KinGrid key={`d${m.id}`} s={s} title="再往下" list={deep} mode="grand" onPick={onPick} shut />

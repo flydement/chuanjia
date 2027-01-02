@@ -7,7 +7,7 @@ const O = (label: string, fx: Fx, r: string): Opt => ({ label, fx, r });
 const L = (label: string, p: number, key: TalentKey | undefined, good: [Fx, string], bad: [Fx, string]): Opt =>
   ({ label, fx: {}, luck: { p, key, good: { fx: good[0], r: good[1] }, bad: { fx: bad[0], r: bad[1] } } });
 const d = (id: string, [a, b]: [number, number], weight: number, title: string, text: string, options: Opt[], when: (s: GameState) => boolean = () => true): Card =>
-  ({ id: `d_${id}`, kind: 'gen', decade: '日常', tags: ['日常'], weight, title, text, options, when: (s) => s.year >= a && s.year <= b && when(s) });
+  ({ span: [a, b], id: `d_${id}`, kind: 'gen', decade: '日常', tags: ['日常'], weight, title, text, options, when: (s) => s.year >= a && s.year <= b && when(s) });
 const OLD: [number, number] = [1, 1949];
 const NEW: [number, number] = [1950, 2026];
 const rich = (n: number) => (s: GameState): boolean => s.assets.cash > n * factor(s);

@@ -1,7 +1,7 @@
 import { ORDER_IDS } from './orders';
 import { STAFF_IDS, STAFF_MAX } from './staff';
 import { WORK_IDS, WORK_MAX } from './works';
-import type { GameState } from './types';
+import type { Affair, GameState } from './types';
 
 export const SAVE_VERSION = 1;
 
@@ -21,6 +21,7 @@ export function migrateSave(raw: unknown): GameState | null {
 
   const baseStats = (obj.stats && typeof obj.stats === 'object') ? obj.stats : { yearsPlayed: 0, handovers: 0, echoes: 0, cards: 0 };
 
+  const old = obj.affair as Affair | undefined; // 旧存档外头只有一位
   return {
     ...(obj as GameState),
     v: SAVE_VERSION,
@@ -43,8 +44,9 @@ export function migrateSave(raw: unknown): GameState | null {
     suitors: Array.isArray(obj.suitors) ? obj.suitors : [],
     kinMatch: obj.kinMatch && Array.isArray(obj.kinMatch.suitors) ? obj.kinMatch : null,
     holdKin: obj.holdKin === true,
-    affair: obj.affair && typeof obj.affair.id === 'string' ? obj.affair : null,
+    affairs: Array.isArray(obj.affairs) ? obj.affairs : old && typeof old.id === 'string' ? [old] : [],
     affairPicks: obj.affairPicks && Array.isArray(obj.affairPicks.list) ? obj.affairPicks : null,
+    street: obj.street && Array.isArray(obj.street.loves) && Array.isArray(obj.street.news) ? obj.street : undefined,
     ties: Array.isArray(obj.ties) ? obj.ties : [],
     natural: Array.isArray(obj.natural) ? obj.natural : [],
     vow: obj.vow && typeof obj.vow.kind === 'string' ? obj.vow : null,

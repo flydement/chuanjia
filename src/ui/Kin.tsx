@@ -131,7 +131,7 @@ export function KinModal({ s, id, run, close, onPick }: { s: GameState; id: stri
               <div key={x.id} className="m-person pick">
                 <div className="m-p-top">
                   <PortraitFrame sex={x.sex} age={x.age} year={s.year} name={x.name} size="sm" usePortrait={false} seed={x.id} />
-                  <div><div className="m-p-name">{x.name}</div><div className="m-muted">{x.age} 岁{x.widowed ? ' · 丧偶' : ''}</div></div>
+                  <div><div className="m-p-name">{x.name}</div><div className="m-muted">{x.age} 岁{x.nb ? ' · 街坊家的，知根知底' : ''}{x.widowed ? ' · 丧偶' : ''}</div></div>
                 </div>
                 <div className="m-muted m-small">家境 {x.family}　品性 {x.virtue}　才干 {x.skill}　相貌 {x.looks}</div>
                 <div className={`m-flaw ${x.revealed ? '' : 'hide'}`}>{x.revealed ? (x.flaw ? `打听到：${x.flaw}。${FLAW_NOTE[x.flaw] ?? ''}` : '打听过：没听到什么毛病') : '还没打听，不知道有没有毛病'}</div>
