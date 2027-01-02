@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { checkInvariants } from '../scripts/invariants';
-import { bloodFor, tieLeak, affairKids, fosterFor, pruneTies, tieOf, tiesOf, widowFor } from '../src/engine/affair';
+import { selfTie, bloodFor, tieLeak, affairKids, fosterFor, pruneTies, tieOf, tiesOf, widowFor } from '../src/engine/affair';
 import { AFFAIR_CARDS } from '../src/engine/cards_affair';
 import { mustDecide } from '../src/engine/flow';
 import { pickOption, playYear, STRATEGIES } from '../src/engine/bot';
-import { affairMove, affairServant, applyWho, endPlan, endTie, houseTie, tieWedWhy, wedTie, bringHome, bringWhy, choose, curCard, enrolNatural, marry, quitAffair, startAffair } from '../src/engine/game';
-import { ageOf, byId, head, home, makeMember, spouseOf } from '../src/engine/state';
+import { meetAffair, visitAffair, succeed, affairMove, affairServant, applyWho, endPlan, endTie, houseTie, tieWedWhy, wedTie, bringHome, bringWhy, choose, curCard, enrolNatural, marry, quitAffair, startAffair } from '../src/engine/game';
+import { relationLabel } from '../src/engine/relations';
+import { actor, ageOf, byId, head, home, makeMember, spouseOf } from '../src/engine/state';
 import type { GameState, Suitor } from '../src/engine/types';
 import { newGame } from './helper';
 
@@ -26,11 +27,28 @@ describe('外头的家', () => {
   it('安置、置别院、添家仆、断了往来', () => {
     const s = wedded();
     startAffair(s);
-    expect(s.year - s.affair!.birth).toBeGreaterThanOrEqual(20);
+    expect(s.year - s.affair!.birth).toBeGreaterThanOrEqual(18);
     affairMove(s, 2); affairServant(s, 1);
     expect([s.affair!.house, s.affair!.servants]).toEqual([2, 1]);
     quitAffair(s);
     expect(s.affair).toBeNull();
+  });
+  it('引见三位，都是 18–26 岁、相貌出挑，不随当家人的岁数；挑谁就是谁', () => {
+    const s = wedded();
+    head(s).birth = s.year - 62;
+    meetAffair(s);
+    const l = s.affairPicks!.list;
+    expect(new Set(l.map((p) => p.name)).size).toBe(3);
+    expect(new Set(l.map((p) => p.temper)).size).toBe(3);
+    for (const p of l) { expect(s.year - p.birth).toBeGreaterThanOrEqual(18); expect(s.year - p.birth).toBeLessThanOrEqual(26); expect(p.looks).toBeGreaterThanOrEqual(7); }
+    const ap = s.ap;
+    meetAffair(s);
+    expect([s.affairPicks!.list, s.ap]).toEqual([l, ap]);
+    startAffair(s, l[2].id);
+    expect([s.affair!.name, s.affair!.temper, s.affairPicks, s.ap]).toEqual([l[2].name, l[2].temper, null, ap - 1]);
+    const b = s.affair!.bond!;
+    visitAffair(s);
+    expect(s.affair!.bond!).toBeGreaterThan(b);
   });
   it('当家的换了人，外头的人也就断了，不会接错门', () => {
     const s = wedded();
@@ -151,13 +169,43 @@ describe('家里人的牵扯', () => {
     if (tieOf(s, a.id)?.known) expect(s.rep).toBeLessThan(20);
     expect((s.natural ?? []).length).toBe(0);
   });
+  it('养兄妹成了亲，一方接班，另一方不会被当手足分出去', () => {
+    const s = wedded();
+    const h = head(s);
+    spouseOf(s, h)!.birth = s.year - 42;
+    const mk = (o: object) => { const m = makeMember(s, { sex: 'm', name: '周某', birth: s.year - 20, parents: [h.id, h.spouseId!], origin: 'birth', ...o }); s.members.push(m); return m; };
+    const a = mk({ name: '周养', origin: 'adopt_foster' });
+    const b = mk({ name: '周女', sex: 'f' });
+    a.spouseId = b.id; b.spouseId = a.id; a.wed = b.wed = s.year;
+    h.birth = s.year - 65;
+    s.phase = 'succession';
+    succeed(s, a.id, 0.5);
+    expect([s.headId, a.away, b.away]).toEqual([a.id, false, false]);
+  });
+  it('私情不牵涉未成年人和晚辈：侄女、外甥女、女儿都不在内', () => {
+    let n = 0;
+    for (let i = 0; i < 8; i++) {
+      const s = newGame(820 + i, i % 2 ? 'f' : 'm', '周');
+      for (let g = 0; g < 180 && s.phase !== 'over'; g++) {
+        playYear(s, STRATEGIES[i % 8]);
+        const a = actor(s);
+        for (const k of ['sister', 'step', 'cousin', 'clan'] as const) for (const m of s.members) if (selfTie(s, m, k)) {
+          n++;
+          expect(Math.min(ageOf(s, m), ageOf(s, a))).toBeGreaterThanOrEqual(18);
+          expect(m.parents.includes(a.id)).toBe(false);
+          expect(relationLabel(s, m)).not.toMatch(/女儿|侄|甥|孙/);
+        }
+      }
+    }
+    expect(n).toBeGreaterThan(0);
+  });
   it.each([0, 1, 2])('遇上就由着私下来往，一直跑下去：家谱自洽，两人都成年、都在世（第 %i 组）', (k) => {
     let n = 0;
     let known = 0;
     for (let i = k * 4; i < k * 4 + 4; i++) {
       const s = newGame(700 + i, 'm', '周');
       for (let g = 0; g < 190 && s.phase !== 'over'; g++) {
-        if (s.phase === 'plan') for (const id of ['af_widow', 'af_foster', 'af_inlaw', 'af_blood', 'af_blood_kin']) {
+        if (s.phase === 'plan') for (const id of ['af_widow', 'af_foster', 'af_inlaw', 'af_blood', 'af_blood_kin', 'af_sister', 'af_step', 'af_cousin', 'af_clan']) {
           if (!AFFAIR_CARDS.find((c) => c.id === id)!.when(s)) continue;
           s.phase = 'cards'; s.cur = id; s.queue = ['af_none'];
           const c = curCard(s)!;

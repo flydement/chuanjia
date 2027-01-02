@@ -1,3 +1,4 @@
+import { bribeBad } from '../src/engine/exam';
 import { describe, expect, it } from 'vitest';
 import { newGame as start, bribe, bribeWhy, examWhy, incomeOf, officeWhy, settleYear, sitExam, takeOffice } from '../src/engine/game';
 import { EXAM_END, examChance, examFit, examYear, jobTitle, nextExam, tierName } from '../src/engine/exam';
@@ -66,12 +67,12 @@ describe('科举', () => {
 });
 
 describe('官场', () => {
-  it('官阶越高进项越多；打点可能升、可能丢官，一年一次', () => {
+  it('官阶越高进项越多；打点可能升、可能丢官，月月可去、越勤越险', () => {
     const s = at(1500); const a = scholar(s); a.job = 'guan'; a.post = 0;
     const base = incomeOf(s, a, true); a.post = 2;
     expect(incomeOf(s, a, true)).toBeCloseTo(base * 2);
     const out = { up: 0, lost: 0 };
-    for (let i = 0; i < 200; i++) { const t = at(1500, i + 1); const b = scholar(t); b.job = 'guan'; b.post = 1; bribe(t, b.id); if (b.job !== 'guan') out.lost++; else if (b.post === 2) { out.up++; expect(bribeWhy(t, b)).toBe('今年打点过了'); } }
+    for (let i = 0; i < 200; i++) { const t = at(1500, i + 1); const b = scholar(t); b.job = 'guan'; b.post = 1; bribe(t, b.id); if (b.job !== 'guan') out.lost++; else if (b.post === 2) { out.up++; expect(bribeWhy(t, b)).toBeNull(); expect(bribeBad(t)).toBeCloseTo(0.25); } }
     expect(out.up).toBeGreaterThan(70); expect(out.up).toBeLessThan(130);
     expect(out.lost).toBeGreaterThan(12); expect(out.lost).toBeLessThan(55);
   });

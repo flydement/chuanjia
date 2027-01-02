@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { tieMate, tiesOf } from '../engine/affair';
 import { VowBox } from './VowBox';
 import { ORDER_IDS, ORDER_TEXT, keepOf, orderOpen } from '../engine/orders';
@@ -113,7 +114,11 @@ const GROUPS: { name: string; ids: ActionId[] }[] = [
   { name: '立业', ids: ['career'] },
 ];
 
+type Sub = 'plan' | 'kin' | 'self';
+
 export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Modal) => void }) {
+  const [sub, setSub] = useState<Sub>('plan');
+  const [allTodo, setAllTodo] = useState(false);
   const a = actor(s);
   const h = head(s);
   const sp = spouseOf(s, a);
@@ -147,6 +152,8 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
     else run((g) => act(g, id));
   };
   const cls = a.job ? classOfHead(s) : null;
+  const vowDue = !s.vow && (s.vowOffer ?? []).length > 0 && ageOf(s, h) >= 18;
+  const SUBS: [Sub, string][] = [['plan', '本月安排'], ['kin', `家里人 ${here.length}`], ['self', vowDue ? '当家人（待定愿）' : '当家人']];
   return (
     <div className="tab p-tab">
       <section className="p-person">
@@ -165,14 +172,20 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
           <p className="p-motto"><b>家训</b>{familyMottoOf(s)}</p>
         </div>
       </section>
-      {todo.length > 0 && (
+      {(todo.length > 0 || vowDue) && (
         <section className="p-todo" aria-label="家里要操心的事">
           <b>家里要操心的事</b>
           <div className="p-row">
-            {todo.map(({ m, text }) => <button key={m.id + text} type="button" className="p-btn" onClick={() => open(`kin:${m.id}`)}>{text}</button>)}
+            {vowDue && <button type="button" className="p-btn" onClick={() => setSub('self')}>平生所愿还没定</button>}
+            {(allTodo ? todo : todo.slice(0, 4)).map(({ m, text }) => <button key={m.id + text} type="button" className="p-btn" onClick={() => open(`kin:${m.id}`)}>{text}</button>)}
+            {todo.length > 4 && <button type="button" className="p-btn ghost" onClick={() => setAllTodo(!allTodo)}>{allTodo ? '收起' : `还有 ${todo.length - 4} 件`}</button>}
           </div>
         </section>
       )}
+      <div className="p-subtabs" role="tablist" aria-label="当家页分栏">
+        {SUBS.map(([k, n]) => <button key={k} type="button" role="tab" aria-selected={sub === k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{n}</button>)}
+      </div>
+      {sub === 'self' && <>
       <div className="p-bars">
         <Bar label="年龄" value={ageOf(s, h)} max={90} text={`${ageOf(s, h)}岁`} />
         <Bar label="健康" value={h.health} max={100} text={`${Math.round(h.health)}`} tone={healthTone(h.health)} />
@@ -180,6 +193,9 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
         {(Object.keys(TALENT_NAME) as TalentKey[]).map((k) => <Bar key={k} label={TALENT_NAME[k]} value={a.talents[k]} max={10} text={`${a.talents[k]}`} />)}
       </div>
       <VowBox s={s} run={run} />
+      <Office s={s} run={run} />
+      </>}
+      {sub === 'plan' && <>
       {s.goal && (
         <div className={`p-goal ${s.goal.done ? 'done' : ''}`} role="status">
           <b>{s.goal.done ? '✓ 小目标达成' : '◇ 今年的小目标'}</b>
@@ -243,11 +259,13 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
           </div>
         </section>
       ))}
-      <Office s={s} run={run} />
+      </>}
+      {sub === 'kin' && <>
       <h3 className="p-h3">家里人</h3>
       <p className="p-empty">点人看近况：满 18 岁可以说亲，娶进门或嫁出去；病了可以请大夫。</p>
       <label className="p-check"><input type="checkbox" checked={!!s.holdKin} onChange={() => run((g) => { g.holdKin = !g.holdKin; })} />家人的婚事等我张罗（不勾选，他们也会自己成家）</label>
       <MemberGroups s={s} onPick={(m) => open(`kin:${m.id}`)} />
+      </>}
     </div>
   );
 }

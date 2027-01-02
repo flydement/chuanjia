@@ -67,9 +67,11 @@ export interface Heirloom { id: string; name: string; from: string; gen: number;
 export interface Favor { who: string; kind: '欠人情' | '人欠我们'; value: number; year: number }
 export interface Secret { id: string; text: string; revealYear: number; revealed: boolean; gain?: Fx }
 /** 当家人在外头养的人。house：0 租屋 1 小院 2 别院；known 是哪年被家里知道的 */
-export interface Affair { id: string; /** 是谁养着的；当家的人换了，这段也就断了 */ of: string; name: string; sex: Sex; birth: number; since: number; house: number; servants: number; known?: number }
+export interface Affair { id: string; /** 是谁养着的；当家的人换了，这段也就断了 */ of: string; name: string; sex: Sex; birth: number; since: number; house: number; servants: number; known?: number; looks?: number; temper?: string; bond?: number }
+/** 引见的三位，还没定 */
+export interface AffairPick { id: string; name: string; sex: Sex; birth: number; looks: number; temper: string }
 /** 家里两个人私下来往，没有成亲；known 是哪年传开的 */
-export interface Tie { a: string; b: string; kind: 'widow' | 'foster' | 'inlaw' | 'blood'; since: number; known?: number; /** 在城外另置了宅院 */ house?: boolean }
+export interface Tie { a: string; b: string; kind: 'widow' | 'foster' | 'inlaw' | 'blood' | 'sister' | 'step' | 'cousin' | 'clan'; since: number; known?: number; /** 在城外另置了宅院 */ house?: boolean }
 /** 还没上家谱的私生子女 */
 export interface Natural { id: string; mum: string; dad: string; sex: Sex; birth: number; edu: number }
 export type VowKind = 'wealth' | 'land' | 'shops' | 'house' | 'rep' | 'deg' | 'grand' | 'edu' | 'works' | 'close' | 'debt';
@@ -245,6 +247,7 @@ export interface GameState {
   /** 家人的婚事等当家人张罗，不自行成亲 */
   holdKin?: boolean;
   affair?: Affair | null;
+  affairPicks?: { year: number; by: string; list: AffairPick[] } | null;
   natural?: Natural[];
   ties?: Tie[];
   vow?: Vow | null;

@@ -1,5 +1,5 @@
 import { bribe, bribeWhy, examWhy, officeWhy, sitExam, takeOffice } from '../engine/game';
-import { BRIBE_BAD, BRIBE_OK, EXAM_AGE, EXAM_END, POST_MAX, bribeCost, degLv, examChance, examFee, examFit, examNeed, examShut, examTier, examYear, fallChance, nextExam, postName, postOf, recommendEra, riseChance, tierName } from '../engine/exam';
+import { bribeBad, BRIBE_OK, EXAM_AGE, EXAM_END, POST_MAX, bribeCost, degLv, examChance, examFee, examFit, examNeed, examShut, examTier, examYear, fallChance, nextExam, postName, postOf, recommendEra, riseChance, tierName } from '../engine/exam';
 import { ageOf, home } from '../engine/state';
 import type { GameState, Member } from '../engine/types';
 import { money } from './format';
@@ -37,7 +37,7 @@ export function Office({ s, run }: { s: GameState; run: Run }) {
               {post < POST_MAX && (
                 <div className="p-row">
                   <button type="button" className="p-btn" disabled={!!why} title={why ?? ''} onClick={() => run((g) => bribe(g, m.id))}>打点上头 · 1月（{money(bribeCost(s, m), s.year)}）</button>
-                  <span className="p-empty">{why ?? `${p100(BRIBE_OK)} 升官，${p100(BRIBE_BAD)} 被参丢官`}</span>
+                  <span className="p-empty">{why ?? `${p100(BRIBE_OK)} 升官，${p100(bribeBad(s))} 被参丢官。月月可去，同一年里去得越勤越惹眼`}</span>
                 </div>
               )}
             </li>

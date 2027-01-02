@@ -44,6 +44,7 @@ export function migrateSave(raw: unknown): GameState | null {
     kinMatch: obj.kinMatch && Array.isArray(obj.kinMatch.suitors) ? obj.kinMatch : null,
     holdKin: obj.holdKin === true,
     affair: obj.affair && typeof obj.affair.id === 'string' ? obj.affair : null,
+    affairPicks: obj.affairPicks && Array.isArray(obj.affairPicks.list) ? obj.affairPicks : null,
     ties: Array.isArray(obj.ties) ? obj.ties : [],
     natural: Array.isArray(obj.natural) ? obj.natural : [],
     vow: obj.vow && typeof obj.vow.kind === 'string' ? obj.vow : null,

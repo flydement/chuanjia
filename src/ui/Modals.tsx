@@ -54,7 +54,7 @@ export function hintsOf(fx: Fx, ta = '这位家人', year = 1900): { t: string; 
   if (fx.job) out.push({ t: '换行当' });
   if (fx.affair) out.push({ start: { t: '外头多一个家，年年花钱' }, end: { t: '外头的人断了往来' }, home: { t: '外头的人进门' }, leak: { t: '事情瞒不住', up: false } }[fx.affair]);
   if (fx.natural === 'take') out.push({ t: '家里添一位私生子女' });
-  if (w?.tie) out.push({ t: w.tie === 'blood' ? '不能成亲，传开了名誉扫地' : '眼下不声张，传开了名声大跌' });
+  if (w?.tie) out.push({ t: w.tie === 'blood' ? '不能成亲，传开了名誉扫地' : w.tie === 'step' || w.tie === 'clan' || w.tie === 'inlaw' ? '不能成亲，传开了名声大跌' : '眼下不声张，传开了名声大跌' });
   if (w?.wed) out.push({ t: `${ta}成亲` });
   if (fx.adopt) out.push({ t: '会收养一个孩子' });
   if (fx.migrate) out.push({ t: '举家迁走' });

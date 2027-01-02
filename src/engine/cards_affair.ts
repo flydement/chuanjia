@@ -1,4 +1,4 @@
-import { AFFAIR_AGE, AFFAIR_START, bloodFor, claimant, fosterFor, tieOf, widowFor } from './affair';
+import { AFFAIR_AGE, AFFAIR_START, bloodFor, cousinsOf, claimant, selfTie, fosterFor, tieOf, widowFor } from './affair';
 import { actor, ageOf, factor, head, home, spouseOf } from './state';
 import type { Card, CardAlt, Fx, GameState, Member, Opt, TalentKey } from './types';
 
@@ -53,6 +53,26 @@ export const AFFAIR_CARDS: Card[] = [
     O('送{who}去远处投亲', { who: { away: true } }, '车走得很慢，你站在门里，没有送出去。'),
     O('割舍不下，瞒着所有人', { who: { tie: 'blood' } }, '从这天起，你们有了一件到死都不能说的事。'),
   ], { cast: (s) => (self(s) ? home(s).filter((m) => m.id !== s.headId && bloodFor(s, m)?.id === s.headId) : []) }),
+  c('sister', 6, '{who}递来的那碗汤', '{who}嫁进门有些年头了。你病的那几天，汤药都是{who}送来的，送得比谁都勤。病好了，碗还是照样端来。', [
+    O('谢过，往后让别人送', { rep: 1, style: 'family' }, '碗从此由别人端来，汤淡了一些，日子清静了许多。'),
+    O('劝那一房另过', { who: { away: true } }, '分家那天，{who}把那只碗留在了灶台上。'),
+    O('把汤喝了，什么也不说', { who: { tie: 'sister' } }, '这件事只有你们两个知道。一个屋檐底下，最难瞒的也是这种事。'),
+  ], { cast: (s) => (self(s) ? home(s).filter((m) => selfTie(s, m, 'sister')) : []) }),
+  c('step', 14, '父亲留下的人', '父亲过世后，{who}一直守在西屋。年纪与你差不了许多，见了你却要按名分称呼。近来两人说话，越来越短。', [
+    O('按长辈的礼数奉养', { cash: -2, rep: 2, style: 'family' }, '逢年过节，你领着全家去西屋行礼，一次也没有落下。'),
+    O('备一份钱，送{who}回娘家', { cash: -6, who: { away: true } }, '{who}收下了钱，临走在父亲的牌位前站了很久。'),
+    O('这份名分，谁也没守住', { who: { tie: 'step' } }, '父亲的牌位就在隔壁。你们说话的声音，压得比风还低。'),
+  ], { cast: (s) => (self(s) ? home(s).filter((m) => selfTie(s, m, 'step')) : []) }),
+  c('cousin', 5, '{who}来信了', '表亲{who}来了一封信，说的都是小时候的事，末尾一句写了又涂掉，对着光还能认出来。', [
+    O('回一封客气的信', { rep: 1 }, '信写得周全，连落款都挑不出毛病。往后来信渐渐少了。'),
+    O('把信收进箱底，不回', { health: -1 }, '许多年后有人翻出来，问你这是谁写的，你说忘了。'),
+    O('约在老地方见一面', { who: { tie: 'cousin' } }, '你们从小就认得那条路，闭着眼也走得到。'),
+  ], { cast: (s) => (self(s) ? cousinsOf(s, 'cousin') : []) }),
+  c('clan', 4, '同一个祖父', '祭祖那天，堂亲{who}跪在你旁边。起身的时候，两人的袖子搭在一处，谁也没有先抽开。', [
+    O('往后祭祖，隔开站', { rep: 1, style: 'family' }, '族里没人看出什么。只有你知道，为什么换了位置。'),
+    O('托人给{who}在外头找份差事', { cash: -3, who: { away: true, talent: 'social' } }, '{who}走得很远，逢年过节才有一句问候。'),
+    O('瞒着全族，私下来往', { who: { tie: 'clan' } }, '同一个姓，同一本家谱。这件事要是传开，祠堂里是站不住脚的。'),
+  ], { cast: (s) => (self(s) ? cousinsOf(s, 'clan') : []) }),
   c('blood_kin', 3, '{who}的心事', '你撞见{who}和一母同胞的手足在廊下相对落泪。两人都已成年，都不肯说亲。再往下想，你后背发凉。', [
     O('送{who}出远门，从此少见', { who: { away: true } }, '{who}走的那天没有回头。家里谁也没有问为什么。'),
     L('关起门来，把利害说清', 0.5, 'social', [{ style: 'family' }, '话说得很重，两个人都跪下了。往后再没有出过岔子。'], [{ rep: -4, fam: -2 }, '墙外有耳，闲话传了半条街，好在没有人拿得出凭据。']),

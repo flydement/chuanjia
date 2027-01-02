@@ -117,8 +117,9 @@ describe('人物与规则', () => {
 describe('自动模拟', () => {
   for (const st of STRATEGIES) {
     // 晚婚得子的本来就容易断代（约八成走到底），样本要大些，免得碰巧不及格；分组跑，慢机器上单条也不超时
-    const groups = st.name.startsWith('老夫少妻') ? [0, 1, 2, 3] : [0];
-    const size = groups.length > 1 ? 20 : 12;
+    const late = st.name.startsWith('老夫少妻');
+    const groups = late ? [0, 1, 2, 3] : [0, 1];
+    const size = late ? 20 : 6;
     const N = groups.length * size;
     let reached = 0;
     it.each(groups)(`${st.name}：能跑完，不卡死，结局合法（第 %i 组）`, (g) => {

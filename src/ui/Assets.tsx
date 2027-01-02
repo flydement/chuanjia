@@ -14,6 +14,7 @@ import './panel.css';
 
 export function Assets({ s, run }: { s: GameState; run: Run }) {
   const [confirm, setConfirm] = useState<string | null>(null);
+  const [sub, setSub] = useState<'money' | 'heir' | 'debts'>('money');
   const owe = s.favors.map((f, idx) => ({ f, idx })).filter((x) => x.f.kind === '欠人情').slice(-8);
   const owed = s.favors.map((f, idx) => ({ f, idx })).filter((x) => x.f.kind === '人欠我们').slice(-8);
   const oweN = s.favors.filter((f) => f.kind === '欠人情').length;
@@ -25,6 +26,10 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
   const tax = taxOf(s);
   return (
     <div className="tab p-tab">
+      <div className="p-subtabs" role="tablist" aria-label="家产页分栏">
+        {([['money', '账目田宅'], ['heir', `传家宝 ${s.heirlooms.length}`], ['debts', `人情旧账 ${s.favors.length || ''}`]] as const).map(([k, n]) => <button key={k} type="button" role="tab" aria-selected={sub === k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{n}</button>)}
+      </div>
+      {sub === 'money' && <>
       <h3 className="p-h3">流动资金与名声</h3>
       <div className="p-stats">
         <div><small>手头现钱</small><b>{money(s.assets.cash, s.year)}</b></div>
@@ -100,13 +105,16 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
         )}
       </div>
 
+      </>}
+
+      {sub === 'heir' && <>
       <h3 className="p-h3">传家宝</h3>
       {s.heirlooms.length === 0 ? <p className="p-empty">还没有。家里传下的东西，会在这里留下来历。</p> : (
         <ul className="p-cards">{s.heirlooms.map((h) => (
           <li key={h.id} className="p-item">
             <div className="p-item-h"><b>{h.name}</b><span className="p-chip">约值 {money(heirloomValue(s, h), s.year)}</span></div>
             <p className="p-item-d">{h.desc}</p>
-            <p className="p-item-m">{yearName(h.year)}入家，{h.from}传下，第{h.gen}代手里</p>
+            <p className="p-item-m">{yearName(h.year)}入家，{h.from}传下{h.gen >= 1 ? `，第${h.gen}代手里` : ''}</p>
             {confirm === h.id ? (
               <div className="p-row">
                 <span className="p-warn">当掉“{h.name}”，名声会下降，换不回来。</span>
@@ -125,6 +133,9 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
         </ul>
       )}
 
+      </>}
+
+      {sub === 'debts' && <>
       <h3 className="p-h3">人情账</h3>
       {s.favors.length === 0 ? <p className="p-empty">暂无。往来邻里或旁支后可在这里还人情或兑现人情。</p> : (
         <div className="p-ledger2">
@@ -172,6 +183,7 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
             </li>);
         })}</ul>
       )}
+      </>}
     </div>
   );
 }

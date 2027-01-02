@@ -69,3 +69,5 @@ export const fallChance = (m: Member): number => 0.006 * (postOf(m) + 1) ** 1.5;
 export const bribeCost = (s: GameState, m: Member): number => Math.round(80 * (postOf(m) + 1) * factor(s));
 export const BRIBE_OK = 0.5;
 export const BRIBE_BAD = 0.15;
+/** 月月都能打点，可一年里去得越勤越惹眼：每多一回，被参的几率加 10%，最多 50% */
+export const bribeBad = (s: GameState): number => Math.min(0.5, BRIBE_BAD + 0.1 * s.acted.filter((t) => t === 'bribe').length);

@@ -52,7 +52,7 @@ import { WORK_IDS, WORK_MAX, WORK_NOTE, workCost, workGain, workLv, workName, wo
 import { GRAIN_CAP, GRAIN_LOT, GRAIN_ROT, grainPar, grainPrice, harvestOf, harvestOn, harvestText } from '../engine/harvest';
 import { money, num, unit } from './format';
 import { oddsWord } from './modalkit';
-import type { Run } from './types';
+import type { Modal, Run } from './types';
 import './panel.css';
 
 export type MarketSub = 'estate' | 'staff' | 'works' | 'fun' | 'shop' | 'pawn' | 'bank';
@@ -65,7 +65,7 @@ function effectText(eff: Record<string, unknown>): string {
   return parts.length ? parts.join(' · ') : '纪念传世';
 }
 
-export function Market({ s, run, start: sub, onSub: setSub }: { s: GameState; run: Run; start: MarketSub; onSub: (k: MarketSub) => void }) {
+export function Market({ s, run, open, start: sub, onSub: setSub }: { s: GameState; run: Run; open: (m: Modal) => void; start: MarketSub; onSub: (k: MarketSub) => void }) {
   const f = factor(s);
   const price2 = (n: number): string => `${n.toFixed(2)}${unit(s.year)}`;
   const habit = habitOf(s);
@@ -186,7 +186,7 @@ export function Market({ s, run, start: sub, onSub: setSub }: { s: GameState; ru
               </li>
             );
           })}</ul>
-          <AffairBox s={s} run={run} />
+          <AffairBox s={s} run={run} open={open} />
         </>
       )}
 

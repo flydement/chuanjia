@@ -22,7 +22,7 @@ export function TieBox({ s, m, run }: { s: GameState; m: Member; run: Run }) {
       <div className="m-row">
         <button type="button" className="m-btn" disabled={!!why} title={why ?? ''} onClick={() => run((g) => endTie(g, m.id))}>{own ? '下决心断了' : `劝他们断了（约 ${Math.round(tieBreak(s) * 100)}%）`} · 1月</button>
         {!t.house && <button type="button" className="m-btn" disabled={!!nh} title={nh ?? ''} onClick={() => run((g) => houseTie(g, m.id))}>{nh && nh !== why ? nh : `在城外另置宅院 · 1月（${money(tieHouseCost(s), s.year)}）`}</button>}
-        {t.kind !== 'inlaw' && <button type="button" className="m-btn" disabled={!!no} title={no ?? ''} onClick={() => run((g) => wedTie(g, m.id))}>{no && no !== why ? no : '成全他们成亲 · 1月'}</button>}
+        <button type="button" className="m-btn" disabled={!!no} title={no ?? ''} onClick={() => run((g) => wedTie(g, m.id))}>{no && no !== why ? no : own ? '结为夫妻 · 1月' : '成全他们成亲 · 1月'}</button>
       </div>
     </div>
   );

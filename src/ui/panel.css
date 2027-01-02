@@ -290,3 +290,8 @@
 .p-old-sec>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;list-style:revert}
 .p-old-sec:not([open]){padding-top:4px;padding-bottom:4px}
 @media (max-width:900px){.p-subtabs button,.p-btn.p-sm{min-height:44px}}
+.p-out{display:flex;gap:10px;align-items:flex-start}
+.p-out>div:last-child{flex:1;min-width:0}
+.p-out-btn{width:100%;padding:6px;border:2px solid var(--c2);border-radius:10px;background:var(--c0);color:var(--c4);text-align:left;align-items:center;cursor:pointer}
+.p-out-btn b{display:block;font-size:15px}
+.p-out-btn small{opacity:.85}
