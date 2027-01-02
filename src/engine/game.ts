@@ -1,4 +1,6 @@
-import { careFee, lostMums, natAge, natBond, schoolFee, settleNaturals } from './natural';
+import { bodyRisk, deathChance } from './mortality';
+export { bodyRisk, deathChance };
+import { careFee, lostMums, natAge, natBond, readyNatural, schoolFee, settleNaturals } from './natural';
 import { kinTitle } from './relations';
 import { elderOf, fetchable, graveCost, GRAVE_GAP, kidsHere, leaveTown, MOVE_AP, MOVE_GAP, moveCost, PLACES, repAt, sendCost, settleTowns, townAt, townsOf, traitHere, travelCost } from './town';
 import { fillStreet, folkById, loveOf, folkAge, folkFor, knownAffair, leaveFolk, makeMatch, matchFor, meddle, overhear, rolesFor, settleStreet } from './street';
@@ -14,7 +16,7 @@ import { GUARD_EDGE, STAFF_IDS, STAFF_MAX, landCap, landFull, shopCap, shopFull,
 import { FAMINE, GRAIN_CAP, GRAIN_LOT, GRAIN_ROT, HARVEST, foodCost, grainPar, grainPrice, harvestOf, harvestOn, landYield, taxOf } from './harvest';
 import { bribeBad, BRIBE_OK, POST_MAX, bribeCost, degLv, examChance, examFee, examFit, examShut, examTier, examYear, fallChance, nextExam, postName, postOf, postPay, recommendEra, riseChance, tierName } from './exam';
 import { canDo, gateOf, jobNeed, openJobs, rankOf, rankOn, rankWeight, settleRank } from './rank';
-import { BETS, HOOKED, POX, banned, betOf, funCost, funName, funOpen, poxChance, wornNote, wornRisk, type FunId } from './fun';
+import { BETS, HOOKED, POX, banned, betOf, funCost, funName, funOpen, poxChance, wornNote, type FunId } from './fun';
 import { WORK_IDS, workCost, workLv, workName, workOpen, workUpkeep, workWhy, type WorkId } from './works';
 import { CLASS_LIST, JOB_HEIR, jobClass, oldWords, type JobClass } from './ancient';
 import type { Card, Flag, Fx, GameState, Heirloom, Luck, Member, Neighbor, OldBook, Opt, Orphan, Origin, Sex, Suitor, TalentKey, Talents, Natural, Affair, AffairPick, NbFolk, Tie } from './types';
@@ -714,10 +716,12 @@ export function villaAct(s: GameState, id: string, act: VillaAct): string {
   if (sp) addBond(sp.inLaw ? sp : a, -3);
   if (act === 'teach') {
     const n = taughtKid(s, x)!;
+    readyNatural(s, n);
     n.edu += 1;
+    n.talents!.read = Math.min(10, n.talents!.read + 1);
     up(5);
-    note(`${a.name}教${n.sex === 'm' ? '儿子' : '女儿'}念了一个月的书。`);
-    return spendMonth(s, 'affair', `${a.name}在别院里教${n.sex === 'm' ? '儿子' : '女儿'}念了一个月书，学问长了一年。${ok}`);
+    note(`${a.name}教${n.name}念了一个月的书。`);
+    return spendMonth(s, 'affair', `${a.name}在别院里教${n.name}念了一个月书，学问长了一年。${ok}`);
   }
   up(18);
   a.health = clampHealth(a.health + 3);
@@ -776,14 +780,13 @@ export function affairServant(s: GameState, d: number, id?: string): string {
 /** 私生子女上家谱：取名、改姓，住进家里 */
 function enrol(s: GameState, n: Natural): Member {
   const dad = byId(s, n.dad)!;
+  readyNatural(s, n);
   // 名字跟着孩子回家；和家里人重了才改
   s.natural = naturalsOf(s).filter((x) => x.id !== n.id);
   const name = n.name && !s.members.some((x) => x.alive && x.name === n.name) ? n.name : genName(s, n.sex, s.familyName, n.birth);
-  const m = makeMember(s, { sex: n.sex, name, birth: n.birth, parents: [n.dad], talents: talentsFrom(s, dad), edu: n.edu, natural: n.mum });
-  // 爹娘是同一家的骨肉，孩子先天弱些
-  if (byId(s, n.mum)?.parents.some((p) => dad.parents.includes(p))) { m.health = clampHealth(m.health - 20); m.talents.body = Math.max(1, m.talents.body - 2); }
+  const m = makeMember(s, { sex: n.sex, name, birth: n.birth, parents: [n.dad], talents: { ...n.talents! }, health: n.health!, edu: n.edu, natural: n.mum });
   s.members.push(m);
-  if (n.ill) m.health = clampHealth(m.health - 25);
+  if (n.ill) m.ill = { name: '风寒', since: n.ill };
   if (ageOf(s, m) >= 16) giveJob(s, m);
   log(s, `${m.name}认祖归宗，写进了家谱，是${dad.name}在外头生的${m.sex === 'm' ? '儿子' : '女儿'}。`, true);
   return m;
@@ -833,11 +836,23 @@ export function seeNatural(s: GameState, id: string): string {
   const why = seeWhy(s, id);
   if (why) return why;
   const n = natById(s, id)!;
+  readyNatural(s, n);
   natBond(n, 16);
+  n.health = clampHealth(n.health! + 8);
   const age = natAge(s, n);
-  const learn = age >= 5 && age <= 17;
-  if (learn) n.edu += 1;
-  return spendMonth(s, 'kin', `去看了${n.name ?? '孩子'}，${learn ? '教着念了几页书' : age < 5 ? '抱了一会儿，走时攥着袖子不放' : '坐下来说了半天话'}。`);
+  return spendMonth(s, 'kin', `去看了${n.name}，${age < 5 ? '抱了一会儿，走时攥着袖子不放' : '坐下来说了半天话'}。`);
+}
+/** 亲自教一样本事，和教家里的孩子一样 */
+export function teachNatural(s: GameState, id: string, key: TalentKey): string {
+  const why = seeWhy(s, id);
+  if (why) return why;
+  const n = readyNatural(s, natById(s, id)!);
+  if (natAge(s, n) >= 18) return '已经成年了';
+  if (n.talents![key] >= 10) return `${n.name}的${TALENT_NAME[key]}已经到顶了`;
+  n.talents![key] += 1;
+  n.edu += 1;
+  natBond(n, 12);
+  return spendMonth(s, 'kin', `去教${n.name}学了一阵${TALENT_NAME[key]}。`);
 }
 export function schoolNatural(s: GameState, id: string): string {
   const n = natById(s, id);
@@ -1180,14 +1195,6 @@ export function killMember(s: GameState, m: Member, why: string): void {
   log(s, `${m.name}${why === '' ? '去世' : why}，享年${s.year - m.birth}岁。`, m.id === s.headId, m);
 }
 
-/**
- * 古代的死亡率。参照历史人口学的估计：出生时预期寿命约 25–30 岁，两三成婴儿活不过周岁，
- * 近半数孩子长不到成年；熬过二十岁的人大多活到五十上下，“人生七十古来稀”。
- */
-const OLD_DEATH: [number, number][] = [[1, 0.23], [4, 0.075], [14, 0.015], [24, 0.009], [34, 0.012], [44, 0.017], [54, 0.028], [64, 0.058], [74, 0.135], [84, 0.27], [200, 0.4]];
-const BASE_DEATH: [number, number][] = [[4, 0.025], [14, 0.004], [24, 0.005], [34, 0.007], [44, 0.012], [54, 0.022], [64, 0.04], [74, 0.08], [84, 0.16], [200, 0.3]];
-/** 体质对生死的影响：6 是常人，每高一点，去世、得病的几率少约一成半，每低一点就多约一成 */
-export const bodyRisk = (m: Member): number => (m.talents.body >= 6 ? 0.86 : 0.92) ** (m.talents.body - 6);
 /** 把体质的影响说成一句话；和常人差不多就不说 */
 export function bodyNote(m: Member): string {
   const worn = wornNote(m);
@@ -1199,17 +1206,6 @@ function bodyWord(m: Member): string {
   return r < 0 ? `体质结实，得病、去世的几率比常人低${CN_TENTH[-r]}成` : r >= 10 ? '体质很弱，得病、去世的几率比常人高一倍上下' : `体质偏弱，得病、去世的几率比常人高${CN_TENTH[r]}成`;
 }
 const CN_TENTH = ['', '一', '两', '三', '四', '五', '六', '七', '八', '九'];
-export function deathChance(s: GameState, m: Member): number {
-  const age = ageOf(s, m);
-  const now = BASE_DEATH.find(([a]) => age <= a)![1];
-  const old = OLD_DEATH.find(([a]) => age <= a)![1];
-  // 二十世纪上半叶逐步过渡到新中国成立后的水平
-  const t = clamp((s.year - 1900) / 50, 0, 1);
-  const b = old + (now - old) * t;
-  const hf = m.health < 30 ? 1.8 : m.health > 75 ? 0.85 : 1;
-  const care = age < 15 || age >= 60 ? 1 - 0.04 * workLv(s, 'grain') : 1;
-  return Math.min(0.9, b * eraOf(s.year).mort * hf * bodyRisk(m) * (m.ill ? 1.6 : 1) * care * wornRisk(m));
-}
 const HEALTH_DELTA: [number, number][] = [[24, 0], [34, -1], [44, -2], [54, -2], [64, -3], [74, -3], [84, -4], [200, -4]];
 export function birthChance(s: GameState, woman: Member): number {
   const age = ageOf(s, woman);

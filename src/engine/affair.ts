@@ -1,7 +1,7 @@
 import { relationLabel } from './relations';
-import { chance, clamp } from './rng';
+import { chance, clamp, ri } from './rng';
 import { staffOpen } from './staff';
-import { actor, ageOf, byId, factor, genName, home } from './state';
+import { actor, ageOf, byId, factor, genName, home, talentsFrom } from './state';
 import type { Affair, AffairPick, GameState, Member, Natural, Tie } from './types';
 
 /** 当家人在外头养的人：另置宅院、雇家仆，也可能有了孩子。只写家事和后果 */
@@ -63,7 +63,9 @@ export const claimant = (s: GameState): Natural | undefined => naturalsOf(s).fil
 /** 记下一个没上家谱的孩子，当场取名 */
 export function newNatural(s: GameState, mum: string, dad: string): Natural {
   const sex = chance(s, 0.5) ? 'm' : 'f';
-  const n: Natural = { id: `n${s.nextId++}`, mum, dad, sex, birth: s.year, edu: 0, name: genName(s, sex, s.familyName) };
+  const n: Natural = { id: `n${s.nextId++}`, mum, dad, sex, birth: s.year, edu: 0, name: genName(s, sex, s.familyName), talents: talentsFrom(s, byId(s, dad), byId(s, mum)), health: ri(s, 70, 95) };
+  // 爹娘是同一家的骨肉，孩子先天弱些
+  if (byId(s, mum)?.parents.some((p) => byId(s, dad)?.parents.includes(p))) { n.health! -= 20; n.talents!.body = Math.max(1, n.talents!.body - 2); }
   s.natural = [...naturalsOf(s), n];
   return n;
 }

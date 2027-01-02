@@ -73,7 +73,7 @@ export interface AffairPick { id: string; name: string; sex: Sex; birth: number;
 /** 家里两个人私下来往，没有成亲；known 是哪年传开的 */
 export interface Tie { a: string; b: string; kind: 'widow' | 'foster' | 'inlaw' | 'blood' | 'sister' | 'step' | 'cousin' | 'clan' | 'aunt' | 'nwife' | 'far'; since: number; known?: number; /** 在城外另置了宅院 */ house?: boolean }
 /** 还没上家谱的私生子女 */
-export interface Natural { id: string; mum: string; dad: string; sex: Sex; birth: number; edu: number; name?: string; mumName?: string; /** 生母哪年生的：断了往来以后也还记着 */ mumBirth?: number; /** 病着：哪年起 */ ill?: number; /** 当家人出钱供着念书、供着吃穿 */ school?: boolean; care?: boolean; bond?: number; /** 上门认过亲，给了钱请回的年份 */ paid?: number }
+export interface Natural { id: string; mum: string; dad: string; sex: Sex; birth: number; edu: number; name?: string; mumName?: string; /** 生母哪年生的：断了往来以后也还记着 */ mumBirth?: number; talents?: Talents; health?: number; /** 病着：哪年起 */ ill?: number; /** 当家人出钱供着念书、供着吃穿 */ school?: boolean; care?: boolean; bond?: number; /** 上门认过亲，给了钱请回的年份 */ paid?: number }
 export interface NatGone { name: string; sex: Sex; birth: number; death: number; dad: string; mum?: string }
 export type VowKind = 'wealth' | 'land' | 'shops' | 'house' | 'rep' | 'deg' | 'grand' | 'edu' | 'works' | 'close' | 'debt';
 /** 当家人的平生所愿；from 是最早立下它的前人，pass 是传了几回 */

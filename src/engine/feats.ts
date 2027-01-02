@@ -60,6 +60,9 @@ export const FEATS: Feat[] = [
   { id: 'y500', group: '传承', title: '五百年人家', desc: '这个家走过 500 年', test: (s) => s.year - startOf(s) >= 500 },
   { id: 'y1000', group: '传承', title: '千年人家', desc: '这个家走过 1000 年', test: (s) => s.year - startOf(s) >= 1000 },
   { id: 'moved', group: '传承', title: '异乡重立', desc: '离开旧地之后，在新地方又传了一代', test: (s) => !!s.oldBooks?.length && s.gen >= 2 },
+  { id: 'roots', group: '传承', title: '认祖寻根', desc: '离开以后，又回老家对上了谱', test: (s) => !!s.towns?.some((t) => t.seen) },
+  { id: 'move3', group: '传承', title: '四海为家', desc: '先后离开过三个地方', test: (s) => (s.oldBooks?.length ?? 0) >= 3 },
+  { id: 'natural', group: '人丁', title: '骨肉归宗', desc: '接回一个没上家谱的孩子', test: (s) => any(s, (m) => !!m.natural) },
   { id: 'reform', group: '传承', title: '浪子回头', desc: '替上了瘾的家人戒掉', test: (s) => any(s, (m) => m.alive && m.reformed === true && (m.habit ?? 0) < HOOKED) },
 ];
 

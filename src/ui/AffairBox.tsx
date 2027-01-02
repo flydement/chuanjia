@@ -4,7 +4,6 @@ import { actor, factor } from '../engine/state';
 import type { GameState } from '../engine/types';
 import { yearName } from '../engine/world';
 import { money } from './format';
-import { NaturalList } from './NaturalList';
 import { PortraitFrame } from './PortraitFrame';
 import type { Modal, Run } from './types';
 
@@ -59,7 +58,7 @@ export function AffairBox({ s, run, open }: { s: GameState; run: Run; open: (m: 
           )}
         </>
       )}
-      <NaturalList s={s} run={run} open={open} />
+      {(s.natural?.length ?? 0) > 0 && <p className="p-empty">没上家谱的孩子有 {s.natural!.length} 个，在“当家 → 家里人”最下面教养、接回。</p>}
     </section>
   );
 }

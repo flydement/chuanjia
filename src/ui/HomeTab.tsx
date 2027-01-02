@@ -174,11 +174,12 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
           <p className="p-motto"><b>家训</b>{familyMottoOf(s)}</p>
         </div>
       </section>
-      {(todo.length > 0 || vowDue) && (
+      {(todo.length > 0 || vowDue || s.natural?.some((n) => n.ill)) && (
         <section className="p-todo" aria-label="家里要操心的事">
           <b>家里要操心的事</b>
           <div className="p-row">
             {vowDue && <button type="button" className="p-btn" onClick={() => setSub('self')}>平生所愿还没定</button>}
+            {(s.natural ?? []).filter((n) => n.ill).slice(0, 2).map((n) => <button key={n.id} type="button" className="p-btn" onClick={() => open(`out:${n.id}`)}>没上家谱的{n.name}病了</button>)}
             {(allTodo ? todo : todo.slice(0, 4)).map(({ m, text }) => <button key={m.id + text} type="button" className="p-btn" onClick={() => open(`kin:${m.id}`)}>{text}</button>)}
             {todo.length > 4 && <button type="button" className="p-btn ghost" onClick={() => setAllTodo(!allTodo)}>{allTodo ? '收起' : `还有 ${todo.length - 4} 件`}</button>}
           </div>

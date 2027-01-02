@@ -31,7 +31,7 @@ export function OutModal({ s, id, run, close, onPick, manage }: { s: GameState; 
             {n.ill && <div className="m-muted">{yearName(n.ill)}起病着，拖着容易没了</div>}
           </div>
         </div>
-        <div className="m-kin-meters"><Meter label="情分" v={Math.round(n.bond ?? 20)} max={100} /></div>
+        <div className="m-kin-meters"><Meter label="健康" v={Math.round(n.health ?? 80)} max={100} /><Meter label="情分" v={Math.round(n.bond ?? 20)} max={100} /></div>
         <p className="m-muted">接回家会掉些名声，也伤夫妻情分。不认，长大了也许会自己找上门。</p>
         <NaturalActs s={s} n={n} run={run} card />
       </Dialog>

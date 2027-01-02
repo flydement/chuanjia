@@ -1,3 +1,4 @@
+import { readyNaturals } from './natural';
 import { ORDER_IDS } from './orders';
 import { STAFF_IDS, STAFF_MAX } from './staff';
 import { WORK_IDS, WORK_MAX } from './works';
@@ -107,7 +108,9 @@ export function serializeSave(s: GameState): string {
 export function deserializeSave(raw: string | null | undefined): GameState | null {
   if (!raw) return null;
   try {
-    return migrateSave(JSON.parse(raw));
+    const s = migrateSave(JSON.parse(raw));
+    if (s) readyNaturals(s);
+    return s;
   } catch {
     return null;
   }
