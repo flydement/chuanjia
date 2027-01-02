@@ -1,6 +1,6 @@
 import { fillStreet, folkById, loveOf, folkAge, folkFor, knownAffair, leaveFolk, makeMatch, matchFor, meddle, overhear, rolesFor, settleStreet } from './street';
 import { troubled } from './cards_peril';
-import { AFFAIR_AGE, AFFAIR_SERVANTS, AFFAIR_START, AFFAIR_MAX, affairCost, affairHouse, affairKids, affairOf, affairsOf, affairOpen, claimant, fosterFor, housePriceOf, leakChance, naturalsOf, newAffair, PICK_AGE, pickPrice, TEMPERS, pruneTies, settleNaturals, TIE_COST, TIE_NAME, tieKind, tieBar, bloodFor, tieBreak, tieChild, tieHouseCost, tieLeak, tieMover, tieOf, tiesOf, tieUpkeep, widowFor } from './affair';
+import { AFFAIR_AGE, AFFAIR_SERVANTS, AFFAIR_START, AFFAIR_MAX, affairCost, affairHouse, affairKids, affairOf, affairsOf, affairOpen, claimant, fosterFor, housePriceOf, leakChance, naturalsOf, newAffair, PICK_AGE, pickPrice, TEMPERS, pruneTies, settleNaturals, TIE_COST, TIE_NAME, tieKind, tieBar, bloodFor, sonFor, tieBreak, tieChild, tieHouseCost, tieLeak, tieMover, tieOf, tiesOf, tieUpkeep, widowFor } from './affair';
 import { addBond, bondBirth, FLAWS, keepRate, mendChance, SICKLY, suitTraits } from './flaws';
 import { leaveVow, offerVows, settleVow, takeVow } from './vows';
 import { stampFeats } from './feats';
@@ -229,6 +229,7 @@ export function applyFx(s: GameState, fx: Fx, who?: Member): void {
   if (fx.affair === 'end') endAffair(s, affairOf(s));
   if (fx.affair === 'leak') leakAffair(s, affairOf(s));
   if (fx.affair === 'home') { const why = bringWhy(s); aftermath.push(why ? `只是${why}，还得先在外头安置。` : bringIn(s)); }
+  if (fx.gift && !concubineWhy(s)) aftermath.push(giftIn(s));
   if (fx.natural) { const n = claimant(s); if (n && fx.natural === 'take') { const m = enrol(s, n); aftermath.push(`取名${m.name}，${ageOf(s, m)}岁，从此是家里的人。`); } else if (n) s.natural = naturalsOf(s).filter((x) => x !== n); }
   if (fx.wish) s.wishes.push({ owner: a.id, text: fx.wish, done: false, check: 'write' });
   if (fx.style) bumpStyle(s, fx.style);
@@ -666,6 +667,12 @@ function outTie(s: GameState, t: Tie): string {
   s.rep = clamp(s.rep - TIE_COST[t.kind][0], 0, 100);
   if (rankOn(s)) s.gate = clamp(gateOf(s) - TIE_COST[t.kind][1], 0, 100);
   for (const m of [x, y]) { const sp = byId(s, m.spouseId); if (sp?.alive) addBond(m.inLaw ? m : sp, -30); }
+  // 父亲还在，听说了这事
+  const man = t.kind === 'step' ? mates.find((m) => m.sex === 'm' && [x, y].some((k) => k.parents.includes(m.id))) : undefined;
+  if (man) {
+    man.health = clampHealth(man.health - 12);
+    return `${x.name}和${y.name}的${TIE_NAME.step}传开了。${man.name}气得病倒，好些日子不肯见人。`;
+  }
   if (t.kind !== 'blood') return `${x.name}和${y.name}的${TIE_NAME[t.kind]}传开了${mates.length ? `，${mates.map((m) => m.name).join('、')}也知道了` : ''}。`;
   // 名誉扫地：多少代攒下的名声和门第都没了，做官的丢官
   s.rep = Math.min(s.rep, 5);
@@ -820,10 +827,11 @@ export function applyWho(s: GameState, m: Member, w: NonNullable<Fx['who']>): vo
   if (w.mend) m.flaw = undefined;
   if (w.bond) addBond(m.inLaw ? m : spouseOf(s, m) ?? m, w.bond);
   if (w.tie) {
-    const o = w.tie === 'widow' ? widowFor(s, m) : w.tie === 'foster' ? fosterFor(s, m) : w.tie === 'blood' ? bloodFor(s, m) : actor(s);
-    if (o) s.ties = [...tiesOf(s), { a: m.id, b: o.id, kind: w.tie, since: s.year }];
+    const o = w.tie === 'widow' ? widowFor(s, m) : w.tie === 'foster' ? fosterFor(s, m) : w.tie === 'blood' ? bloodFor(s, m) : w.tie === 'son' ? sonFor(s, m) : actor(s);
+    if (o) s.ties = [...tiesOf(s), { a: m.id, b: o.id, kind: w.tie === 'son' ? 'step' : w.tie, since: s.year }];
   }
   if (w.wed) wedPair(s, m, w.wed === 'widow' ? widowFor(s, m) : fosterFor(s, m));
+  if (w.give) { const son = sonFor(s, m); if (son) { m.concubine = undefined; wedPair(s, son, m); } }
   if (w.leave) partWays(s, m);
   if (w.away || w.back) {
     const group = houseOf(s, m);
@@ -915,7 +923,7 @@ function bornChild(s: GameState, a: Member, b: Member): Member {
 function pairs(s: GameState): [Member, Member][] {
   const out: [Member, Member][] = [];
   for (const m of alive(s)) {
-    const sp = spouseOf(s, m);
+    const sp = m.rewed && m.concubine ? undefined : spouseOf(s, m);
     if (sp && sp.away === m.away && ((sp.spouseId === m.id && m.id < sp.id) || m.concubine)) out.push([m, sp]);
   }
   return out;
@@ -971,7 +979,7 @@ export function genSuitors(s: GameState, who?: Member, kind?: 'concubine'): Suit
   return out;
 }
 /** 在世的妾 */
-export const concubinesOf = (s: GameState, m: Member): Member[] => s.members.filter((x) => x.alive && x.concubine && x.spouseId === m.id);
+export const concubinesOf = (s: GameState, m: Member): Member[] => s.members.filter((x) => x.alive && x.concubine && !x.rewed && x.spouseId === m.id);
 /** 1950 年婚姻法以前，男当家人有妻在堂，还可以纳妾 */
 export function concubineWhy(s: GameState): string | null {
   const a = actor(s);
@@ -1012,6 +1020,60 @@ export function takeConcubine(s: GameState, suitorId: string): string {
   pushMonthLog(s, text);
   return text;
 }
+/** 旧时妾可以放归，也可以转赠，由不得她自己；民国以后不许再送人 */
+export const GIFT_END = 1912;
+const RUN_OFF = 0.3;
+export const releaseCost = (s: GameState): number => 6 * factor(s);
+export const giftBack = (s: GameState): number => 12 * factor(s);
+export function sendWhy(s: GameState, c: Member | undefined, how: 'free' | 'gift'): string | null {
+  if (!c?.alive || c.away || c.rewed || !c.concubine || c.spouseId !== actor(s).id) return '不归你做主';
+  if (how === 'gift' && s.year >= GIFT_END) return '如今不许拿人送人';
+  if (how === 'free' && s.assets.cash < releaseCost(s)) return '现钱不够';
+  return planWhy(s);
+}
+export function sendConcubine(s: GameState, id: string, how: 'free' | 'gift'): string {
+  const c = byId(s, id);
+  const why = sendWhy(s, c, how);
+  if (why) return why;
+  const a = actor(s);
+  const wife = spouseOf(s, a);
+  const kids = kidsOf(s, c!).filter((k) => k.alive && !k.away);
+  partWays(s, c!);
+  s.ties = tiesOf(s).filter((t) => t.a !== id && t.b !== id);
+  if (wife) addBond(wife, 5);
+  let text: string;
+  if (how === 'free') {
+    s.assets.cash -= releaseCost(s);
+    s.rep = clamp(s.rep + 1, 0, 100);
+    text = `${a.name}还了${c!.name}的身契，备下盘缠，由她自己去过日子。`;
+  } else if (chance(s, RUN_OFF)) {
+    s.rep = clamp(s.rep - 3, 0, 100);
+    text = `说好了要把${c!.name}送人，临行前一夜，她自己走了，再没有音信。`;
+  } else {
+    s.rep = clamp(s.rep - 1, 0, 100);
+    s.assets.cash += giftBack(s);
+    for (const n of ensureNeighbors(s)) n.relation = clamp(n.relation + 2, 0, 100);
+    text = `${a.name}把${c!.name}转赠给了一位朋友，对方回了 ${moneyText(s, giftBack(s))} 的礼。没有人问过她愿不愿意。`;
+  }
+  if (kids.length) {
+    for (const k of kids) k.health = clampHealth(k.health - 4);
+    text += `${kids.map((k) => k.name).join('、')}留在家里，好些天不说话。`;
+  }
+  log(s, text, true);
+  return spendMonth(s, 'kin', text);
+}
+/** 朋友送来的妾 */
+function giftIn(s: GameState): string {
+  const a = actor(s);
+  const birth = s.year - ri(s, 18, 26);
+  const c = makeMember(s, { sex: 'f', name: genName(s, 'f', spouseSurname(s), birth), birth, talents: talentsFrom(s), spouseId: a.id, inLaw: true, concubine: true, surnameFrom: 'spouse', bond: 35, virtue: 6, keep: 5, health: ri(s, 70, 92) });
+  giveJob(s, c);
+  s.members.push(c);
+  const wife = spouseOf(s, a);
+  if (wife) addBond(wife, -12);
+  log(s, `朋友把${c.name}送到家里，${a.name}收作了妾。`, true);
+  return `她叫${c.name}，${ageOf(s, c)}岁。`;
+}
 export function promoteWhy(s: GameState, c: Member | undefined): string | null {
   const a = actor(s);
   if (!c?.alive || c.away || !c.concubine || c.spouseId !== a.id) return '不能扶正';
@@ -1037,7 +1099,7 @@ export function promoteConcubine(s: GameState, id: string): string {
 /** 妾跟着男人走：他分出去、回乡，她和未成年的孩子一起 */
 function keepTogether(s: GameState): void {
   for (const c of s.members) {
-    const man = c.alive && c.concubine ? spouseOf(s, c) : undefined;
+    const man = c.alive && c.concubine && !c.rewed ? spouseOf(s, c) : undefined;
     if (!man || man.away === c.away) continue;
     for (const x of [c, ...s.members.filter((k) => k.alive && k.id !== s.headId && ageOf(s, k) < 18 && k.parents.includes(c.id))]) x.away = man.away;
   }

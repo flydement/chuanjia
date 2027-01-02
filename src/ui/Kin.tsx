@@ -10,7 +10,7 @@ import type { GameState } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import { useState } from 'react';
 import { actor } from '../engine/state';
-import { examWhy, sitExam, quitChance, quitHabit, askStay, leaveChance, stayWhy, bodyNote, concubinesOf, promoteConcubine, promoteWhy, askKin, callDoctor, currentMonth, doctorCost, kinChance, kinJobChance, kinJobs, kinMatch, kinWedWhy, marriageStyle, marryKin, outGift, recallChance, recallKin, recallWhy, setKinJob, settleCost, splitKin, splitWhy, teachKin, type KinMode } from '../engine/game';
+import { GIFT_END, giftBack, releaseCost, sendConcubine, sendWhy, examWhy, sitExam, quitChance, quitHabit, askStay, leaveChance, stayWhy, bodyNote, concubinesOf, promoteConcubine, promoteWhy, askKin, callDoctor, currentMonth, doctorCost, kinChance, kinJobChance, kinJobs, kinMatch, kinWedWhy, marriageStyle, marryKin, outGift, recallChance, recallKin, recallWhy, setKinJob, settleCost, splitKin, splitWhy, teachKin, type KinMode } from '../engine/game';
 import { ageOf, byId, factor, kidsOf, spouseOf } from '../engine/state';
 import { bereft, birthRank, kinTitle, lateMate, lateText } from '../engine/relations';
 import { yearName } from '../engine/world';
@@ -56,7 +56,7 @@ export function KinModal({ s, id, run, close, onPick }: { s: GameState; id: stri
           <div>{[kinTitle(s, m), birthRank(s, m), bereft(s, m), m.alive ? `${age} 岁` : `享年 ${age} 岁`, girl ? '女' : '男', m.trait].filter(Boolean).join(' · ')}</div>
           <div className="m-muted">{jobTitle(m) ?? '没有固定营生'} · {eduName(m)}{m.away ? ' · 在外' : ''}</div>
           {m.sex === 'm' && concubinesOf(s, m).length > 0 && <div className="m-muted">妾：{concubinesOf(s, m).map((x) => x.name).join('、')}</div>}
-          <div className="m-muted">{lateMate(s, m) ? `${lateText(s, m)}，${lateMate(s, m)!.death}年故` : sp ? `${m.concubine ? '丈夫' : '配偶'}：${sp.name}${sp.alive ? '' : '（已故）'}` : '还没成家'}</div>
+          <div className="m-muted">{lateMate(s, m) ? `${lateText(s, m)}，${lateMate(s, m)!.death}年故` : sp ? `${m.concubine ? (m.rewed ? '原先的丈夫' : '丈夫') : '配偶'}：${sp.name}${sp.alive ? '' : '（已故）'}` : '还没成家'}</div>
           {birthRank(s, m) && mum && <div className="m-muted">生母：{mum.name}</div>}
           {!kids.length && <div className="m-muted">还没有儿女</div>}
         </div>
@@ -104,6 +104,16 @@ export function KinModal({ s, id, run, close, onPick }: { s: GameState; id: stri
           <h3>管教</h3>
           <p className="m-muted">{m.name}整天往{s.year < 1950 ? '赌坊、酒楼' : '牌桌、酒桌'}跑，每年都要败掉一笔钱，还伤名声。</p>
           <button type="button" className="m-btn primary" disabled={!!noMonth} title={noMonth ?? ''} onClick={() => run((g) => quitHabit(g, id))}>关起门来管教 · 1月（{oddsWord(quitChance(s, m))}）</button>
+        </section>
+      )}
+      {here && m.concubine && !m.rewed && m.spouseId === actor(s).id && (
+        <section>
+          <h3>去处</h3>
+          <p className="m-muted">放归：给盘缠，名声 +1。{s.year < GIFT_END && `转赠：得 ${money(giftBack(s), s.year)} 回礼，街坊好感 +2，名声 −1；三成的几率她会自己逃走，名声 −3。`}{kids.some((k) => k.alive && !k.away) && '她的孩子都留在家里。'}</p>
+          <div className="m-row">
+            <button type="button" className="m-btn" disabled={!!sendWhy(s, m, 'free')} title={sendWhy(s, m, 'free') ?? ''} onClick={() => run((g) => sendConcubine(g, id, 'free'))}>{sendWhy(s, m, 'free') ?? `放她归家 · 1月（${money(releaseCost(s), s.year)}）`}</button>
+            {s.year < GIFT_END && <button type="button" className="m-btn" disabled={!!sendWhy(s, m, 'gift')} title={sendWhy(s, m, 'gift') ?? ''} onClick={() => run((g) => sendConcubine(g, id, 'gift'))}>转赠朋友 · 1月</button>}
+          </div>
         </section>
       )}
       {here && m.concubine && m.spouseId === actor(s).id && !spouseOf(s, actor(s)) && (

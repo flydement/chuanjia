@@ -1,7 +1,7 @@
 import { relationLabel } from './relations';
 import { chance, clamp } from './rng';
 import { staffOpen } from './staff';
-import { actor, ageOf, byId, factor } from './state';
+import { actor, ageOf, byId, factor, home } from './state';
 import type { Affair, AffairPick, GameState, Member, Natural, Tie } from './types';
 
 /** 当家人在外头养的人：另置宅院、雇家仆，也可能有了孩子。只写家事和后果 */
@@ -141,7 +141,7 @@ export function tieKind(s: GameState, m: Member): Tie['kind'] | null {
   }
   if (!mate || ageOf(s, m) < 20) return null;
   // 嫁进（入赘）来时当家人还小的父辈配偶，算是带大他的
-  if (a.parents.includes(mate.id)) return m.concubine && !mate.alive && Math.abs(m.birth - a.birth) <= 10 ? 'step' : null;
+  if (a.parents.includes(mate.id)) return m.concubine && Math.abs(m.birth - a.birth) <= 10 ? 'step' : null;
   if (mate.parents.includes(a.id) || (!!a.spouseId && mate.parents.includes(a.spouseId))) return 'inlaw';
   if (shares(a, mate)) return mate.alive ? 'sister' : 'widow';
   const up = a.parents.flatMap((p) => byId(s, p)?.parents ?? []);
@@ -151,7 +151,7 @@ export function tieKind(s: GameState, m: Member): Tie['kind'] | null {
 }
 export const tieHouseCost = (s: GameState): number => housePriceOf(s, 1);
 export const tieUpkeep = (s: GameState): number => 4 * factor(s);
-/** 当家人自己和这位家人能不能扯上私情：弟兄的媳妇、父亲过世后的庶母、平辈的表亲堂亲。晚辈一律不算 */
+/** 当家人自己和这位家人能不能扯上私情：弟兄的媳妇、父亲的妾（父亲在不在世都算）、平辈的表亲堂亲。晚辈一律不算 */
 export function selfTie(s: GameState, m: Member, kind: 'sister' | 'step' | 'cousin' | 'clan'): boolean {
   const a = actor(s);
   if (!m.alive || m.rewed || m.id === a.id || m.id === s.regentId || m.sex === a.sex || tieOf(s, m.id) || tieOf(s, a.id)) return false;
@@ -159,10 +159,15 @@ export function selfTie(s: GameState, m: Member, kind: 'sister' | 'step' | 'cous
   const mate = byId(s, m.spouseId);
   if (kind === 'sister') return a.sex === 'm' && !!m.inLaw && !m.concubine && !m.away && !!mate && mate.id !== a.id && mate.parents.some((p) => a.parents.includes(p));
   // 庶母只算年纪相近的，不算把他带大的
-  if (kind === 'step') return Math.abs(m.birth - a.birth) <= 10 && a.sex === 'm' && !!m.inLaw && !!m.concubine && !m.away && !!mate && !mate.alive && a.parents.includes(mate.id) && !a.parents.includes(m.id);
+  if (kind === 'step') return Math.abs(m.birth - a.birth) <= 10 && a.sex === 'm' && !!m.inLaw && !!m.concubine && !m.away && !!mate && a.parents.includes(mate.id) && !a.parents.includes(m.id);
   if (m.inLaw || a.inLaw || mate?.alive) return false;
   const r = relationLabel(s, m);
   return /^[哥姐弟妹]$/.test(r.slice(1)) && r.startsWith(kind === 'clan' ? '堂' : '表');
+}
+/** 当家人的妾，和家里哪个年纪相当、还没成家的成年儿子走得近：她没有孩子，也不是带大他的人 */
+export function sonFor(s: GameState, c: Member): Member | undefined {
+  if (!c.alive || !c.concubine || c.rewed || c.away || c.spouseId !== actor(s).id || ageOf(s, c) < 18 || ageOf(s, c) > 45 || tieOf(s, c.id) || s.members.some((k) => k.parents.includes(c.id))) return undefined;
+  return home(s).find((m) => m.sex === 'm' && !m.inLaw && m.parents.includes(c.spouseId!) && ageOf(s, m) >= 18 && Math.abs(m.birth - c.birth) <= 10 && !byId(s, m.spouseId)?.alive && !tieOf(s, m.id) && m.id !== s.headId && m.id !== s.regentId);
 }
 /** 当家人平辈的表亲、堂亲：直接从叔伯姑舅往下找，不用把全族的称呼都算一遍 */
 export function cousinsOf(s: GameState, kind: 'cousin' | 'clan'): Member[] {

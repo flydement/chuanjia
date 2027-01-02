@@ -1,4 +1,4 @@
-import { AFFAIR_AGE, AFFAIR_START, bloodFor, cousinsOf, wivesOf, claimant, selfTie, fosterFor, tieOf, widowFor } from './affair';
+import { AFFAIR_AGE, AFFAIR_START, bloodFor, cousinsOf, wivesOf, claimant, selfTie, sonFor, fosterFor, tieOf, widowFor } from './affair';
 import { actor, ageOf, factor, head, home, spouseOf } from './state';
 import type { Card, CardAlt, Fx, GameState, Member, Opt, TalentKey } from './types';
 
@@ -58,11 +58,21 @@ export const AFFAIR_CARDS: Card[] = [
     O('劝那一房另过', { who: { away: true } }, '分家那天，{who}把那只碗留在了灶台上。'),
     O('把汤喝了，什么也不说', { who: { tie: 'sister' } }, '这件事只有你们两个知道。一个屋檐底下，最难瞒的也是这种事。'),
   ], { cast: (s) => (self(s) ? home(s).filter((m) => selfTie(s, m, 'sister')) : []) }),
-  c('step', 14, '父亲留下的人', '父亲过世后，{who}一直守在西屋。年纪与你差不了许多，见了你却要按名分称呼。近来两人说话，越来越短。', [
-    O('按长辈的礼数奉养', { cash: -2, rep: 2, style: 'family' }, '逢年过节，你领着全家去西屋行礼，一次也没有落下。'),
-    O('备一份钱，送{who}回娘家', { cash: -6, who: { away: true } }, '{who}收下了钱，临走在父亲的牌位前站了很久。'),
-    O('这份名分，谁也没守住', { who: { tie: 'step' } }, '父亲的牌位就在隔壁。你们说话的声音，压得比风还低。'),
+  c('step', 14, '父亲的妾', '{who}是父亲的妾，住在西屋。年纪与你差不了许多，见了你却要按名分称呼。近来两人说话，越来越短。', [
+    O('按长辈的礼数奉养', { cash: -2, rep: 2, style: 'family' }, '逢年过节，你按礼数问安，一次也没有落下。'),
+    O('备一份钱，送{who}回娘家', { cash: -6, who: { away: true } }, '{who}收下了钱，临走在院子里站了很久。'),
+    O('这份名分，谁也没守住', { who: { tie: 'step' } }, '古书里管这叫“烝”，写下来的都没有好结局。你们说话的声音，压得比风还低。'),
   ], { cast: (s) => (self(s) ? home(s).filter((m) => selfTie(s, m, 'step')) : []) }),
+  c('son', 16, '西屋的灯', '夜里起身，你看见西屋的灯还亮着，{who}和家里那个年纪相当的儿子隔着窗说话，听见脚步声，两个人都停了。', [
+    O('咳一声走开，只当没看见', { who: { tie: 'son' } }, '第二天饭桌上，谁的筷子都放得很轻。'),
+    O('把{who}许给他，明着过', { who: { give: true }, rep: -5 }, '族里的老人摇着头走了。话难听，可总算不必再躲着人。'),
+    O('还了身契，送{who}归家', { cash: -6, who: { leave: true }, rep: 1 }, '车走的那天，西屋的窗一直关着。'),
+  ], { when: (s) => self(s) && s.year < 1950, cast: (s) => home(s).filter((m) => !!sonFor(s, m)) }),
+  c('gift', 6, '一份推不掉的礼', '席散之后，做东的朋友叫出一位女子，说与你投缘，就把人送与你，身契也一并递了过来。她站在灯影里，始终没有抬头。', [
+    O('收下，带回家里', { gift: true, rep: -1 }, '车里多坐了一个人，一路上谁也没有说话。'),
+    O('推说家里清贫，谢绝了', { rep: 2, style: 'family' }, '朋友笑你迂，你也陪着笑了笑。'),
+    O('收下身契，当场还给她', { cash: -5, rep: 4, style: 'charity' }, '她捧着那张纸看了很久。你另给了盘缠，让人送她回乡。', 5),
+  ], { when: (s) => { const a = actor(s); return self(s) && s.year < 1912 && a.sex === 'm' && ageOf(s, a) >= 28 && ageOf(s, a) <= 60 && s.rep >= 40 && !!wifeOf(s) && !home(s).some((m) => m.concubine && m.spouseId === a.id); } }),
   c('cousin', 3, '{who}来信了', '表亲{who}来了一封信，说的都是小时候的事，末尾一句写了又涂掉，对着光还能认出来。', [
     O('回一封客气的信', { rep: 1 }, '信写得周全，连落款都挑不出毛病。往后来信渐渐少了。'),
     O('把信收进箱底，不回', { health: -1 }, '许多年后有人翻出来，问你这是谁写的，你说忘了。'),

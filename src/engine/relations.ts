@@ -22,7 +22,7 @@ export function relationLabel(s: GameState, m: Member): string {
   const dead = (x: Member): boolean => !x.alive;
 
   // 妾
-  if (m.concubine && m.spouseId === H.id) return dead(m) ? '亡妾' : '妾';
+  if (m.concubine && m.spouseId === H.id) return dead(m) ? '亡妾' : m.rewed ? '前妾' : '妾';
   // 配偶
   const sp = spouseOf(H);
   if (sp && sp.id === m.id) return dead(m) ? (male(m) ? '亡夫' : '亡妻') : male(m) ? '丈夫' : '妻子';
@@ -130,7 +130,7 @@ export function lateMate(s: GameState, m: Member): Member | undefined {
 /** 夫妻都在世时就分开了的（对方后来过世也算），返回从前的丈夫或妻子 */
 export const parted = (s: GameState, m: Member): Member | undefined =>
   (m.alive && m.inLaw && m.rewed ? s.members.find((x) => x.id === m.spouseId && (x.alive || (x.death ?? 0) > m.rewed!)) : undefined);
-export const bereft = (s: GameState, m: Member): string => (parted(s, m) ? (m.rewed! < 1950 ? '已和离' : '已离婚') : !lateMate(s, m) ? '' : m.rewed ? (m.sex === 'f' ? '已改嫁' : '已另娶') : m.sex === 'f' && s.year < 1950 ? '寡居' : '丧偶');
+export const bereft = (s: GameState, m: Member): string => (parted(s, m) ? (m.concubine ? '已离家' : m.rewed! < 1950 ? '已和离' : '已离婚') : !lateMate(s, m) ? '' : m.rewed ? (m.sex === 'f' ? '已改嫁' : '已另娶') : m.sex === 'f' && s.year < 1950 ? '寡居' : '丧偶');
 /** “亡夫周钧”“亡妻张荷” */
 export const lateText = (s: GameState, m: Member): string => {
   const d = lateMate(s, m);
@@ -142,7 +142,7 @@ export const lateText = (s: GameState, m: Member): string => {
  */
 export function kinTitle(s: GameState, m: Member): string {
   const ex = parted(s, m);
-  if (ex) return `${ex.id === s.headId ? '' : `${ex.name}的`}前${m.sex === 'f' ? '妻' : '夫'}`;
+  if (ex) return `${ex.id === s.headId ? '' : `${ex.name}的`}前${m.concubine ? '妾' : m.sex === 'f' ? '妻' : '夫'}`;
   const r = relationLabel(s, m);
   if (r !== '族亲' || !m.inLaw) return r;
   const sp = s.members.find((x) => x.id === m.spouseId);

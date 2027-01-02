@@ -37,7 +37,7 @@ function fxScore(f: Fx): number {
   return -(f.rob ?? 0) * 20 - (f.lose ?? 0) * 20 - (f.toll ?? 0) * 60 - (f.flee === undefined ? 0 : 12 + f.flee * 60) + (f.who?.health ?? 0) * 0.3 + (f.who?.edu ?? 0) * 0.5 + (f.who?.talent ? 0.8 : 0) - (f.who?.away ? 1 : 0) + (f.who?.back ? 1 : 0) + (f.cash ?? 0) * 0.35 + (f.health ?? 0) * 0.5 + (f.rep ?? 0) * 0.7 + (f.fam ?? 0) * 1.0 + (f.kid ?? 0) * 0.8 + (f.land ?? 0) * 2 + (f.adopt ? 2 : 0) + (f.talent ? 1 : 0) + (f.job ? 0.5 : 0) + (f.favor ? 1 : 0) - (f.danger ?? 0) * 40;
 }
 /** 养外室、认亲、成亲、分开：只能玩家自己定，快进不替人选 */
-export const ownCall = (f: Opt['fx']): boolean => !!f.affair || !!f.natural || !!f.who?.wed || !!f.who?.tie || !!f.who?.leave;
+export const ownCall = (f: Opt['fx']): boolean => !!f.affair || !!f.natural || !!f.who?.wed || !!f.who?.tie || !!f.who?.leave || !!f.who?.give || !!f.gift;
 /** 默认不替人选领养选项和上面这些（noAdopt=true）；只有策略明确允许时才传 false */
 export function pickOption(s: GameState, opts: Opt[], noAdopt = true): number {
   let best = 0;

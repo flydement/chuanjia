@@ -119,9 +119,11 @@ export interface Fx {
   danger?: number; // 当家人去世的概率
   sell?: 'land' | 'heirloom';
   /** 只作用在卡上点名的那位家人身上 */
-  who?: { health?: number; talent?: TalentKey; edu?: number; cure?: boolean; away?: boolean; back?: boolean; /** 毛病改了 */ mend?: boolean; bond?: number; /** 夫妻分开，离开这个家 */ leave?: boolean; /** 和守寡的嫂子、没有血缘的养兄妹成亲 */ wed?: 'widow' | 'foster'; /** 不成亲，只私下来往 */ tie?: Tie['kind'] };
+  who?: { health?: number; talent?: TalentKey; edu?: number; cure?: boolean; away?: boolean; back?: boolean; /** 毛病改了 */ mend?: boolean; bond?: number; /** 夫妻分开，离开这个家 */ leave?: boolean; /** 和守寡的嫂子、没有血缘的养兄妹成亲 */ wed?: 'widow' | 'foster'; /** 不成亲，只私下来往 */ tie?: Tie['kind'] | 'son'; /** 把妾许给年纪相当的儿子 */ give?: boolean };
   /** 外头养的人：安置、断了、接进门、瞒不住 */
   affair?: 'start' | 'end' | 'home' | 'leak';
+  /** 别人送来一位妾 */
+  gift?: boolean;
   /** 来认亲的私生子女：认下、打发 */
   natural?: 'take' | 'drop';
 }
