@@ -92,6 +92,11 @@ export function fosterFor(s: GameState, m: Member): Member | undefined {
 export const TIE_NAME: Record<Tie['kind'], string> = { widow: '叔嫂私情', foster: '养兄妹私情', inlaw: '公媳私情', blood: '血亲私情', sister: '叔伯与弟兄媳妇的私情', step: '与庶母的私情', cousin: '表亲私情', clan: '堂亲私情', aunt: '与婶母、舅母辈的私情', nwife: '与侄甥媳妇的私情', far: '族亲私情' };
 /** 传开时掉的名声、门第。血亲另算：名誉扫地 */
 export const TIE_COST: Record<Tie['kind'], [number, number]> = { widow: [7, 5], foster: [7, 5], inlaw: [12, 10], blood: [0, 0], sister: [9, 7], step: [14, 12], cousin: [4, 2], clan: [10, 8], aunt: [12, 10], nwife: [12, 10], far: [8, 6] };
+/** 这桩私情怎么称呼：当家的是女子、对方是女婿侄婿这一类时，不能照着媳妇来叫 */
+export function tieTitle(kind: Tie['kind'], x: Member, y: Member): string {
+  const wife = kind === 'widow' || kind === 'sister' || kind === 'aunt' || kind === 'nwife' || kind === 'inlaw';
+  return wife && ![x, y].some((m) => m.inLaw && m.sex === 'f') ? '姻亲私情' : TIE_NAME[kind];
+}
 /** 不能成亲的缘故；能成亲的返回 null */
 export function tieBar(t: Tie, year: number): string | null {
   if (t.kind === 'inlaw' || t.kind === 'step' || t.kind === 'aunt' || t.kind === 'nwife') return '名分在，不能成亲';

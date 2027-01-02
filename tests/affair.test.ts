@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkInvariants } from '../scripts/invariants';
-import { leakChance, tieKind, tieBar, wivesOf, selfTie, bloodFor, tieLeak, affairKids, fosterFor, pruneTies, tieOf, tiesOf, widowFor, sonFor, TIE_NAME, tieChild, hiddenKin } from '../src/engine/affair';
+import { leakChance, tieKind, tieBar, wivesOf, selfTie, bloodFor, tieLeak, affairKids, fosterFor, pruneTies, tieOf, tiesOf, widowFor, sonFor, TIE_NAME, tieChild, hiddenKin, tieTitle } from '../src/engine/affair';
 import { AFFAIR_CARDS } from '../src/engine/cards_affair';
 import { mustDecide } from '../src/engine/flow';
 import { pickOption, playYear, STRATEGIES } from '../src/engine/bot';
@@ -416,5 +416,17 @@ describe('家里人的牵扯', () => {
       }
     }
     expect(born).toBeGreaterThan(0);
+  });
+});
+
+describe('私情怎么称呼', () => {
+  it('媳妇照旧，女婿侄婿叫姻亲私情，堂亲不变', () => {
+    const s = newGame(4, 'f', '周');
+    const a = s.members[0];
+    const man = makeMember(s, { sex: 'm', name: '孙大成', birth: s.year - 25, inLaw: true });
+    const wife = makeMember(s, { sex: 'f', name: '李秀英', birth: s.year - 25, inLaw: true });
+    expect(tieTitle('nwife', a, man)).toBe('姻亲私情');
+    expect(tieTitle('nwife', { ...a, sex: 'm' }, wife)).toBe(TIE_NAME.nwife);
+    expect(tieTitle('clan', a, man)).toBe(TIE_NAME.clan);
   });
 });

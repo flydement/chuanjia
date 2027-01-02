@@ -58,7 +58,6 @@ export function AffairBox({ s, run, open }: { s: GameState; run: Run; open: (m: 
           )}
         </>
       )}
-      {(s.natural?.length ?? 0) > 0 && <p className="p-empty">没上家谱的孩子有 {s.natural!.length} 个，在“当家 → 家里人”最下面教养、接回。</p>}
     </section>
   );
 }

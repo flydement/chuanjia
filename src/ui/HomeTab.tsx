@@ -1,8 +1,9 @@
 import { NaturalList } from './NaturalList';
 import { FameBox } from './FameBox';
+import { TiesPage } from './TiesPage';
 import { AIM_TEXT, aimOpen } from '../engine/growth';
 import { useState } from 'react';
-import { tieMate, tiesOf } from '../engine/affair';
+import { affairsOf, tieMate, tiesOf } from '../engine/affair';
 import { VowBox } from './VowBox';
 import { ORDER_IDS, ORDER_TEXT, keepOf, orderOpen } from '../engine/orders';
 import { money } from './format';
@@ -117,10 +118,9 @@ const GROUPS: { name: string; ids: ActionId[] }[] = [
   { name: '立业', ids: ['career'] },
 ];
 
-type Sub = 'plan' | 'kin' | 'self';
+export type HomeSub = 'plan' | 'kin' | 'tie' | 'self';
 
-export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Modal) => void }) {
-  const [sub, setSub] = useState<Sub>('plan');
+export function HomeTab({ s, run, open, sub, setSub }: { s: GameState; run: Run; open: (m: Modal) => void; sub: HomeSub; setSub: (k: HomeSub) => void }) {
   const [allTodo, setAllTodo] = useState(false);
   const a = actor(s);
   const h = head(s);
@@ -157,7 +157,8 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
   };
   const cls = a.job ? classOfHead(s) : null;
   const vowDue = !s.vow && (s.vowOffer ?? []).length > 0 && ageOf(s, h) >= 18;
-  const SUBS: [Sub, string][] = [['plan', '本月安排'], ['kin', `家里人 ${here.length}`], ['self', vowDue ? '当家人（待定愿）' : '当家人']];
+  const tieN = tiesOf(s).length + affairsOf(s).length;
+  const SUBS: [HomeSub, string][] = [['plan', '本月安排'], ['kin', `家里人 ${here.length}`], ['tie', tieN ? `私情 ${tieN}` : '私情'], ['self', vowDue ? '当家人（待定愿）' : '当家人']];
   return (
     <div className="tab p-tab">
       <section className="p-person">
@@ -187,7 +188,7 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
           </div>
         </section>
       )}
-      <div className="p-subtabs" role="tablist" aria-label="当家页分栏">
+      <div className="p-subtabs four" role="tablist" aria-label="当家页分栏">
         {SUBS.map(([k, n]) => <button key={k} type="button" role="tab" aria-selected={sub === k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{n}</button>)}
       </div>
       {sub === 'self' && <>
@@ -266,6 +267,7 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
       ))}
       <FameBox s={s} run={run} />
       </>}
+      {sub === 'tie' && <TiesPage s={s} run={run} open={open} toKids={() => setSub('kin')} />}
       {sub === 'kin' && <>
       <h3 className="p-h3">家里人</h3>
       <p className="p-empty">点人看近况：满 18 岁可以说亲，娶进门或嫁出去；病了可以请大夫。</p>

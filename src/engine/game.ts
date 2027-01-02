@@ -6,7 +6,7 @@ import { kinTitle } from './relations';
 import { elderOf, fetchable, graveCost, GRAVE_GAP, kidsHere, leaveTown, MOVE_AP, MOVE_GAP, moveCost, PLACES, repAt, sendCost, settleTowns, townAt, townsOf, traitHere, travelCost } from './town';
 import { fillStreet, folkById, loveOf, folkAge, folkFor, knownAffair, leaveFolk, makeMatch, matchFor, meddle, overhear, rolesFor, settleStreet } from './street';
 import { troubled } from './cards_peril';
-import { AFFAIR_AGE, AFFAIR_SERVANTS, AFFAIR_START, AFFAIR_MAX, affairCost, affairHouse, affairKids, hiddenKin, askOf, noteAffair, taughtKid, type AskKind, affairOf, affairsOf, affairOpen, claimant, fosterFor, housePriceOf, leakChance, naturalsOf, newAffair, PICK_AGE, pickPrice, TEMPERS, pruneTies, TIE_COST, TIE_NAME, tieKind, tieBar, bloodFor, sonFor, tieBreak, tieChild, tieHouseCost, tieLeak, tieMover, tieOf, tiesOf, tieUpkeep, widowFor } from './affair';
+import { AFFAIR_AGE, AFFAIR_SERVANTS, AFFAIR_START, AFFAIR_MAX, affairCost, affairHouse, affairKids, hiddenKin, tieTitle, askOf, noteAffair, taughtKid, type AskKind, affairOf, affairsOf, affairOpen, claimant, fosterFor, housePriceOf, leakChance, naturalsOf, newAffair, PICK_AGE, pickPrice, TEMPERS, pruneTies, TIE_COST, TIE_NAME, tieKind, tieBar, bloodFor, sonFor, tieBreak, tieChild, tieHouseCost, tieLeak, tieMover, tieOf, tiesOf, tieUpkeep, widowFor } from './affair';
 import { addBond, bondBirth, FLAWS, keepRate, mendChance, SICKLY, suitTraits } from './flaws';
 import { leaveVow, offerVows, settleVow, takeVow } from './vows';
 import { stampFeats } from './feats';
@@ -1003,7 +1003,7 @@ function outTie(s: GameState, t: Tie): string {
     man.health = clampHealth(man.health - 12);
     return `${x.name}和${y.name}的${TIE_NAME.step}传开了。${man.name}气得病倒，好些日子不肯见人。`;
   }
-  if (t.kind !== 'blood') return `${x.name}和${y.name}的${TIE_NAME[t.kind]}传开了${mates.length ? `，${mates.map((m) => m.name).join('、')}也知道了` : ''}。`;
+  if (t.kind !== 'blood') return `${x.name}和${y.name}的${tieTitle(t.kind, x, y)}传开了${mates.length ? `，${mates.map((m) => m.name).join('、')}也知道了` : ''}。`;
   // 名誉扫地：多少代攒下的名声和门第都没了，做官的丢官
   s.rep = Math.min(s.rep, 5);
   if (rankOn(s)) s.gate = gateOf(s) * 0.3;

@@ -19,7 +19,7 @@ import { Start } from './ui/Start';
 import { YearFlow, YearStrip } from './ui/YearFlow';
 import { themeVars } from './ui/theme';
 import { Icon, type IconName } from './ui/icons';
-import { HomeTab } from './ui/HomeTab';
+import { HomeTab, type HomeSub } from './ui/HomeTab';
 import { Neighbors } from './ui/Neighbors';
 import { KinModal } from './ui/Kin';
 import { Market, type MarketSub } from './ui/Market';
@@ -63,6 +63,7 @@ const TABS: [Tab, string][] = [['home', '当家'], ['neighbors', '街坊'], ['ma
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('home');
+  const [homeSub, setHomeSub] = useState<HomeSub>('plan');
   const [marketSub, setMarketSub] = useState<MarketSub>('estate');
   const [modal, setModal] = useState<Modal>(null);
   const [share, setShare] = useState(0);
@@ -110,6 +111,7 @@ export default function App() {
 
   const handleStart = (g: NonNullable<typeof s>): void => {
     setTab('home');
+    setHomeSub('plan');
     setModal(null);
     setShare(0);
     setShowCfg(false);
@@ -126,6 +128,7 @@ export default function App() {
     setModal(null);
     setTip(0);
     setTab('home');
+    setHomeSub('plan');
     setView('street');
     setShare(0);
     resetGame();
@@ -143,8 +146,8 @@ export default function App() {
   // 别院空了就回到主街
   const view = viewPick === 'villa' && !villa ? 'street' : viewPick;
   const goVilla = (): void => {
-    setMarketSub('fun');
-    goTab('market');
+    setHomeSub('tie');
+    goTab('home');
     setTimeout(() => document.querySelector('[aria-label="外头的家"]')?.scrollIntoView({ block: 'center' }), 80);
   };
   const outside = alive(s).length - home(s).length;
@@ -234,9 +237,9 @@ export default function App() {
               <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => goTab(k)}>{n}</button>
             ))}
           </nav>
-          {tab === 'home' && <HomeTab s={s} run={run} open={setModal} />}
+          {tab === 'home' && <HomeTab s={s} run={run} open={setModal} sub={homeSub} setSub={setHomeSub} />}
           {tab === 'neighbors' && <Neighbors s={s} run={run} open={setModal} />}
-          {tab === 'market' && <Market open={setModal} start={marketSub} onSub={setMarketSub} s={s} run={run} />}
+          {tab === 'market' && <Market start={marketSub} onSub={setMarketSub} s={s} run={run} />}
           {tab === 'tree' && <Tree s={s} open={setModal} />}
           {tab === 'book' && <Book s={s} />}
           {tab === 'assets' && <Assets s={s} run={run} />}
