@@ -1,3 +1,4 @@
+import { closeReign, ensureReigns, markOf } from './reign';
 import { keepOf, orderOpen } from './orders';
 import { GUARD_EDGE, STAFF_IDS, STAFF_MAX, landCap, landFull, shopCap, shopFull, staffName, staffOf, staffOpen, wageBill, wageOf, type StaffId } from './staff';
 import { FAMINE, GRAIN_CAP, GRAIN_LOT, GRAIN_ROT, HARVEST, foodCost, grainPar, grainPrice, harvestOf, harvestOn, landYield, taxOf } from './harvest';
@@ -313,6 +314,7 @@ const PLACES = ['桐川县', '云栖县', '临浦县', '枫溪县', '南浦县',
  */
 function flee(s: GameState, p: number): void {
   const from = placeOf(s);
+  closeReign(s); // 前半生记在旧谱里
   // 当家人是嫁进来的，就以配偶这一脉立谱
   const h0 = head(s);
   const base = bloodOf(s, h0);
@@ -386,6 +388,8 @@ function flee(s: GameState, p: number): void {
   if (rankOn(s)) s.gate = gateOf(s) * 0.6; // 换了地方，旧日门第只剩几分
   s.clanYear = undefined;
   s.gen = 1;
+  // 当家人没换，只是另立了谱：从这里重新记
+  s.mark = { ...markOf(s), moved: true };
   s.headStartYear = s.year;
   s.debtCrisis = false;
   s.prevHeadId = undefined;
@@ -1492,6 +1496,13 @@ export function upgradeShop(s: GameState): string {
 /** 汉代放债收息的叫子钱家，唐宋有柜坊，明清是钱庄 */
 export const bankNameOf = (year: number): string => (year < 618 ? '子钱家' : year < 1400 ? '柜坊' : year < 1949 ? '钱庄' : '银行');
 export const BANK_RATE = 0.04;
+/** 足息只给头一截；存得太多，柜上只肯给薄息，免得几百年利滚利 */
+export const BANK_FULL = 1000;
+export const BANK_THIN = 0.01;
+export const bankInterest = (s: GameState, bal = s.assets.bank ?? 0): number => {
+  const full = Math.min(bal, BANK_FULL * factor(s));
+  return full * BANK_RATE + (bal - full) * BANK_THIN;
+};
 export function depositBank(s: GameState, amount: number): string {
   const amt = Math.min(s.assets.cash, Math.max(0, amount));
   if (amt < 0.5) return '手头没有足够现钱可存';
@@ -1809,6 +1820,7 @@ export function setOrder(s: GameState, id: 'heal' | 'grain' | 'estate' | 'save',
 }
 export function endPlan(s: GameState): void {
   if (s.phase !== 'plan') return;
+  ensureReigns(s);
   runOrders(s);
   const epoch = CARDS.filter((c) => c.kind === 'epoch' && c.when(s) && !s.seen.includes(c.id)).map((c) => c.id);
   const roll = rnd(s);
@@ -2423,7 +2435,7 @@ export function settleYear(s: GameState): void {
   inc += rentIncome(s);
   const bankBal = s.assets.bank ?? 0;
   if (bankBal > 0) {
-    const bankInt = bankBal * BANK_RATE;
+    const bankInt = bankInterest(s);
     s.assets.bank = bankBal + bankInt;
     lines.push(`${bankNameOf(s.year)}存息 ${moneyText(s, bankInt)}。`);
     gains.push(['存款利息', bankInt]);
@@ -2841,6 +2853,8 @@ export function succeed(s: GameState, id: string, share = 0): string {
   if (!heir || s.phase !== 'succession') return '';
   const lines: string[] = [];
   const lineName = old.name;
+  const reign = closeReign(s);
+  lines.push(`后人说起${old.name}：${reign.word}。${reign.why}。`);
   if (heir.away) {
     heir.away = false;
     heir.out = undefined;
@@ -2915,6 +2929,7 @@ export function succeed(s: GameState, id: string, share = 0): string {
   if (!sameGen) s.gen += 1;
   s.headStartYear = s.year;
   s.stats.handovers += 1;
+  s.mark = markOf(s);
   if (!heir.job && ageOf(s, heir) >= 16) giveJob(s, heir);
   keepTogether(s);
   s.handover = { year: s.year, from: old.name, to: heir.name, lines };
@@ -2951,6 +2966,7 @@ export function endingIdOf(s: GameState, extinct = false): string {
 }
 export function finish(s: GameState, extinct = false): void {
   s.phase = 'over';
+  if (byId(s, s.headId)) closeReign(s);
   const id = endingIdOf(s, extinct);
   s.ending = { id, title: ENDING_DEFS.find((e) => e.id === id)!.title, text: endingText(s, id) };
   log(s, `结局：${s.ending.title}`, true);

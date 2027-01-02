@@ -403,6 +403,9 @@ export function Ending({ s, onRestart }: { s: GameState; onRestart: () => void }
   const endY = Math.min(s.year, END_YEAR);
   const heads = headNames(s);
   const got = new Set([...readEndings(), e.id]);
+  const tally = new Map<string, number>();
+  for (const r of s.reigns ?? []) if (r.word) tally.set(r.word, (tally.get(r.word) ?? 0) + 1);
+  const words = [...tally].sort((a, b) => b[1] - a[1]);
   return (
     <Dialog label="结局" year={endY} stamp="尾声" size="lg" title={e.title} className="m-illust"
       footer={<div className="m-row end"><button type="button" className="m-btn primary" data-autofocus onClick={onRestart}>再开一局，换一种活法</button></div>}>
@@ -417,6 +420,7 @@ export function Ending({ s, onRestart }: { s: GameState; onRestart: () => void }
       </div>
       <h3>历代当家人</h3>
       <ol className="m-heads">{heads.map((n, i) => <li key={i}>{n}</li>)}</ol>
+      {words.length > 0 && <><h3>后人的评语</h3><ul className="m-chips">{words.map(([w, n]) => <li key={w}>{w} {n} 位</li>)}</ul></>}
       {!!s.oldBooks?.length && <><h3>走过的地方</h3><ol className="m-heads">{[...s.oldBooks.map((b) => b.place), placeOf(s)].map((n, i) => <li key={i}>{n}</li>)}</ol></>}
       <h3>传家宝</h3>
       {s.heirlooms.length ? <ul className="m-chips">{s.heirlooms.map((h) => <li key={h.id} title={h.desc}>{h.name}</li>)}</ul> : <p className="m-muted">没有留下什么。</p>}

@@ -1,7 +1,10 @@
 import { STAFF_IDS, STAFF_MAX, STAFF_NOTE, staffName, staffOf, staffOpen, landCap, landFull, shopCap, shopFull, wageBill, wageOf } from '../engine/staff';
 import type { GameState } from '../engine/types';
 import {
+  BANK_FULL,
   BANK_RATE,
+  BANK_THIN,
+  bankInterest,
   SHOP_LEVEL_NAME,
   bankNameOf,
   buildWork,
@@ -362,12 +365,12 @@ export function Market({ s, run, start: sub, onSub: setSub }: { s: GameState; ru
 
       {sub === 'bank' && (
         <>
-          <h3 className="p-h3">{bankLabel}存款（年息 {Math.round(BANK_RATE * 100)}%）</h3>
-          <p className="p-empty">把闲钱存进{bankLabel}，每年结算自动生息；急用时随时取出，不耗行动点。年底钱不够或还欠着债，会先从存款里支。</p>
+          <h3 className="p-h3">{bankLabel}存款</h3>
+          <p className="p-empty">把闲钱存进{bankLabel}，每年结算自动生息：头 {money(BANK_FULL * f, s.year)} 年息 {Math.round(BANK_RATE * 100)}%，再多的部分只有 {Math.round(BANK_THIN * 100)}%；急用时随时取出，不耗行动点。年底钱不够或还欠着债，会先从存款里支。</p>
           <div className="p-item">
             <div className="p-item-h">
               <b>当前存款</b>
-              <span className="p-chip">预计年息 {money(bankBal * BANK_RATE, s.year)}</span>
+              <span className="p-chip">预计年息 {money(bankInterest(s), s.year)}</span>
             </div>
             <p className="p-item-d" style={{ fontSize: 18, fontWeight: 700 }}>{money(bankBal, s.year)}</p>
             <div className="p-row">

@@ -1,3 +1,4 @@
+import { Heads } from './Heads';
 import { useMemo, useState } from 'react';
 import type { GameState, LedgerEntry } from '../engine/types';
 import { eraBucketOf, familyAchievementsOf, familyMottoOf, familyStandingOf } from '../engine/life';
@@ -70,6 +71,8 @@ export function Book({ s }: { s: GameState }) {
           <p className="p-empty">同时够上几种时，以排在前面的为准。</p>
         </details>
       )}
+      {!q && <Heads s={s} />}
+      {!q && <h3 className="p-h3">逐年的事</h3>}
       {s.ledger.length === 0 && <p className="p-empty">簿子还是空的。</p>}
       {shown.map((sec, si) => {
         const cur = si === 0;

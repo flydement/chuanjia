@@ -24,31 +24,31 @@ const rich = (n: number): W => (s) => s.assets.cash > n * factor(s);
 const TROUBLE: [number, number][] = [[9, 40], [184, 280], [291, 450], [525, 589], [611, 628], [755, 790], [874, 979], [1120, 1145], [1270, 1290], [1350, 1372], [1627, 1665], [1850, 1873], [1912, 1949]];
 export const troubled = (year: number): boolean => TROUBLE.some(([a, b]) => year >= a && year <= b);
 export const banditOdds = (s: GameState): number =>
-  (troubled(s.year) ? 1.8 : 0.8) * Math.min(2, 0.6 + s.assets.cash / (400 * factor(s))) / (1 + 0.15 * staffOf(s, 'guard')) * (harvestOf(s) >= 3 ? 1.5 : 1);
+  (troubled(s.year) ? 2.4 : 0.5) * Math.min(2, 0.6 + s.assets.cash / (400 * factor(s))) / (1 + 0.15 * staffOf(s, 'guard')) * (harvestOf(s) >= 3 ? 1.5 : 1);
 const bandit = (id: string, weight: number, title: string, text: string, options: Opt[], more: More = {}): void => c('土匪', id, OLD, weight, title, text, options, { odds: banditOdds, ...more });
 
 // ——— 土匪 ———
-bandit('raid', 16, '半夜砸门', '三更天，狗叫了两声就没了动静。门外火把通明，有人拿刀背一下一下砸着门板。', [
+bandit('raid', 8, '半夜砸门', '三更天，狗叫了两声就没了动静。门外火把通明，有人拿刀背一下一下砸着门板。', [
   L('抄起家伙，死守大门', 0.4, 'body', [{ rep: 5, style: 'risk' }, '守到鸡叫，门板裂了三道缝，他们退了。'], [{ rob: 0.35, health: -14, fam: -3 }, '门还是破了。箱子翻了个底朝天，你头上挨了一棍。'], true),
   O('把钱箱抬到院里，由他们拿', { rob: 0.2, rep: -3 }, '领头的掂了掂箱子，说了句“识相”。'),
   O('带着家里人从后门走', { rob: 0.3, style: 'family' }, '你们在坟地里蹲了一夜。回来时屋里空了，人都在。'),
 ], { when: rich(20) });
-bandit('kidnap', 12, '{who}被绑走了', '{who}出门没回来。第二天，门缝里塞进一张字条，还有{who}的一只鞋。', [
+bandit('kidnap', 6, '{who}被绑走了', '{who}出门没回来。第二天，门缝里塞进一张字条，还有{who}的一只鞋。', [
   O('照数给钱，赎人', { rob: 0.3, who: { health: -6 }, style: 'family' }, '第三天夜里，{who}自己走了回来，一句话也不说。'),
   L('托道上的人去说情', 0.5, 'social', [{ rob: 0.08, who: { health: -4 } }, '中间人两头跑，赎金砍去一大半，{who}回来了。'], [{ rob: 0.3, who: { health: -22 } }, '对方嫌你拖，{who}挨了打才放回来。']),
   L('带上人，摸黑去抢回来', 0.3, 'body', [{ rep: 6, who: { health: -3 }, style: 'risk' }, '你们摸上山，把{who}从柴房里背了出来。'], [{ health: -18, rob: 0.25, who: { health: -25 } }, '走漏了风声，你受了伤，最后还是拿钱赎的。'], true),
 ], { cast: (s) => (actor(s).id === head(s).id ? descendants(s).filter((m) => ageOf(s, m) >= 8 && ageOf(s, m) <= 45 && m.id !== s.headId) : []), when: rich(30) });
-bandit('road', 10, '山道上跳出几个人', '你押着一车货过岭，林子里跳出几个蒙面的，把路拦住了。', [
+bandit('road', 5, '山道上跳出几个人', '你押着一车货过岭，林子里跳出几个蒙面的，把路拦住了。', [
   O('货留下，人走', { rob: 0.12 }, '你空着手走了二十里，天黑才到家。'),
   L('报个熟人的名号', 0.45, 'social', [{ rep: 2, favor: { who: '岭上的当家', kind: '人欠我们', value: 1 } }, '对方愣了一下，让开了路，还送了你们一程。'], [{ rob: 0.15, health: -5 }, '对方说，没听过这号人。']),
   L('赶车硬闯过去', 0.45, 'body', [{ rep: 2, style: 'risk' }, '马受了惊，一口气跑出五里地，货一件没丢。'], [{ rob: 0.15, health: -12 }, '车翻在沟里，你摔断了两根肋骨。'], true),
 ], { when: rich(10) });
-bandit('tribute', 9, '山寨送来帖子', '山寨送来一张红帖，客客气气写着：每年孝敬一份，保你家平安。', [
+bandit('tribute', 5, '山寨送来帖子', '山寨送来一张红帖，客客气气写着：每年孝敬一份，保你家平安。', [
   O('认了，花钱买平安', { cash: -12, rep: -2, flag: 'pe_tribute', style: 'thrift' }, '往后你家的车过岭，没人敢动。'),
   L('联络四乡，办起乡勇', 0.55, 'social', [{ cash: -10, rep: 7, style: 'social' }, '四个村子轮流打更，山寨的人再没下来过。'], [{ cash: -14, health: -6 }, '钱花了，人没凑齐，夜里还挨了一回抢。'], true),
   O('帖子烧了，只当没看见', { rob: 0.15, style: 'honest' }, '过了一个月，你家的草垛着了火，牲口也少了两头。'),
 ], { when: rich(40) });
-bandit('captive', 8, '抓着一个小贼', '后院逮住一个翻墙的，瘦得只剩一把骨头。他说家里老娘三天没吃饭了。', [
+bandit('captive', 4, '抓着一个小贼', '后院逮住一个翻墙的，瘦得只剩一把骨头。他说家里老娘三天没吃饭了。', [
   O('给他一袋粮，放他走', { cash: -2, rep: 2, flag: 'pe_thief', style: 'charity' }, '他磕了三个头，扛着粮走了。'),
   O('捆起来送官', { rep: 1, style: 'honest' }, '县里打了他二十板子。'),
   O('留下来干活抵债', { cash: 3, rep: -1, style: 'thrift' }, '他闷头干了半年，一天夜里走了，什么也没拿。'),

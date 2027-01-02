@@ -59,6 +59,9 @@ export interface Secret { id: string; text: string; revealYear: number; revealed
 export interface Wish { owner: string; text: string; done: boolean; check: string }
 export interface LedgerEntry { year: number; text: string; big?: boolean; /** 远房旁支的事，簿子里默认收起 */ far?: boolean; /** 交班那一条：接手的是第几代 */ gen?: number }
 /** 封存的旧谱：只留当家人这一支直系，不能再改 */
+/** 一位当家人的一笔账；w 是折成当年币值的家产 */
+export interface Reign { name: string; sex?: Sex; gen: number; book: number; from: number; to: number; job?: string; w0?: number; w1?: number; rep0?: number; rep1?: number; kids?: number; works?: number; moved?: string; word?: string; why?: string }
+export interface ReignMark { id: string; year: number; w?: number; rep?: number; works?: number; moved?: boolean }
 export interface OldBookPerson { name: string; mate?: string; birth: number; death?: number; sex: Sex; job?: string }
 export interface OldBook { place: string; from: number; to: number; heads: number; people: number; why: string; line: OldBookPerson[]; notes: LedgerEntry[] }
 export interface Flag { id: string; year: number }
@@ -218,6 +221,9 @@ export interface GameState {
   kinMatch?: { id: string; suitors: Suitor[] } | null;
   /** 家人的婚事等当家人张罗，不自行成亲 */
   holdKin?: boolean;
+  reigns?: Reign[];
+  /** 现任当家人接手时的光景 */
+  mark?: ReignMark;
   /** 交代下去、年年照办的事 */
   orders?: Partial<Record<'heal' | 'grain' | 'estate' | 'save', boolean>>;
   /** 今年照办了什么，年终小结里说 */
