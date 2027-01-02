@@ -1783,6 +1783,9 @@ export function recallWhy(s: GameState, m: Member | undefined): string | null {
   const h = head(s);
   if (!m?.alive || !m.away || m.inLaw) return '不能接回来';
   if (m.out) return '已经是别家的人了，逢年过节多走动';
+  // 没成年的跟着爹娘过，不能单独领回来
+  const folks = m.parents.map((p) => byId(s, p)).filter((p) => p?.alive);
+  if (ageOf(s, m) < 18 && folks.some((p) => p!.away) && !folks.some((p) => !p!.away)) return '还小，跟着爹娘过；要回来得一家人一起回';
   const line = m.parents.includes(h.id) || m.parents.some((p) => h.parents.includes(p) || !!byId(s, p)?.parents.includes(h.id));
   if (!line) return '隔得远了，只能走动';
   if (home(s).length + houseOf(s, m).length > HOME_CAP + homeRoom(s)) return '家里住不下了';
@@ -3896,9 +3899,9 @@ export function succeed(s: GameState, id: string, share = 0): string {
     for (const k of s.members) if (k.alive && k.parents.includes(heir.id) && ageOf(s, k) < 18) k.away = false;
     lines.push(`${heir.name}从外地回乡承业。`);
   }
-  // 分家
+  // 分家。接班人的爹娘跟着接班人过，不分出去
   const sameGen = old.spouseId === heir.id || heir.spouseId === old.id; // 夫妻接班，不算新一代
-  const sibs = home(s).filter((m) => m.id !== heir.id && m.id !== old.id && m.id !== heir.spouseId && m.parents.some((p) => old.parents.includes(p) || p === old.id) && ageOf(s, m) >= 18 && !m.inLaw);
+  const sibs = home(s).filter((m) => m.id !== heir.id && m.id !== old.id && m.id !== heir.spouseId && !heir.parents.includes(m.id) && m.parents.some((p) => old.parents.includes(p) || p === old.id) && ageOf(s, m) >= 18 && !m.inLaw);
   const perShare = s.assets.cash > 0 && sibs.length ? (s.assets.cash * share) / sibs.length : 0;
   if (share > 0 && sibs.length && Math.round(perShare / factor(s)) >= 1) {
     const per = perShare;
@@ -3907,7 +3910,7 @@ export function succeed(s: GameState, id: string, share = 0): string {
       m.away = true;
       const sp = spouseOf(s, m);
       if (sp) sp.away = true;
-      for (const k of s.members) if (k.alive && k.id !== s.headId && k.parents.includes(m.id) && ageOf(s, k) < 18) k.away = true;
+      for (const k of s.members) if (k.alive && k.id !== heir.id && k.parents.includes(m.id) && ageOf(s, k) < 18) k.away = true;
       s.favors.push({ who: `${m.name}（分家）`, kind: '人欠我们', value: 1, year: s.year });
     }
     s.rep = clamp(s.rep + 2, 0, 100);
