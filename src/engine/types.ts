@@ -67,7 +67,7 @@ export interface Heirloom { id: string; name: string; from: string; gen: number;
 export interface Favor { who: string; kind: '欠人情' | '人欠我们'; value: number; year: number }
 export interface Secret { id: string; text: string; revealYear: number; revealed: boolean; gain?: Fx }
 /** 当家人在外头养的人。house：0 租屋 1 小院 2 别院；known 是哪年被家里知道的 */
-export interface Affair { id: string; /** 是谁养着的；当家的人换了，这段也就断了 */ of: string; name: string; sex: Sex; birth: number; since: number; house: number; servants: number; known?: number; looks?: number; temper?: string; bond?: number; /** 街坊家出来的，记着是哪一户 */ nb?: string }
+export interface Affair { id: string; /** 是谁养着的；当家的人换了，这段也就断了 */ of: string; name: string; sex: Sex; birth: number; since: number; house: number; servants: number; known?: number; looks?: number; temper?: string; bond?: number; /** 街坊家出来的，记着是哪一户 */ nb?: string; /** 哪年送过东西、哪年遂过心愿、哪年开的小铺 */ gift?: number; met?: number; shop?: number; /** 那边这些年的事 */ log?: [number, string][] }
 /** 引见的三位，还没定 */
 export interface AffairPick { id: string; name: string; sex: Sex; birth: number; looks: number; temper: string; nb?: string }
 /** 家里两个人私下来往，没有成亲；known 是哪年传开的 */

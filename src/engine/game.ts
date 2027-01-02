@@ -1,6 +1,6 @@
 import { fillStreet, folkById, loveOf, folkAge, folkFor, knownAffair, leaveFolk, makeMatch, matchFor, meddle, overhear, rolesFor, settleStreet } from './street';
 import { troubled } from './cards_peril';
-import { AFFAIR_AGE, AFFAIR_SERVANTS, AFFAIR_START, AFFAIR_MAX, affairCost, affairHouse, affairKids, affairOf, affairsOf, affairOpen, claimant, fosterFor, housePriceOf, leakChance, naturalsOf, newAffair, PICK_AGE, pickPrice, TEMPERS, pruneTies, settleNaturals, TIE_COST, TIE_NAME, tieKind, tieBar, bloodFor, sonFor, tieBreak, tieChild, tieHouseCost, tieLeak, tieMover, tieOf, tiesOf, tieUpkeep, widowFor } from './affair';
+import { AFFAIR_AGE, AFFAIR_SERVANTS, AFFAIR_START, AFFAIR_MAX, affairCost, affairHouse, affairKids, hiddenKin, askOf, noteAffair, taughtKid, type AskKind, affairOf, affairsOf, affairOpen, claimant, fosterFor, housePriceOf, leakChance, naturalsOf, newAffair, PICK_AGE, pickPrice, TEMPERS, pruneTies, settleNaturals, TIE_COST, TIE_NAME, tieKind, tieBar, bloodFor, sonFor, tieBreak, tieChild, tieHouseCost, tieLeak, tieMover, tieOf, tiesOf, tieUpkeep, widowFor } from './affair';
 import { addBond, bondBirth, FLAWS, keepRate, mendChance, SICKLY, suitTraits } from './flaws';
 import { leaveVow, offerVows, settleVow, takeVow } from './vows';
 import { stampFeats } from './feats';
@@ -504,8 +504,79 @@ export function visitAffair(s: GameState, id?: string): string {
   a.health = clampHealth(a.health + 2);
   for (const y of affairsOf(s)) if (y !== x) y.bond = clamp((y.bond ?? 55) - 2, 0, 100);
   if (sp) addBond(sp.inLaw ? sp : a, -4);
-  return spendMonth(s, 'affair', `${a.name}在${x!.name}那边住了一阵。${sp ? `${sp.name}问起来，只说是出门办事。` : ''}`);
+  const ok = pleased(s, x!, 'visit');
+  noteAffair(s, x!, `${a.name}过来住了一阵。`);
+  return spendMonth(s, 'affair', `${a.name}在${x!.name}那边住了一阵。${ok}${sp ? `${sp.name}问起来，只说是出门办事。` : ''}`);
 }
+/** 遂了今年的心愿：情分另涨一截 */
+function pleased(s: GameState, x: Affair, kind: AskKind): string {
+  if (askOf(s, x) !== kind) return '';
+  x.met = s.year;
+  x.bond = clamp((x.bond ?? 55) + 8, 0, 100);
+  return `正是${x.name}今年盼着的。`;
+}
+/** 别院里能做的事：送东西、同游、教孩子、开小铺 */
+export type VillaAct = 'gift' | 'outing' | 'teach' | 'shop';
+export const VILLA_COST: Record<VillaAct, number> = { gift: 3, outing: 4, teach: 0, shop: 15 };
+export const OUTING_LEAK = 0.08;
+export function villaWhy(s: GameState, id: string, act: VillaAct): string | null {
+  const x = affairOf(s, id);
+  if (!x || x.of !== actor(s).id) return '外头没有人';
+  if (s.phase !== 'plan') return '现在不能办';
+  if (act === 'gift' && x.gift === s.year) return '今年送过了';
+  if (act === 'teach' && !taughtKid(s, x)) return '没有五岁到十七岁的孩子';
+  if (act === 'shop' && x.shop) return '已经开了小铺';
+  if (act === 'shop' && !affairOpen(s.year)) return '这些年不许私下开铺';
+  if (s.assets.cash < VILLA_COST[act] * factor(s)) return '现钱不够';
+  return act === 'outing' || act === 'teach' ? planWhy(s) : null;
+}
+export function villaAct(s: GameState, id: string, act: VillaAct): string {
+  const why = villaWhy(s, id, act);
+  if (why) return why;
+  const x = affairOf(s, id)!;
+  const a = actor(s);
+  const cost = VILLA_COST[act] * factor(s);
+  s.assets.cash -= cost;
+  const ok = pleased(s, x, act);
+  const up = (n: number): void => { x.bond = clamp((x.bond ?? 55) + n, 0, 100); };
+  const note = (t: string): void => noteAffair(s, x, t);
+  if (act === 'gift') {
+    x.gift = s.year;
+    up(6);
+    note(`收到${a.name}送来的衣料首饰。`);
+    const t = `给${x.name}送去几样东西，花去 ${moneyText(s, cost)}。${ok}`;
+    pushMonthLog(s, t);
+    return t;
+  }
+  if (act === 'shop') {
+    x.shop = s.year;
+    up(8);
+    note('开了一间小铺，自己坐柜台。');
+    const t = `给${x.name}盘下一间小铺，花去 ${moneyText(s, cost)}。往后挣的钱抵那边的开销。${ok}`;
+    pushMonthLog(s, t);
+    return t;
+  }
+  const sp = spouseOf(s, a);
+  if (sp) addBond(sp.inLaw ? sp : a, -3);
+  if (act === 'teach') {
+    const n = taughtKid(s, x)!;
+    n.edu += 1;
+    up(5);
+    note(`${a.name}教${n.sex === 'm' ? '儿子' : '女儿'}念了一个月的书。`);
+    return spendMonth(s, 'affair', `${a.name}在别院里教${n.sex === 'm' ? '儿子' : '女儿'}念了一个月书，学问长了一年。${ok}`);
+  }
+  up(18);
+  a.health = clampHealth(a.health + 3);
+  note(`和${a.name}出城住了几天。`);
+  const out = !x.known && chance(s, OUTING_LEAK) ? leakAffair(s, x) : '';
+  return spendMonth(s, 'affair', `${a.name}带${x.name}出城走了一趟。${ok}${out}`);
+}
+/** 那边一年里的寻常事 */
+const VILLA_NEWS: ((y: number) => string)[] = [
+  () => '院里的桂花开了，晒了两匾，捎来一包。', () => '夜里听见门响，起来看，是风。', () => '养了一只猫，起名叫来福。', () => '隔壁搬来新邻居，来打听过两回。',
+  (y) => (y < 1950 ? '托人捎来一双新做的鞋。' : '织了一件毛衣，说是给你的。'), () => '病了几天，没有让人告诉你。', () => '过年贴了对联，只摆了两副碗筷。', () => '雨大，西墙塌了一角，自己找人修好了。',
+];
+
 /** 换宅院：往好了换要补差价 */
 export function affairMove(s: GameState, lv: number, id?: string): string {
   const x = affairOf(s, id);
@@ -515,8 +586,10 @@ export function affairMove(s: GameState, lv: number, id?: string): string {
   const cost = housePriceOf(s, lv) - housePriceOf(s, x.house) * 0.6;
   if (s.assets.cash < cost) return `现钱不够，要备 ${moneyText(s, cost)}`;
   s.assets.cash -= cost;
+  const ok = pleased(s, x, 'house');
   x.house = lv;
-  const t = `给${x.name}置了${affairHouse(lv, s.year)}，花去 ${moneyText(s, cost)}。`;
+  noteAffair(s, x, `搬进了${affairHouse(lv, s.year)}。`);
+  const t = `给${x.name}置了${affairHouse(lv, s.year)}，花去 ${moneyText(s, cost)}。${ok}`;
   pushMonthLog(s, t);
   return t;
 }
@@ -532,6 +605,8 @@ export function affairServant(s: GameState, d: number, id?: string): string {
 function enrol(s: GameState, n: Natural): Member {
   const dad = byId(s, n.dad)!;
   const m = makeMember(s, { sex: n.sex, name: genName(s, n.sex, s.familyName, n.birth), birth: n.birth, parents: [n.dad], talents: talentsFrom(s, dad), edu: n.edu, natural: n.mum });
+  // 爹娘是同一家的骨肉，孩子先天弱些
+  if (byId(s, n.mum)?.parents.some((p) => dad.parents.includes(p))) { m.health = clampHealth(m.health - 20); m.talents.body = Math.max(1, m.talents.body - 2); }
   s.members.push(m);
   if (ageOf(s, m) >= 16) giveJob(s, m);
   s.natural = naturalsOf(s).filter((x) => x.id !== n.id);
@@ -627,9 +702,9 @@ export function wedTie(s: GameState, id: string): string {
   const m = tiedHome(x, y);
   wedPair(s, m[0], m[1]);
   // 成了亲，从前的孩子也有了名分
-  const mum = x.sex === 'f' ? x : y;
-  for (const n of naturalsOf(s).filter((k) => k.mum === mum.id)) enrol(s, n);
-  for (const k of s.members) if (k.natural === mum.id) { k.natural = undefined; k.parents = [...k.parents, mum.id]; }
+  const [mum, dad] = x.sex === 'f' ? [x, y] : [y, x];
+  for (const n of naturalsOf(s).filter((k) => k.mum === mum.id && k.dad === dad.id)) enrol(s, n);
+  for (const k of s.members) if (k.natural === mum.id && k.parents.includes(dad.id)) { k.natural = undefined; k.parents = [...k.parents, mum.id]; }
   // 两人都在外头住，孩子跟着爹娘
   if (x.away && y.away) leaveHome(s, mum);
   s.rep = clamp(s.rep - (t.known ? 2 : 5), 0, 100);
@@ -752,7 +827,7 @@ function settleAffair(s: GameState, lines: string[]): void {
     s.affairs = affairsOf(s).filter((x) => !gone.includes(x));
   }
   for (const x of affairsOf(s)) {
-    if (!affairOpen(s.year)) x.servants = 0;
+    if (!affairOpen(s.year)) { x.servants = 0; x.shop = undefined; }
     const due = affairCost(s, x);
     if (s.assets.cash + (s.assets.bank ?? 0) < due) {
       say(`拿不出钱养外头的家，${x.name}走了。`);
@@ -777,6 +852,8 @@ function settleAffair(s: GameState, lines: string[]): void {
   }
   for (const y of [...affairsOf(s)]) {
     y.bond = clamp((y.bond ?? 55) - (y.temper === '泼辣' || y.temper === '爱排场' ? 3 : 5) - 2 * many, 0, 100);
+    if (askOf(s, y)) y.bond = clamp(y.bond - 2, 0, 100);
+    if (chance(s, 0.35)) noteAffair(s, y, pick(s, VILLA_NEWS)(s.year));
     if (y.bond < 12 && chance(s, 0.4)) {
       say(`${y.name}等不下去，自己走了。`);
       endAffair(s, y);
@@ -828,12 +905,14 @@ export function applyWho(s: GameState, m: Member, w: NonNullable<Fx['who']>): vo
   if (w.bond) addBond(m.inLaw ? m : spouseOf(s, m) ?? m, w.bond);
   if (w.tie) {
     const o = w.tie === 'widow' ? widowFor(s, m) : w.tie === 'foster' ? fosterFor(s, m) : w.tie === 'blood' ? bloodFor(s, m) : w.tie === 'son' ? sonFor(s, m) : actor(s);
-    if (o) s.ties = [...tiesOf(s), { a: m.id, b: o.id, kind: w.tie === 'son' ? 'step' : w.tie, since: s.year }];
+    if (o && !hiddenKin(m, o)) s.ties = [...tiesOf(s), { a: m.id, b: o.id, kind: w.tie === 'son' ? 'step' : w.tie, since: s.year }];
   }
   if (w.wed) wedPair(s, m, w.wed === 'widow' ? widowFor(s, m) : fosterFor(s, m));
   if (w.give) { const son = sonFor(s, m); if (son) { m.concubine = undefined; wedPair(s, son, m); } }
   if (w.leave) partWays(s, m);
-  if (w.away || w.back) {
+  // 父亲还在，送走的只是他的妾，不能连父亲一起送出门
+  if (w.away && m.concubine && spouseOf(s, m)) partWays(s, m);
+  else if (w.away || w.back) {
     const group = houseOf(s, m);
     for (const x of group) x.away = !!w.away;
     if (s.kinMatch && group.some((x) => x.id === s.kinMatch!.id)) s.kinMatch = null;

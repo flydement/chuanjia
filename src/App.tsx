@@ -1,6 +1,7 @@
 import { NbModal } from './ui/NbModal';
 import { OutModal } from './ui/OutModal';
 import { villas } from './ui/villa';
+import { VillaPanel } from './ui/VillaPanel';
 import { staffOf } from './engine/staff';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { curCard, currentMonth, repeatLastYear, retire, toggleKids, marriageStyle } from './engine/game';
@@ -193,6 +194,7 @@ export default function App() {
             <div className="villa-pick" role="group" aria-label="换一处别院">{villaList.map((v) => <button key={v.id} type="button" className={`btn sm ${v.id === villa.id ? 'on' : ''}`} aria-pressed={v.id === villa.id} onClick={() => setVillaPick(v.id)}>{v.label}</button>)}</div>
           )}
           {view === 'villa' && <p className="scene-tip">{villa.text}点画面里的人，看近况。</p>}
+          {view === 'villa' && <VillaPanel s={s} id={villa.id} run={run} open={setModal} />}
           {view === 'house' && <p className="scene-tip">点画面里的人看近况{home(s).length > inView.length ? `；屋里站不下，还有 ${home(s).length - inView.length} 人在“当家”页` : ''}</p>}
           <div className="stats panel" data-tour="stats">
             <Stat icon="coin" label="现钱" value={money(s.assets.cash, s.year)} />

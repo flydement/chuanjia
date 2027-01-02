@@ -1,4 +1,4 @@
-import { affairHouse, affairKids, affairsOf, tiesOf } from '../engine/affair';
+import { affairHouse, affairKids, affairsOf, naturalsOf, tiesOf } from '../engine/affair';
 import { actor, ageOf, byId } from '../engine/state';
 import type { GameState, Sex } from '../engine/types';
 
@@ -19,7 +19,7 @@ export function villas(s: GameState): Villa[] {
   }));
   const kept = tiesOf(s).filter((t) => t.house).flatMap((t) => {
     const m = [t.a, t.b].map((id) => byId(s, id)).find((x) => !!x?.alive && x.away);
-    return m ? [{ id: m.id, label: m.name, house: look(1, s.year), servants: 0, text: `${m.name}住在城外另置的宅院，${t.known ? '事情已经传开了' : '家里还不知道'}。`, people: [{ id: m.id, name: m.name, sex: m.sex, age: ageOf(s, m), seed: seed(m.id), kin: true }] }] : [];
+    return m ? [{ id: m.id, label: m.name, house: look(1, s.year), servants: 0, text: `${m.name}住在城外另置的宅院，${t.known ? '事情已经传开了' : '家里还不知道'}。`, people: [{ id: m.id, name: m.name, sex: m.sex, age: ageOf(s, m), seed: seed(m.id), kin: true }, ...naturalsOf(s).filter((n) => [n.mum, n.dad].every((p) => p === t.a || p === t.b)).map((n) => ({ id: n.id, name: n.sex === 'm' ? '儿子' : '女儿', sex: n.sex, age: s.year - n.birth, seed: seed(n.id), kin: false }))] }] : [];
   });
   return [...own, ...kept];
 }

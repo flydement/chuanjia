@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkInvariants } from '../scripts/invariants';
-import { leakChance, tieKind, tieBar, wivesOf, selfTie, bloodFor, tieLeak, affairKids, fosterFor, pruneTies, tieOf, tiesOf, widowFor, sonFor } from '../src/engine/affair';
+import { leakChance, tieKind, tieBar, wivesOf, selfTie, bloodFor, tieLeak, affairKids, fosterFor, pruneTies, tieOf, tiesOf, widowFor, sonFor, TIE_NAME, tieChild, hiddenKin } from '../src/engine/affair';
 import { AFFAIR_CARDS } from '../src/engine/cards_affair';
 import { mustDecide } from '../src/engine/flow';
 import { pickOption, playYear, STRATEGIES } from '../src/engine/bot';
@@ -8,7 +8,7 @@ import { courtKin, meetTie, affairWhy, applyFx, meetAffair, visitAffair, succeed
 import { migrateSave } from '../src/engine/save';
 import { bereft, kinTitle, relationLabel } from '../src/engine/relations';
 import { actor, ageOf, byId, head, home, makeMember, spouseOf, factor } from '../src/engine/state';
-import type { GameState, Member, Suitor } from '../src/engine/types';
+import type { GameState, Member, Suitor, Tie } from '../src/engine/types';
 import { newGame } from './helper';
 
 const su = (o: Partial<Suitor> = {}): Suitor => ({ id: 'z', name: '李秀兰', sex: 'f', age: 24, family: 3, virtue: 6, skill: 5, looks: 5, dowry: 0, widowed: false, hasKid: false, flaw: null, revealed: true, talents: { read: 5, calc: 5, craft: 5, social: 5, body: 6 }, ...o });
@@ -189,7 +189,7 @@ describe('家里人的牵扯', () => {
     s.rep = 90;
     for (let i = 0; i < 80 && tieOf(s, a.id) && !tieOf(s, a.id)!.known; i++) { s.assets.cash = 9999; s.rep = 90; s.phase = 'plan'; endPlan(s); while (curCard(s)) choose(s, pickOption(s, curCard(s)!.options)); }
     if (tieOf(s, a.id)?.known) expect(s.rep).toBeLessThan(20);
-    expect((s.natural ?? []).length).toBe(0);
+    for (const n of s.natural ?? []) expect([n.mum, n.dad].sort()).toEqual([a.id, b.id].sort()); // 有了孩子，只算私生子女
   });
   it('婶母、舅母、侄媳、外甥媳：没有血缘、都已成年才算，守寡的也算；不能成亲', () => {
     const s = wedded();
@@ -247,6 +247,46 @@ describe('家里人的牵扯', () => {
     s.ties = [{ a: c.id, b: h.id, kind: 'step', since: s.year }];
     for (let i = 0; i < 60 && !s.ties![0].known; i++) { s.ap = 9; meetTie(s, c.id); }
     expect([s.ties![0].known, dad.health]).toEqual([s.year, 68]);
+    applyWho(s, c, { away: true });
+    expect([c.away, !!c.rewed, dad.away, mum.away]).toEqual([true, true, false, false]);
+  });
+  it('成亲时只把两人自己的孩子算作亲生，别人的私生孩子不算', () => {
+    const s = wedded();
+    const h = head(s);
+    const mk = (o: object) => { const m = makeMember(s, { sex: 'm', name: '周某', birth: s.year - 24, parents: [h.id], ...o }); s.members.push(m); return m; };
+    const a = mk({ origin: 'adopt_foster' });
+    const other = mk({});
+    const b = mk({ sex: 'f' });
+    s.ties = [{ a: a.id, b: b.id, kind: 'foster', since: s.year }];
+    s.natural = [{ id: 'n81', mum: b.id, dad: a.id, sex: 'm', birth: s.year - 1, edu: 0 }, { id: 'n82', mum: b.id, dad: other.id, sex: 'f', birth: s.year - 3, edu: 0 }];
+    s.ap = 9;
+    expect(wedTie(s, a.id)).toContain('成全了');
+    expect(s.natural!.map((n) => n.id)).toEqual(['n82']);
+    expect(s.members.filter((m) => m.parents.includes(b.id)).map((m) => m.parents)).toEqual([[a.id, b.id]]);
+  });
+  it('哪一种私情生的孩子都是私生子女：两人都成年才有；认回来只记父亲，和生母也算至亲', () => {
+    const s = wedded();
+    const h = head(s);
+    const bro = makeMember(s, { sex: 'm', name: '周二', birth: h.birth - 1, parents: h.parents });
+    const w = makeMember(s, { sex: 'f', name: '秦氏女', birth: s.year - 26, inLaw: true, spouseId: bro.id });
+    bro.spouseId = w.id;
+    s.members.push(bro, w);
+    for (const kind of Object.keys(TIE_NAME) as Tie['kind'][]) {
+      s.natural = [];
+      const t: Tie = { a: w.id, b: h.id, kind, since: s.year };
+      for (let i = 0; i < 300 && !s.natural!.length; i++) tieChild(s, t);
+      expect([kind, s.natural![0]?.mum, s.natural![0]?.dad]).toEqual([kind, w.id, h.id]);
+    }
+    const was = w.birth;
+    w.birth = s.year - 17;
+    s.natural = [];
+    for (let i = 0; i < 300; i++) expect(tieChild(s, { a: w.id, b: h.id, kind: 'sister', since: s.year })).toBeUndefined();
+    w.birth = was;
+    s.natural = [{ id: 'n77', mum: w.id, dad: h.id, sex: 'm', birth: s.year - 1, edu: 0 }];
+    s.ap = 9;
+    enrolNatural(s, 'n77');
+    const k = s.members.find((m) => m.natural === w.id)!;
+    expect([k.parents, hiddenKin(k, w), hiddenKin(w, k), hiddenKin(h, w)]).toEqual([[h.id], true, true, false]);
   });
   it('自家的妾：可以放归、转赠，也可能和儿子走到一处；民国以后不能送人', () => {
     const mkS = (): [GameState, Member, Member] => {

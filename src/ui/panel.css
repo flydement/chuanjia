@@ -303,3 +303,10 @@
 .nb-folk b,.nb-folk small{display:block}
 .villa-pick{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .villa-pick .on{background:var(--c3);color:var(--on3);font-weight:700}
+.p-villa{display:grid;gap:10px;padding:12px;margin:8px 0}
+.p-villa-acts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.p-villa-act{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;white-space:normal}
+.p-villa-act small{font-weight:400;font-size:12px}
+.p-villa-act.want{outline:2px solid var(--c4);outline-offset:1px}
+.p-villa-log{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:13px}
+.p-villa-log i{font-style:normal;color:var(--c3);margin-right:8px}
