@@ -1,4 +1,5 @@
 import { bodyRisk, deathChance } from './mortality';
+import { AIM_TEXT, aimOpen, growKid, homeKids, turnChance, tutorGain, type Kid } from './growth';
 export { bodyRisk, deathChance };
 import { careFee, lostMums, natAge, natBond, readyNatural, schoolFee, settleNaturals } from './natural';
 import { kinTitle } from './relations';
@@ -143,7 +144,7 @@ export function incomeOf(s: GameState, m: Member, isActor: boolean): number {
   if (!j) return isActor ? 3 * f : 0;
   const lvl = jobLevel(m.jobYears);
   const eduBonus = 1 + m.edu * 0.012;
-  const base = j.base * LVL_MULT[lvl] * (0.7 + 0.06 * m.talents[j.talent]) * f * eduBonus * postPay(m);
+  const base = j.base * LVL_MULT[lvl] * (0.7 + 0.06 * m.talents[j.talent]) * f * eduBonus * postPay(m) * (m.aim === j.talent ? 1.1 : 1);
   return base * (1 + bonusPct + (isActor ? s.boost : 0)) * (isActor ? 1 : 0.4);
 }
 function incomePct(s: GameState): number {
@@ -784,7 +785,7 @@ function enrol(s: GameState, n: Natural): Member {
   // 名字跟着孩子回家；和家里人重了才改
   s.natural = naturalsOf(s).filter((x) => x.id !== n.id);
   const name = n.name && !s.members.some((x) => x.alive && x.name === n.name) ? n.name : genName(s, n.sex, s.familyName, n.birth);
-  const m = makeMember(s, { sex: n.sex, name, birth: n.birth, parents: [n.dad], talents: { ...n.talents! }, health: n.health!, edu: n.edu, natural: n.mum });
+  const m = makeMember(s, { sex: n.sex, name, birth: n.birth, parents: [n.dad], talents: { ...n.talents! }, health: n.health!, edu: n.edu, natural: n.mum, zhua: n.zhua, aim: n.aim, aimed: n.aimed });
   s.members.push(m);
   if (n.ill) m.ill = { name: '风寒', since: n.ill };
   if (ageOf(s, m) >= 16) giveJob(s, m);
@@ -1248,9 +1249,10 @@ function giveJob(s: GameState, m: Member): void {
   const parentJobs = m.parents.map((id) => byId(s, id)?.job).filter(Boolean) as string[];
   const open = openJobs(s, m);
   const pool = open.length ? open : [FALLBACK_JOB];
-  const j = weighted(s, pool, (x) => (parentJobs.includes(x.id) ? 4 : 1) * (3 / Math.sqrt(x.base)) * (0.6 + m.talents[x.talent] / 8)) ?? pool[0];
+  const j = weighted(s, pool, (x) => (parentJobs.includes(x.id) ? 4 : 1) * (3 / Math.sqrt(x.base)) * (0.6 + m.talents[x.talent] / 8) * (m.aim === x.talent ? (m.aimed ? 8 : 2.5) : 1)) ?? pool[0];
   m.job = j.id;
-  m.jobYears = 0;
+  // 照着志向学过几年的，入行就比别人熟
+  m.jobYears = m.aimed && m.aim === j.talent ? 2 : 0;
 }
 
 // ——— 相亲 ———
@@ -1653,6 +1655,47 @@ export function teachKin(s: GameState, id: string, key: TalentKey): string {
   const msg = teachOne(s, k, key) + festivalBonus(s, 'teach');
   return spendMonth(s, 'teach', msg);
 }
+/** 找得到的孩子：家里的，或没上家谱的 */
+function kidFor(s: GameState, id: string): (Kid & { name?: string; health?: number; job?: string | null }) | string {
+  const n = natById(s, id);
+  if (n) return seeWhy(s, id) ?? readyNatural(s, n);
+  return planWhy(s) ?? homeKids(s).find((m) => m.id === id && m.id !== actor(s).id) ?? '只能管家里没成年的孩子';
+}
+/** 成全孩子的志向：那样本事长得快，长大多半入这一行 */
+export function backAim(s: GameState, id: string): string {
+  const k = kidFor(s, id);
+  if (typeof k === 'string') return k;
+  if (!aimOpen(s, k)) return '这孩子的前程已经定了';
+  const key = k.aim!;
+  k.aimed = true;
+  k.talents![key] = clamp(k.talents![key] + 2, 1, 10);
+  k.edu += 1;
+  k.health = clampHealth((k.health ?? 80) + 5);
+  const n = natById(s, id);
+  if (n) natBond(n, 15);
+  const msg = `${k.name}想${AIM_TEXT[key]}，${actor(s).name}点了头，替这孩子找了师傅。`;
+  log(s, msg);
+  return spendMonth(s, 'kin', msg);
+}
+/** 劝孩子改走另一条路；说不动还伤和气，可以再劝 */
+export function turnAim(s: GameState, id: string, key: TalentKey): string {
+  const k = kidFor(s, id);
+  if (typeof k === 'string') return k;
+  if (!aimOpen(s, k)) return '这孩子的前程已经定了';
+  if (key === k.aim) return '本来就是这个志向';
+  const n = natById(s, id);
+  if (!chance(s, turnChance(k, key))) {
+    k.health = clampHealth((k.health ?? 80) - 3);
+    if (n) natBond(n, -8);
+    return spendMonth(s, 'kin', `劝${k.name}往后${AIM_TEXT[key]}，说不动，闷了好几天。`);
+  }
+  k.aim = key;
+  k.aimed = true;
+  k.talents![key] = clamp(k.talents![key] + 1, 1, 10);
+  const msg = `${k.name}听了劝，往后去${AIM_TEXT[key]}。`;
+  log(s, msg);
+  return spendMonth(s, 'kin', msg);
+}
 /** 家里成年人能改做的行当，按天赋合不合适排 */
 export function kinJobs(s: GameState, m: Member): { id: string; name: string; talent: TalentKey }[] {
   return openJobs(s, m).filter((j) => j.id !== m.job)
@@ -1660,7 +1703,7 @@ export function kinJobs(s: GameState, m: Member): { id: string; name: string; ta
     .slice(0, 6).map((j) => ({ id: j.id, name: j.name, talent: j.talent }));
 }
 /** 换行当要从头学起，对方也未必听你的：天赋越对路越肯去 */
-export const kinJobChance = (m: Member, talent: TalentKey): number => clamp(0.4 + m.talents[talent] * 0.06, 0.4, 0.95);
+export const kinJobChance = (m: Member, talent: TalentKey): number => clamp(0.4 + m.talents[talent] * 0.06 + (m.aim === talent ? 0.15 : 0), 0.4, 0.95);
 export function setKinJob(s: GameState, id: string, jobId: string): string {
   const why = planWhy(s);
   if (why) return why;
@@ -3421,6 +3464,11 @@ export function settleYear(s: GameState): void {
       const p = (s.year < 1900 ? 0.18 : s.year < 1950 ? 0.5 : 0.92) + m.talents.read / 40 + (s.houseStyles.reduce((x, n) => x + (styleDef(n)?.edu ?? 0), 0) * 0.08) + 0.06 * workLv(s, 'school');
       if (rnd(s) < p) m.edu += 1;
     }
+  }
+  for (const m of homeKids(s)) {
+    tutorGain(s, m, () => rnd(s));
+    const t = growKid(s, m);
+    if (t) { log(s, t, false, m); if (m.parents.includes(a.id)) lines.push(t); }
   }
   if (traitHere(s, 'book')) for (const m of kidsHere(s)) if (chance(s, 0.15)) m.edu += 1;
   if (workLv(s, 'school')) for (const m of s.members) if (m.alive && m.away && !m.inLaw && ageOf(s, m) >= 6 && ageOf(s, m) <= 17 && chance(s, 0.06 * workLv(s, 'school'))) m.edu += 1;

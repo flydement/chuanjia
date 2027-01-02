@@ -1,5 +1,5 @@
 import { affairHouse, affairKids, affairOf, looksWord, naturalsOf, TEMPERS } from '../engine/affair';
-import { bringHome, bringWhy, quitAffair, visitAffair } from '../engine/game';
+import { bringHome, bringWhy, quitAffair, seeWhy, visitAffair } from '../engine/game';
 import { bondWord } from '../engine/flaws';
 import { factor } from '../engine/state';
 import type { GameState } from '../engine/types';
@@ -7,6 +7,7 @@ import { yearName } from '../engine/world';
 import { eduName, money } from './format';
 import { Dialog, Meter } from './modalkit';
 import { NaturalActs, natLabel, natLine } from './NaturalList';
+import { AimBox } from './AimBox';
 import { PortraitFrame } from './PortraitFrame';
 import type { Run } from './types';
 
@@ -33,6 +34,7 @@ export function OutModal({ s, id, run, close, onPick, manage }: { s: GameState; 
         </div>
         <div className="m-kin-meters"><Meter label="健康" v={Math.round(n.health ?? 80)} max={100} /><Meter label="情分" v={Math.round(n.bond ?? 20)} max={100} /></div>
         <p className="m-muted">接回家会掉些名声，也伤夫妻情分。不认，长大了也许会自己找上门。</p>
+        <AimBox s={s} k={n} run={run} why={seeWhy(s, n.id)} />
         <NaturalActs s={s} n={n} run={run} card />
       </Dialog>
     );

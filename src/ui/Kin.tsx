@@ -3,6 +3,7 @@ import { partFrom, partWhy } from '../engine/game';
 import { bondWord, FLAW_NOTE, mendChance, SICKLY } from '../engine/flaws';
 import { companyWhy, keepCompany, mendCost, mendFlaw, mendWhy } from '../engine/game';
 import { KinGrid } from './KinGrid';
+import { AimBox } from './AimBox';
 import { jobTitle, examChance, examFee, examFit, examTier, examYear, recommendEra, tierName } from '../engine/exam';
 import { HOOKED } from '../engine/fun';
 import type { JSX } from 'react';
@@ -157,6 +158,7 @@ export function KinModal({ s, id, run, close, onPick }: { s: GameState; id: stri
           </div>
         </section>
       )}
+      {m.alive && !m.inLaw && (here || m.aim) && <AimBox s={s} k={m} run={run} why={boss ?? null} />}
       {here && age < 18 && !isActor && (
         <section>
           <h3>亲自教一样</h3>

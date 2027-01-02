@@ -1,5 +1,6 @@
 import { affairKids, affairOf, affairsOf, naturalsOf, newNatural } from './affair';
-import { chance, clamp, ri } from './rng';
+import { chance, clamp, ri, rnd } from './rng';
+import { growKid, tutorGain } from './growth';
 import { bodyRisk, deathChance } from './mortality';
 import { actor, ageOf, byId, factor, genName, talentsFrom } from './state';
 import { mort } from './street';
@@ -35,6 +36,7 @@ const MID = { read: 5, calc: 5, craft: 5, social: 5, body: 5 };
 export function natJob(s: GameState, n: Natural): string | null {
   if (natAge(s, n) < 16) return null;
   const now = s.year >= 1950;
+  if (n.aimed && n.aim && n.aim !== 'read') return n.aim === 'calc' ? '做起了小买卖' : n.aim === 'craft' ? '靠手艺吃饭' : n.aim === 'social' ? '跟着商队跑远路' : now ? '在厂里出力气' : '在镖局里当差';
   if (n.edu >= 10) return now ? '在学校教书' : '在乡里教书';
   if (n.edu >= 6) return now ? '在单位管账' : '在铺子里管账';
   if (n.edu >= 3) return now ? '学了门技术' : '学了门手艺';
@@ -59,6 +61,7 @@ export function settleNaturals(s: GameState): string[] {
     const a = affairOf(s, n.mum);
     const p = inSchool(s, n) ? 0.9 : (caredFor(s, n) && (a?.house ?? 1) > 0 ? 0.6 : 0.2) + (a?.temper === '知书达理' ? 0.35 : 0);
     if (age >= 6 && age <= 17 && chance(s, p)) n.edu += 1;
+    if (caredFor(s, n)) tutorGain(s, n, () => rnd(s));
     if (chance(s, natRisk(s, n))) {
       s.natGone = [...(s.natGone ?? []), { name: n.name!, sex: n.sex, birth: n.birth, death: s.year, dad: dad.name, mum: n.mumName }].slice(-12);
       out.push(`${who}${n.ill ? '病了一场，' : ''}${age < 18 ? `夭折了，${age}岁` : age < 40 ? `英年早逝，才${age}岁` : `过世了，${age}岁`}。`);
@@ -68,6 +71,8 @@ export function settleNaturals(s: GameState): string[] {
     if (n.ill) { if (chance(s, 0.45)) { n.ill = undefined; out.push(`${who}的病好了。`); } } else if (chance(s, (age < 6 ? 0.04 : age < 45 ? 0.015 : 0.04) * bodyRisk({ talents: n.talents! }) * (n.health! < 40 ? 1.8 : 1) * (caredFor(s, n) ? 1 : 1.4))) { n.ill = s.year; n.health = clamp(n.health! - 6, 5, 100); out.push(`${who}病了，可以请大夫去看看。`); }
     n.health = clamp(n.health! + (n.ill ? -10 : age < 18 ? 2 : age < 35 ? 0 : age < 60 ? -1 : -3) + (caredFor(s, n) ? 1 : 0), 5, 100);
     if (n.bond) n.bond = Math.max(0, n.bond - 2);
+    const t = growKid(s, n);
+    if (t) out.push(`没上家谱的${t}`);
     if (age === 16) out.push(`${who}长大了，${natJob(s, n)}。`);
     if (age >= 18 && (n.bond ?? 0) >= 50 && chance(s, 0.12)) { const g = (1 + n.edu * 0.25) * factor(s); s.assets.cash += g; out.push(`${who}托人捎来年礼，没有留话。`); }
     keep.push(n);
