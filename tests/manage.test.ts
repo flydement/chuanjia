@@ -69,7 +69,10 @@ describe('经济与结局', () => {
     expect(s.assets.debt).toBeLessThanOrEqual(80 * factor(s));
     expect(s.assets.shops).toBe(0);
     expect(s.assets.houseOwned).toBe(false);
-    for (let i = 0; i < 16; i++) {
+  });
+  // 共 16 局，分四组跑，机器慢时单条不超时
+  it.each([0, 4, 8, 12])('一局局跑下去，债不会利滚利到天文数字（第 %i 局起的 4 局）', (from) => {
+    for (let i = from; i < from + 4; i++) {
       const g = newGame(3000 + i, i % 2 ? 'f' : 'm');
       for (let n = 0; n < 400 && g.phase !== 'over'; n++) {
         playYear(g, STRATEGIES[i % STRATEGIES.length]);
