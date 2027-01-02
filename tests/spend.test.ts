@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildWork, deathChance, funWhy, haveFun, quitHabit, recallChance, rentIncome, settleYear } from '../src/engine/game';
-import { FUN_IDS, HOOKED, funOpen } from '../src/engine/fun';
+import { FUN_IDS, HOOKED, funOpen, poxChance } from '../src/engine/fun';
 import { WORK_IDS, WORK_MAX, workCost, workLv, workName, workUpkeep, workWhy } from '../src/engine/works';
 import { actor, alive, head, home, makeMember } from '../src/engine/state';
 import { applyFx } from '../src/engine/game';
@@ -66,14 +66,22 @@ describe('族产', () => {
 });
 
 describe('消遣', () => {
-  it('每处一年一回，花的是现钱，未成年不许去，1950 年起青楼赌坊关门', () => {
+  it('一个月一次；同一处一年里只有头一回有好处；未成年不许去，1950 年起青楼赌坊关门', () => {
     const s = rich();
-    for (const id of FUN_IDS.filter((x) => funOpen(x, s.year))) {
+    s.rep = 20;
+    FUN_IDS.filter((x) => funOpen(x, s.year)).forEach((id, i) => {
+      s.month = i + 1;
       const c = s.assets.cash;
       haveFun(s, id);
       expect(s.assets.cash).not.toBe(c);
-      expect(funWhy(s, id)).toBe('今年去过了');
-    }
+      for (const x of FUN_IDS.filter((q) => funOpen(q, s.year))) expect(funWhy(s, x)).toBe('这个月去过了');
+    });
+    s.month = 10; s.rep = 20;
+    const [c, h] = [s.assets.cash, actor(s).health = 80];
+    haveFun(s, 'feast', 1);
+    expect(s.rep).toBe(20);
+    expect(s.assets.cash).toBeLessThan(c);
+    expect(actor(s).health).toBe(h - 6);
     s.acted = [];
     head(s).birth = s.year - 15;
     if (actor(s).id === s.headId) expect(funWhy(s, 'opera')).toBe('年纪还小');
@@ -101,5 +109,28 @@ describe('消遣', () => {
     }
     expect(seen).toBeGreaterThan(0);
     expect(alive(s).length).toBeGreaterThan(0);
+  });
+  it('怡红院去得越多越容易死、越容易染病；不去会养回来', () => {
+    const s = rich(3, 1e6);
+    const a = actor(s);
+    a.worn = 0; a.ill = undefined; a.health = 60;
+    const base = deathChance(s, a);
+    a.worn = 10;
+    expect(deathChance(s, a)).toBeCloseTo(base * 2.5);
+    expect(poxChance(10)).toBeGreaterThan(poxChance(1) * 3);
+    a.worn = 3; s.acted = [];
+    settleYear(s);
+    expect(a.worn).toBe(2);
+    // 年年都去，和从不去的比：同样的种子，二十年里死得多
+    const dead = (go: boolean): number => { let n = 0; for (let i = 0; i < 150; i++) { const t = rich(i + 1, 1e6); const h = actor(t); const gone = (): boolean => !h.alive; for (let y = 0; y < 20 && !gone(); y++) { t.phase = 'plan'; t.acted = []; t.assets.cash = 1e6; if (go) haveFun(t, 'brothel', 1); settleYear(t); t.year++; } if (gone()) n++; } return n; };
+    expect(dead(true)).toBeGreaterThan(dead(false) * 1.5);
+  });
+  it('明清的官去了可能丢官，汉唐不会；赌到没钱会欠债挨打', () => {
+    const fired = (y: number): number => { let n = 0; for (let i = 0; i < 100; i++) { const s = rich(i + 1, 1e6); shift(s, y); actor(s).job = 'guan'; haveFun(s, 'brothel', 1); if (actor(s).job !== 'guan') n++; } return n; };
+    expect(fired(700)).toBe(0);
+    expect(fired(1500)).toBeGreaterThan(10);
+    let debt = 0;
+    for (let i = 0; i < 60; i++) { const s = rich(i + 1, 0); actor(s).habit = HOOKED + 4; settleYear(s); if (s.report!.lines.some((l) => l.includes('让债主打了一顿'))) debt++; }
+    expect(debt).toBeGreaterThan(5);
   });
 });

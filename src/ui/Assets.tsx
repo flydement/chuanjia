@@ -1,3 +1,4 @@
+import { gateDelta, gateOf, officialsOf, rankGain, rankName, rankNext, rankOf, rankOn } from '../engine/rank';
 import { useState } from 'react';
 import type { GameState } from '../engine/types';
 import { LAND_CAP, SHOP_CAP, addWish, buyLand, buyShop, callAllFavors, callFavor, heirloomValue, homeRoom, landPrice, rentIncome, repayAllFavors, repayDebt, repayFavor, sellHeirloom, sellLand, shopPrice } from '../engine/game';
@@ -28,6 +29,20 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
         <div className={s.assets.debt > 0 ? 'bad' : ''}><small>欠债</small><b>{money(s.assets.debt, s.year)}</b></div>
         <div><small>名声</small><b>{num(s.rep)}</b></div>
       </div>
+
+      {rankOn(s) && (
+        <>
+          <h3 className="p-h3">门第</h3>
+          <div className="p-stats">
+            <div><small>眼下</small><b>{rankName(rankOf(s), s.year)}</b></div>
+            <div><small>门第分</small><b>{Math.round(gateOf(s))} / 100</b></div>
+            <div><small>照现在这样，每年</small><b>{gateDelta(s) >= 0 ? '+' : '−'}{Math.abs(gateDelta(s)).toFixed(1)}</b></div>
+            <div><small>做过官的当家人</small><b>{officialsOf(s)} 代</b></div>
+          </div>
+          <p className="p-item-d">{rankGain(s)}。{rankNext(s)}。</p>
+          <p className="p-empty">当家人做官涨得最快，做士、名声好、办族产也涨；门第越高，每年自己掉得也越多。逃难后只剩六成，1950 年起不再讲门第。</p>
+        </>
+      )}
 
       <h3 className="p-h3">固定资产（住宅 · 农田 · 门面）</h3>
       <div className="p-stats">

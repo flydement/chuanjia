@@ -1,6 +1,7 @@
-import { BETS, HOOKED, betOf, funCost, funName, funOpen, type FunId } from './fun';
+import { gateOf, jobNeed, openJobs, rankOf, rankOn, rankWeight, settleRank } from './rank';
+import { BETS, HOOKED, POX, banned, betOf, funCost, funName, funOpen, poxChance, wornNote, wornRisk, type FunId } from './fun';
 import { WORK_IDS, workCost, workLv, workName, workOpen, workUpkeep, workWhy, type WorkId } from './works';
-import { CLASS_LIST, JOB_HEIR, JOB_NEED, jobClass, oldWords, type JobClass } from './ancient';
+import { CLASS_LIST, JOB_HEIR, jobClass, oldWords, type JobClass } from './ancient';
 import type { Card, Flag, Fx, GameState, Heirloom, Luck, Member, Neighbor, OldBook, Opt, Orphan, Origin, Sex, Suitor, TalentKey, Talents } from './types';
 import { TALENT_NAME } from './types';
 import { chance, clamp, pick, ri, rnd, weighted } from './rng';
@@ -203,7 +204,7 @@ export function setFlag(s: GameState, id: string): void {
   if (!s.flags.some((f) => f.id === id)) s.flags.push({ id, year: s.year } as Flag);
 }
 function pickNewJob(s: GameState, m: Member): string {
-  const pool = jobsFor(s.year, m.sex, m.edu);
+  const pool = openJobs(s, m);
   const fresh = pool.filter((j) => j.from >= s.year - 25 && s.year >= MODERN_YEAR);
   const list = fresh.length ? fresh : pool;
   // 近代以前多半子承父业，没有营生可承的，十有六七种田
@@ -369,6 +370,8 @@ function flee(s: GameState, p: number): void {
   s.orphans = [];
   s.kinMatch = null;
   s.rep = Math.round(s.rep * 0.4);
+  if (rankOn(s)) s.gate = gateOf(s) * 0.6; // 换了地方，旧日门第只剩几分
+  s.clanYear = undefined;
   s.gen = 1;
   s.headStartYear = s.year;
   s.debtCrisis = false;
@@ -440,6 +443,10 @@ const BASE_DEATH: [number, number][] = [[4, 0.025], [14, 0.004], [24, 0.005], [3
 export const bodyRisk = (m: Member): number => (m.talents.body >= 6 ? 0.86 : 0.92) ** (m.talents.body - 6);
 /** 把体质的影响说成一句话；和常人差不多就不说 */
 export function bodyNote(m: Member): string {
+  const worn = wornNote(m);
+  return worn ? `${bodyWord(m)}；${worn}` : bodyWord(m);
+}
+function bodyWord(m: Member): string {
   const r = Math.round((bodyRisk(m) - 1) * 10);
   if (r === 0) return '体质和常人差不多';
   return r < 0 ? `体质结实，得病、去世的几率比常人低${CN_TENTH[-r]}成` : r >= 10 ? '体质很弱，得病、去世的几率比常人高一倍上下' : `体质偏弱，得病、去世的几率比常人高${CN_TENTH[r]}成`;
@@ -454,7 +461,7 @@ export function deathChance(s: GameState, m: Member): number {
   const b = old + (now - old) * t;
   const hf = m.health < 30 ? 1.8 : m.health > 75 ? 0.85 : 1;
   const care = age < 15 || age >= 60 ? 1 - 0.04 * workLv(s, 'grain') : 1;
-  return Math.min(0.9, b * eraOf(s.year).mort * hf * bodyRisk(m) * (m.ill ? 1.6 : 1) * care);
+  return Math.min(0.9, b * eraOf(s.year).mort * hf * bodyRisk(m) * (m.ill ? 1.6 : 1) * care * wornRisk(m));
 }
 const HEALTH_DELTA: [number, number][] = [[24, 0], [34, -1], [44, -2], [54, -2], [64, -3], [74, -3], [84, -4], [200, -4]];
 export function birthChance(s: GameState, woman: Member): number {
@@ -496,7 +503,7 @@ function pairs(s: GameState): [Member, Member][] {
 
 function giveJob(s: GameState, m: Member): void {
   const parentJobs = m.parents.map((id) => byId(s, id)?.job).filter(Boolean) as string[];
-  const open = jobsFor(s.year, m.sex, m.edu);
+  const open = openJobs(s, m);
   const pool = open.length ? open : [FALLBACK_JOB];
   const j = weighted(s, pool, (x) => (parentJobs.includes(x.id) ? 4 : 1) * (3 / Math.sqrt(x.base)) * (0.6 + m.talents[x.talent] / 8)) ?? pool[0];
   m.job = j.id;
@@ -526,7 +533,7 @@ export function genSuitors(s: GameState, who?: Member, kind?: 'concubine'): Suit
     const widowed = suitorAge >= 50 ? chance(s, 0.75) : suitorAge >= 36 ? chance(s, 0.45) : chance(s, kind || age >= 36 ? 0.15 : 0.06);
     /** 对方小得多：多半家境平常，聘礼也要得多 */
     const gap = Math.max(0, age - suitorAge - 8);
-    const family = kind ? ri(s, 1, 4) : gap > 4 ? ri(s, 1, 6) : ri(s, 2, 9);
+    const family = clamp((kind ? ri(s, 1, 4) : gap > 4 ? ri(s, 1, 6) : ri(s, 2, 9)) + (kind || !rankOn(s) ? 0 : Math.floor((rankOf(s) * rankWeight(s.year) + 1) / 2)), 1, 10);
     const virtue = ri(s, 3, 9);
     const skill = ri(s, 3, 9);
     const looks = ri(s, 3, 9);
@@ -691,7 +698,7 @@ export function askKin(s: GameState, suitorId: string): string {
 export type KinMode = 'in' | 'out';
 /** 这门亲能说成的把握：看自家名声、对方家境；要对方离家进门更难些 */
 export const kinChance = (s: GameState, su: Suitor, mode: KinMode): number =>
-  clamp(0.75 + (s.rep - 35) / 200 - (su.family - 5) * 0.04 - (mode === 'in' && su.sex === 'm' ? 0.15 : 0), 0.3, 0.95);
+  clamp(0.75 + (s.rep - 35) / 200 - (su.family - 5) * 0.04 - (mode === 'in' && su.sex === 'm' ? 0.15 : 0) + (rankOn(s) ? rankOf(s) * 0.03 * rankWeight(s.year) : 0), 0.3, 0.95);
 /** 嫁出去（或入赘到别家）时手头的进出，正数是收聘礼，负数是陪嫁妆，1840 年基准 */
 export const outGift = (su: Suitor): number => Math.round((su.family - 4.5) * 1.5);
 /** 定下亲事。对方未必答应；答应了就进门或离家 */
@@ -793,7 +800,7 @@ export function teachKin(s: GameState, id: string, key: TalentKey): string {
 }
 /** 家里成年人能改做的行当，按天赋合不合适排 */
 export function kinJobs(s: GameState, m: Member): { id: string; name: string; talent: TalentKey }[] {
-  return jobsFor(s.year, m.sex).filter((j) => j.id !== m.job)
+  return openJobs(s, m).filter((j) => j.id !== m.job)
     .sort((a, b) => b.base * (0.7 + 0.06 * m.talents[b.talent]) - a.base * (0.7 + 0.06 * m.talents[a.talent]))
     .slice(0, 6).map((j) => ({ id: j.id, name: j.name, talent: j.talent }));
 }
@@ -883,7 +890,7 @@ export function callDoctor(s: GameState, id: string): string {
   if (s.assets.cash < doctorCost(s)) return `现钱不够，请大夫需 ${moneyText(s, doctorCost(s))}`;
   s.assets.cash -= doctorCost(s);
   const ill = m.ill.name;
-  const p = (s.year < 1900 ? 0.4 : s.year < 1950 ? 0.5 : 0.65) - (ageOf(s, m) >= 70 ? 0.15 : 0);
+  const p = (s.year < 1900 ? 0.4 : s.year < 1950 ? 0.5 : 0.65) - (ageOf(s, m) >= 70 ? 0.15 : 0) - (ill === POX(s.year) ? 0.2 : 0);
   if (chance(s, p)) {
     m.ill = undefined;
     m.health = clampHealth(m.health + 10);
@@ -897,7 +904,7 @@ export function callDoctor(s: GameState, id: string): string {
 function settleIllness(s: GameState, m: Member, lines: string[]): void {
   const age = ageOf(s, m);
   if (m.ill) {
-    if (chance(s, 0.35 + (m.health > 60 ? 0.15 : 0) + (m.ill.treated ? 0.25 : 0) + (m.talents.body - 6) * 0.04)) {
+    if (chance(s, (m.ill.name === POX(s.year) ? 0.1 : 0.35) + (m.health > 60 ? 0.15 : 0) + (m.ill.treated ? 0.25 : 0) + (m.talents.body - 6) * 0.04)) {
       lines.push(`${m.name}的${m.ill.name}好了。`);
       m.ill = undefined;
     } else {
@@ -1291,7 +1298,7 @@ export function careerOptions(s: GameState): { inherit: string | null; fresh: { 
   // 士农工商各挑几样；识字不够的也列出来，好让人知道差多少
   const pool = jobsFor(s.year, a.sex).filter((x) => x.id !== a.job).sort((p, q) => q.from - p.from || q.base - p.base);
   const fresh = CLASS_LIST.flatMap((cls) => pool.filter((x) => jobClass(x.id) === cls).slice(0, 4).map((x) => {
-    const need = JOB_NEED[x.id] ?? 0;
+    const need = jobNeed(s, x.id);
     return { id: x.id, name: x.name, cls, need: a.edu < need ? need : undefined };
   }));
   return { inherit, fresh };
@@ -1310,7 +1317,7 @@ export function doCareer(s: GameState, how: 'inherit' | string): string {
   } else {
     const j = jobById(how);
     if (!j) return '没有这个行当';
-    if (a.edu < (JOB_NEED[j.id] ?? 0)) return `识字不够，做不了${j.name}`;
+    if (a.edu < jobNeed(s, j.id)) return `识字不够，做不了${j.name}`;
     a.job = j.id;
     a.jobYears = 0;
     s.rep = clamp(s.rep - 1, 0, 100);
@@ -1831,13 +1838,14 @@ function coverFromBank(s: GameState, lines: string[]): void {
   s.assets.cash += take;
   lines.push(`从${bankNameOf(s.year)}支了 ${moneyText(s, take)} 填亏空。`);
 }
-// ——— 消遣：只花钱不花月份，各处一年去一回 ———
+// ——— 消遣：只花钱不占行动，一个月去一次；同一处一年里只有头一回有好处，坏处回回都算 ———
+/** 今年去过这一处没有 */
 export const funDone = (s: GameState, id: FunId): boolean => s.acted.includes(`fun:${id}`);
 export function funWhy(s: GameState, id: FunId): string | null {
   if (s.phase !== 'plan') return '现在不能行动';
   if (!funOpen(id, s.year)) return '这地方关了门';
   if (ageOf(s, actor(s)) < 18) return '年纪还小';
-  if (funDone(s, id)) return '今年去过了';
+  if (s.acted.includes(`funmonth:${currentMonth(s)}`)) return '这个月去过了';
   return null;
 }
 /** 押注时 level 是 BETS 的第几档；别处 1 是摆阔 */
@@ -1848,47 +1856,60 @@ export function haveFun(s: GameState, id: FunId, level = 0): string {
   const big = level > 0;
   const price = id === 'gamble' ? betOf(s, (BETS[level] ?? BETS[0])[1]) : funCost(s, id, big);
   if (price < 1 || s.assets.cash < price) return '现钱不够';
-  s.acted.push(`fun:${id}`);
+  const first = !funDone(s, id);
+  s.acted.push(`funmonth:${currentMonth(s)}`);
+  if (first) s.acted.push(`fun:${id}`);
   s.assets.cash -= price;
   const spent = `花去 ${moneyText(s, price)}`;
   const rep = (n: number): void => { s.rep = clamp(s.rep + n, 0, 100); };
   const near = (n: number): void => { for (const x of ensureNeighbors(s)) x.relation = clamp(x.relation + n, 0, 100); };
   const fam = (n: number): void => { for (const m of home(s)) m.health = clampHealth(m.health + n); };
+  const shame = (n: number): void => { if (rankOn(s)) s.gate = clamp(gateOf(s) - n, 0, 100); };
   let text = '';
   if (id === 'opera') {
-    fam(2);
-    if (big) near(6);
+    if (first) fam(2);
+    if (first && big) near(6);
     text = `${big ? '包了场，请街坊同乐' : '一家人出门散心'}（${funName(id, s.year)}），${spent}。`;
   } else if (id === 'feast') {
-    rep(big ? 4 : 1); near(big ? 10 : 4); a.health = clampHealth(a.health - 2);
+    if (first) { rep(big ? 4 : 1); near(big ? 10 : 4); }
+    a.health = clampHealth(a.health - (big ? 6 : 2));
     text = `${a.name}${big ? '大宴宾客，流水席摆到街口' : '在酒桌上请了一圈朋友'}，${spent}。`;
   } else if (id === 'race') {
     const win = chance(s, 0.35);
-    rep((win ? 3 : -1) * (big ? 2 : 1));
+    if (first || !win) rep((win ? 3 : -1) * (big ? 2 : 1));
     text = `${a.name}斗鸡走马，${win ? '赢了满堂彩' : '闹了一场笑话'}，${spent}。`;
   } else if (id === 'brothel') {
+    shame(big ? 2 : 1);
     rep(big ? -4 : -2);
+    a.worn = Math.min(10, (a.worn ?? 0) + (big ? 2 : 1));
     a.habit = Math.min(10, (a.habit ?? 0) + (big ? 2 : 1));
     const sp = spouseOf(s, a);
-    if (sp) sp.health = clampHealth(sp.health - 3);
-    if (chance(s, 0.3)) a.talents.social = clamp(a.talents.social + 1, 1, 10);
-    const sick = chance(s, 0.12);
-    if (sick) a.health = clampHealth(a.health - 15);
-    text = `${a.name}在${s.year < 960 ? '倡楼' : '怡红院'}${big ? '包下全场，一掷千金' : '听曲喝酒'}，${spent}。${sick ? '回来就病了一场。' : sp ? `${sp.name}好些天没同${a.sex === 'm' ? '他' : '她'}说话。` : ''}`;
+    if (sp) sp.health = clampHealth(sp.health - (big ? 6 : 3));
+    if (first && chance(s, 0.3)) a.talents.social = clamp(a.talents.social + 1, 1, 10);
+    const sick = !a.ill && chance(s, poxChance(a.worn));
+    if (sick) catchPox(s, a);
+    const fired = a.job === 'guan' && banned(s.year) && chance(s, big ? 0.25 : 0.12);
+    if (fired) { a.job = FALLBACK_JOB.id; a.jobYears = 0; rep(-5); }
+    text = `${a.name}在${s.year < 960 ? '倡楼' : '怡红院'}${big ? '包下全场，一掷千金' : '听曲喝酒'}，${spent}。${fired ? '被人告到上头，丢了官。' : ''}${sick ? `染上了${a.ill!.name}。` : sp ? `${sp.name}好些天没同${a.sex === 'm' ? '他' : '她'}说话。` : ''}`;
   } else if (id === 'gamble') {
     const win = chance(s, 0.43);
+    shame(1);
     rep(-1);
     a.habit = Math.min(10, (a.habit ?? 0) + 1);
     if (win) s.assets.cash += price * 2;
     text = win ? `${a.name}在赌坊赢了 ${moneyText(s, price)}。` : `${a.name}在赌坊输了 ${moneyText(s, price)}。`;
     if (win || price > 50 * factor(s)) log(s, text, price > 50 * factor(s));
   } else {
-    fam(big ? 8 : 5);
+    if (first) fam(big ? 8 : 5);
     text = `带着全家出门玩了一趟，${spent}。`;
   }
   if (id !== 'gamble' && (big || id === 'brothel')) log(s, text);
   pushMonthLog(s, text);
   return text;
+}
+function catchPox(s: GameState, m: Member): void {
+  m.ill = { name: POX(s.year), since: s.year };
+  m.health = clampHealth(m.health - 12);
 }
 export const quitChance = (s: GameState, m: Member): number => clamp(0.6 + (m.talents.body - 5) * 0.03 - ((m.habit ?? 0) - HOOKED) * 0.04 + (s.rep - 35) / 400, 0.3, 0.9);
 /** 管教迷上吃喝嫖赌的家人，或者自己下决心戒掉 */
@@ -1913,6 +1934,19 @@ function settleHabits(s: GameState, lines: string[]): void {
   const went = (['brothel', 'gamble'] as const).some((id) => funDone(s, id));
   const where = (): string => (s.year < 1950 ? pick(s, ['赌坊', s.year < 960 ? '倡楼' : '怡红院']) : pick(s, ['牌桌上', '酒桌上']));
   for (const m of home(s)) {
+    // 身子：自己去过，或上了瘾，就越掏越空；不去，一年养回一分
+    const whore = m.id === a.id ? funDone(s, 'brothel') : (m.habit ?? 0) >= HOOKED && s.year < 1950 && chance(s, 0.5);
+    if (whore && m.id !== a.id) m.worn = Math.min(10, (m.worn ?? 0) + 1);
+    if (!whore && m.worn) m.worn -= 1;
+    if (whore && m.id !== a.id && !m.ill && chance(s, poxChance(m.worn ?? 0))) {
+      catchPox(s, m);
+      lines.push(`${m.name}在外头染上了${m.ill!.name}。`);
+    }
+    const mate = m.ill?.name === POX(s.year) ? spouseOf(s, m) : undefined;
+    if (mate && !mate.away && !mate.ill && chance(s, 0.25)) {
+      catchPox(s, mate);
+      lines.push(`${mate.name}也被${m.name}过了病。`);
+    }
     if (!m.habit) continue;
     if (m.habit >= HOOKED) {
       const have = s.assets.cash + (s.assets.bank ?? 0);
@@ -1922,6 +1956,12 @@ function settleHabits(s: GameState, lines: string[]): void {
       s.assets.cash = Math.max(0, s.assets.cash - (lost - bank));
       s.rep = clamp(s.rep - 1, 0, 100);
       if (lost >= 1) lines.push(`${m.name}在${where()}败掉了 ${moneyText(s, lost)}。`);
+      // 没钱了还要赌：借赌债，还不上就挨打
+      if (have < 8 * f && s.assets.debt < 30 * f && chance(s, 0.4)) {
+        s.assets.debt += 5 * f;
+        m.health = clampHealth(m.health - 12);
+        lines.push(`${m.name}输光了还借，欠下 ${moneyText(s, 5 * f)}，让债主打了一顿。`);
+      }
       if (chance(s, 0.2)) { m.habit = 1; lines.push(`${m.name}自己想明白了，不再往外跑。`); }
     } else if (m.id !== a.id || !went) m.habit -= 1;
   }
@@ -1952,6 +1992,65 @@ export function buildWork(s: GameState, id: WorkId): string {
   log(s, text, true);
   pushMonthLog(s, text);
   return text;
+}
+// ——— 开祠堂：有祠堂才能召集族人，每五年一回 ———
+export type ClanId = 'rite' | 'book' | 'relief' | 'pupil';
+export const CLAN_GAP = 5;
+export const CLAN: Record<ClanId, { name: string; cost: number; note: string }> = {
+  rite: { name: '合族祭祖', cost: 20, note: '在外的族人都回来磕头。全家健康 +4，名声 +3，门第 +1。' },
+  book: { name: '重修族谱', cost: 30, note: '请先生把各房的生卒婚配补齐。名声 +2，门第 +3。' },
+  relief: { name: '接济族人', cost: 4, note: '按户送钱粮，户数越多花得越多。在外族人健康 +10，名声 +4；病着的有机会好起来。' },
+  pupil: { name: '挑子弟读书', cost: 25, note: '从全族 6–17 岁里挑最会读书的一个，由族里供他念书：学问 +3，读书 +1。' },
+};
+export const clanCost = (s: GameState, id: ClanId): number =>
+  Math.round(CLAN[id].cost * (id === 'relief' ? Math.max(1, branchHouses(s).length) : 1) * factor(s));
+/** 族里最有读书天分的孩子，家里在外都算 */
+export const clanPupil = (s: GameState): Member | undefined =>
+  s.members.filter((m) => m.alive && !m.inLaw && !m.rewed && ageOf(s, m) >= 6 && ageOf(s, m) <= 17).sort((p, q) => q.talents.read - p.talents.read || q.edu - p.edu)[0];
+export function clanWhy(s: GameState, id: ClanId): string | null {
+  const why = planWhy(s);
+  if (why) return why;
+  if (!workLv(s, 'hall')) return `先办起${workName('hall', s.year)}`;
+  const left = (s.clanYear ?? -99) + CLAN_GAP - s.year;
+  if (left > 0) return `再过 ${left} 年才好召集族人`;
+  if (id === 'relief' && !branchHouses(s).length) return '外头没有族人';
+  if (id === 'pupil' && !clanPupil(s)) return '族里没有适龄的孩子';
+  if (s.assets.cash < clanCost(s, id)) return '现钱不够';
+  return null;
+}
+export function holdClan(s: GameState, id: ClanId): string {
+  const why = clanWhy(s, id);
+  if (why) return why;
+  const price = clanCost(s, id);
+  s.assets.cash -= price;
+  s.clanYear = s.year;
+  const gate = (n: number): void => { if (rankOn(s)) s.gate = clamp(gateOf(s) + n, 0, 100); };
+  const rep = (n: number): void => { s.rep = clamp(s.rep + n, 0, 100); };
+  let text = '';
+  if (id === 'rite') {
+    for (const m of home(s)) m.health = clampHealth(m.health + 4);
+    gate(1); rep(3);
+    text = `${s.familyName}家合族祭祖，香火烧了一整天`;
+  } else if (id === 'book') {
+    gate(3); rep(2);
+    text = `${actor(s).name}主持重修族谱，各房的名字都补齐了`;
+  } else if (id === 'relief') {
+    let well = 0;
+    for (const m of branchMembers(s)) {
+      m.health = clampHealth(m.health + 10);
+      if (m.ill && chance(s, 0.4)) { m.ill = undefined; well++; }
+    }
+    rep(4);
+    text = `给在外的 ${branchHouses(s).length} 户族人送去钱粮${well ? `，${well} 个病人好了起来` : ''}`;
+  } else {
+    const k = clanPupil(s)!;
+    k.edu += 3;
+    k.talents.read = clamp(k.talents.read + 1, 1, 10);
+    text = `族里挑中了${k.name}，供${k.sex === 'f' ? '她' : '他'}念书`;
+  }
+  text += `，花去 ${moneyText(s, price)}。`;
+  log(s, text, true);
+  return spendMonth(s, 'clan', text);
 }
 /** 族产每年的维持：拿不出钱就荒掉一级，不为它背债；1950 年归公 */
 function settleWorks(s: GameState, lines: string[]): void {
@@ -2021,6 +2120,8 @@ export function settleYear(s: GameState): void {
   }
   lines.unshift(`进项 ${moneyText(s, inc)}，开销 ${moneyText(s, cost + interest)}。`);
   s.rep = clamp(s.rep + (rnd(s) < Math.abs(35 - s.rep) / 25 ? Math.sign(35 - s.rep) : 0), 0, 100);
+  const rankNews = settleRank(s);
+  if (rankNews) { log(s, rankNews, true); lines.push(rankNews); }
   // 士农工商：当家人做哪一行，家里就沾哪一行的光
   const cls = classOfHead(s);
   if (cls === '士' && chance(s, 0.45)) s.rep = clamp(s.rep + 1, 0, 100);
@@ -2081,7 +2182,7 @@ export function settleYear(s: GameState): void {
     }
     if (m.health <= 0 || rnd(s) < deathChance(s, m)) {
       const wasHead = m.id === s.headId;
-      killMember(s, m, '');
+      killMember(s, m, (m.worn ?? 0) >= 5 && s.year - m.birth < 65 ? '流连青楼，掏空了身子，去世' : '');
       deaths.push(m.name);
       if (wasHead) {
         pic(s, 'funeral', `${yearName(s.year)}，当家人${m.name}走了，享年${s.year - m.birth}岁。`);

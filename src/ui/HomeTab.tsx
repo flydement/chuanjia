@@ -1,3 +1,4 @@
+import { rankGain, rankName, rankOf, rankOn } from '../engine/rank';
 import { HOOKED } from '../engine/fun';
 import type { JSX } from 'react';
 import { CLASS_NOTE } from '../engine/ancient';
@@ -144,6 +145,7 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
           <h2 className="p-name">{h.name}<small>{h.sex === 'm' ? '男当家' : '女当家'} · 第{s.gen}代</small></h2>
           {s.regentId && <p className="p-note">年幼，由{byId(s, s.regentId)?.name}代管</p>}
           {cls && <p className="p-class"><b>{cls}</b>{CLASS_NOTE[cls]}</p>}
+          {rankOn(s) && <p className="p-class"><b>{rankName(rankOf(s), s.year)}</b>{rankGain(s)}</p>}
           <p className="p-sub">{roleName(s, a)} · {eduName(a)} · {a.trait}{sp ? ` · 配偶${sp.name}${s.marriage !== 'none' ? `（${s.marriage}）` : ''}` : ' · 未婚'}</p>
           <div className="p-stage">
             <span className="p-stage-l">{lifeStageOf(ageOf(s, h)).name} · {lifeStageOf(ageOf(s, h)).range}</span>

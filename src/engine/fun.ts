@@ -21,14 +21,22 @@ export function funName(id: FunId, year: number): string {
 }
 export const FUN_NOTE: Record<FunId, string> = {
   opera: '全家健康 +2。包场请街坊同看，邻里好感 +6。',
-  feast: '名声 +1，邻里好感 +4，自己健康 −2。大宴宾客名声 +4，邻里好感 +10。',
+  feast: '名声 +1，邻里好感 +4，自己健康 −2。大宴宾客名声 +4，邻里好感 +10，自己喝得健康 −6。',
   race: '养好马、斗名鸡。三成半机会出风头，名声 +3；不然名声 −1。摆阔时加倍。',
-  brothel: '听曲喝酒，挥金如土。交际有三成机会 +1；名声 −2，家里人不痛快，也可能染病。包下全场花得更多，名声 −4。会上瘾。',
-  gamble: '赢面四成三，赢了翻一番，输了全没。名声 −1。会上瘾。',
+  brothel: '听曲喝酒，挥金如土。交际有三成机会 +1；名声 −2，门第 −1，配偶健康 −3；包下全场，坏处加倍。去多了掏空身子，容易染上脏病、短命。会上瘾。',
+  gamble: '赢面四成三，赢了翻一番，输了全没。名声 −1，门第 −1。会上瘾；上了瘾又没钱，会借赌债、挨打。',
   trip: '全家健康 +5。玩得阔气些 +8。',
 };
 /** 一注押多少：现钱的几成 */
 export const BETS: readonly [string, number][] = [['小押', 0.05], ['大押', 0.2], ['豪赌', 0.5]];
 export const betOf = (s: GameState, share: number): number => Math.floor(s.assets.cash * share);
 export const habitOf = (s: GameState): number => actor(s).habit ?? 0;
+/** 亏空一分，去世的几率多一成半 */
+export const wornRisk = (m: { worn?: number }): number => 1 + 0.15 * (m.worn ?? 0);
+export const wornNote = (m: { worn?: number }): string => (m.worn ? `身子亏空 ${m.worn}/10，去世的几率高 ${Math.round((wornRisk(m) - 1) * 100)}%` : '');
+/** 怡红院一趟染上脏病的几率 */
+export const poxChance = (worn: number): number => Math.min(0.5, 0.05 + 0.04 * worn);
+export const POX = (year: number): string => (year < 1505 ? '暗疾' : '杨梅疮');
+/** 明清律例：官吏宿娼要丢官 */
+export const banned = (year: number): boolean => year >= 1368 && year <= 1911;
 export const habitWord = (n: number): string => (n >= HOOKED ? '已经上了瘾，年年都要去' : n >= 2 ? '有点放不下了' : n >= 1 ? '偶尔去去' : '');

@@ -6,6 +6,13 @@ import {
   SHOP_LEVEL_NAME,
   bankNameOf,
   buildWork,
+  CLAN,
+  CLAN_GAP,
+  clanCost,
+  clanPupil,
+  clanWhy,
+  holdClan,
+  type ClanId,
   funWhy,
   haveFun,
   quitChance,
@@ -32,8 +39,8 @@ import {
   upgradeShop,
   withdrawBank,
 } from '../engine/game';
-import { BETS, FUN_IDS, FUN_NOTE, betOf, funCost, funName, funOpen, habitOf, habitWord } from '../engine/fun';
-import { actor, factor, fixedAssetsValue } from '../engine/state';
+import { BETS, FUN_IDS, FUN_NOTE, banned, betOf, funCost, funName, funOpen, habitOf, habitWord, poxChance, wornNote } from '../engine/fun';
+import { actor, ageOf, factor, fixedAssetsValue } from '../engine/state';
 import { WORK_IDS, WORK_MAX, WORK_NOTE, workCost, workGain, workLv, workName, workOpen, workUpkeep, workWhy } from '../engine/works';
 import { money, num } from './format';
 import { oddsWord } from './modalkit';
@@ -105,18 +112,33 @@ export function Market({ s, run, start: sub, onSub: setSub }: { s: GameState; ru
               </li>
             );
           })}</ul>
+          <h3 className="p-h3">开{s.year < 1368 ? '家庙' : '祠堂'} · 召集族人议事</h3>
+          <p className="p-empty">要先有{workName('hall', s.year)}。每 {CLAN_GAP} 年一回，花一个月，只能办一件。</p>
+          <ul className="p-cards">{(Object.keys(CLAN) as ClanId[]).map((id) => {
+            const why = clanWhy(s, id);
+            const kid = id === 'pupil' ? clanPupil(s) : undefined;
+            return (
+              <li key={id} className="p-item">
+                <div className="p-item-h"><b>{CLAN[id].name}</b>{why && <span className="p-chip">{why}</span>}</div>
+                <p className="p-item-d">{CLAN[id].note}{kid && `眼下是${kid.name}，${ageOf(s, kid)} 岁，读书 ${kid.talents.read}。`}</p>
+                <div className="p-row"><button type="button" className="p-btn" disabled={!!why} onClick={() => run((g) => holdClan(g, id))}>办 · 1月（{money(clanCost(s, id), s.year)}）</button></div>
+              </li>
+            );
+          })}</ul>
         </>
       )}
 
       {sub === 'fun' && (
         <>
           <h3 className="p-h3">消遣 · 花钱买痛快</h3>
-          <p className="p-empty">不花月份，只花现钱，每处一年去一回。{s.year < 1950 ? '怡红院、赌坊去多了会上瘾，上了瘾年年都要往外扔钱。' : '青楼和赌坊 1950 年起都关了门。'}</p>
+          <p className="p-empty">一个月只能去一次，只花现钱，不占当月的行动。同一处一年里只有头一回有好处，坏处回回都算。{s.year < 1950 ? '青楼、赌坊去多了会上瘾，年年往外扔钱，还伤身短命。' : '青楼和赌坊 1950 年起都关了门。'}</p>
           {habit >= 1 && (
             <p className="p-item-d"><b>{actor(s).name}</b>{habitWord(habit)}。{' '}
               <button type="button" className="p-btn" disabled={s.phase !== 'plan' || s.ap <= 0} onClick={() => run((g) => quitHabit(g, actor(g).id))}>下决心戒掉 · 1月（{oddsWord(quitChance(s, actor(s)))}）</button>
             </p>
           )}
+          {(actor(s).worn ?? 0) > 0 && <p className="p-warn">{actor(s).name}{wornNote(actor(s))}。一年不去，养回一分。{s.year < 1950 && `再去一趟，染病的几率约 ${Math.round(poxChance((actor(s).worn ?? 0) + 1) * 100)}%。`}</p>}
+          {actor(s).job === 'guan' && banned(s.year) && <p className="p-warn">律例不许官吏宿娼，被告发要丢官。</p>}
           <ul className="p-cards">{FUN_IDS.filter((id) => funOpen(id, s.year)).map((id) => {
             const why = funWhy(s, id);
             return (
