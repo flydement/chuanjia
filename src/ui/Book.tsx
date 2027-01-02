@@ -1,7 +1,8 @@
+import { Feats } from './Feats';
 import { Heads } from './Heads';
 import { useMemo, useState } from 'react';
 import type { GameState, LedgerEntry } from '../engine/types';
-import { eraBucketOf, familyAchievementsOf, familyMottoOf, familyStandingOf } from '../engine/life';
+import { eraBucketOf, familyMottoOf, familyStandingOf } from '../engine/life';
 import { endingIdOf } from '../engine/game';
 import { ENDING_DEFS, yearName } from '../engine/world';
 import { startOf } from '../engine/state';
@@ -34,9 +35,7 @@ export function Book({ s }: { s: GameState }) {
   const farCount = s.ledger.filter((l) => l.far).length;
   const q = query.trim();
   const standing = familyStandingOf(s);
-  const achs = familyAchievementsOf(s);
   const heading = ENDING_DEFS.find((e) => e.id === endingIdOf(s))!;
-  const doneCount = achs.filter((a) => a.done).length;
   return (
     <div className="tab p-tab p-book">
       <div className="p-book-bar">
@@ -51,19 +50,10 @@ export function Book({ s }: { s: GameState }) {
         <span><b>门楣</b> {standing.title}</span>
         <span><b>传承</b> 第 {s.gen} 代</span>
         <span><b>传家宝</b> {s.heirlooms.length} 件</span>
-        <span><b>成就</b> {doneCount}/{achs.length}</span>
         <span><b>跨度</b> {startOf(s)}–{s.year}</span>
         <span className="p-book-motto"><b>家训</b> {familyMottoOf(s)}</span>
       </div>
-      {!q && (
-        <ul className="p-ach-grid" aria-label="家族成就">
-          {achs.map((a) => (
-            <li key={a.id} className={a.done ? 'done' : ''} title={a.desc}>
-              <i>{a.done ? '✓' : '○'}</i><b>{a.title}</b>
-            </li>
-          ))}
-        </ul>
-      )}
+      {!q && <Feats s={s} />}
       {!q && (
         <details className="p-far p-ends">
           <summary>照现在走下去：<b>{heading.title}</b>（看十二种结局的条件）</summary>

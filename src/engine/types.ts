@@ -31,6 +31,8 @@ export interface Member {
   rewed?: number;
   /** 吃喝嫖赌的瘾头，到 4 就年年往外扔钱；不去会慢慢淡 */
   habit?: number;
+  /** 上过瘾，后来戒了 */
+  reformed?: boolean;
   /** 身子亏空 0–10：怡红院去得越多越高，去世的几率跟着涨；不去会慢慢养回来 */
   worn?: number;
   /** 功名：1 秀才（乡贡）2 举人（孝廉）3 进士 */
@@ -221,6 +223,8 @@ export interface GameState {
   kinMatch?: { id: string; suitors: Suitor[] } | null;
   /** 家人的婚事等当家人张罗，不自行成亲 */
   holdKin?: boolean;
+  /** 家里的头一回：哪样、哪年 */
+  feats?: Record<string, number>;
   reigns?: Reign[];
   /** 现任当家人接手时的光景 */
   mark?: ReignMark;

@@ -279,7 +279,8 @@ describe('商街、当铺、置业固定资产与畅玩工具', () => {
 });
 
 import { depositBank, shopUpgradePrice, upgradeShop, withdrawBank } from '../src/engine/game';
-import { familyAchievementsOf, familyStandingOf } from '../src/engine/life';
+import { familyAchievementsOf } from '../src/engine/feats';
+import { familyStandingOf } from '../src/engine/life';
 
 describe('钱庄存款、商铺扩建与门楣成就', () => {
   it('钱庄可存取并在跨年结算时产生利息', () => {

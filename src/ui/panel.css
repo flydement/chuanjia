@@ -199,11 +199,6 @@
 .p-stats>div{border-color:var(--c2);box-shadow:0 2px 0 rgba(0,0,0,.28)}
 .p-stats>div small{font-size:11px;color:var(--mute)}
 .p-stats>div b{font-family:var(--px);font-weight:400;color:var(--c4)}
-.p-ach-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
-.p-ach-grid li{display:flex;align-items:center;gap:4px;padding:3px 6px;border-radius:8px;border:1.5px dashed var(--c2);background:var(--c0);font-size:11px;opacity:.65}
-.p-ach-grid li i{font-style:normal}
-.p-ach-grid li.done{border-style:solid;border-color:var(--c3);background:var(--c1);opacity:1}
-.p-ach-grid li.done i{color:var(--c3);font-weight:700}
 
 /* ---- 照去年安排 ---- */
 .p-routine{display:flex;align-items:baseline;gap:8px;text-align:left;width:100%}

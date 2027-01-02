@@ -186,20 +186,3 @@ export function familyStandingOf(s: GameState): { title: string; score: number }
   if (score >= 25) return { title: '温饱小户', score };
   return { title: '清贫人家', score };
 }
-
-export interface AchievementItem { id: string; title: string; desc: string; done: boolean }
-export function familyAchievementsOf(s: GameState): AchievementItem[] {
-  const nbs = s.neighbors ?? [];
-  const avgRel = nbs.length ? nbs.reduce((sum, x) => sum + x.relation, 0) / nbs.length : 0;
-  return [
-    { id: 'house', title: '置业安家', desc: '购置并搬入自购宅院', done: !!s.assets.houseOwned },
-    { id: 'land', title: '有产人家', desc: '农田达到 5 亩', done: s.assets.land >= 5 },
-    { id: 'shop', title: '临街掌柜', desc: '拥有商铺门面', done: (s.assets.shops ?? 0) >= 1 },
-    { id: 'shop_lv', title: '老字号东家', desc: '商铺扩建至「老字号」或以上', done: (s.assets.shopLevel ?? 1) >= 2 },
-    { id: 'bank', title: '钱庄大户', desc: '存款够一家人吃用好几年（折晚清 100 两）', done: (s.assets.bank ?? 0) / factor(s) >= 100 },
-    { id: 'heirloom', title: '传世宝物', desc: '传家宝达到 3 件', done: s.heirlooms.length >= 3 },
-    { id: 'gen4', title: '四世同堂', desc: '传至第 4 代当家', done: s.gen >= 4 },
-    { id: 'neighbor', title: '邻里交好', desc: '街坊平均好感 ≥ 65', done: avgRel >= 65 },
-    { id: 'wish', title: '心愿已遂', desc: '完成至少 1 桩心愿', done: s.wishes.some((w) => w.done) },
-  ];
-}

@@ -13,11 +13,12 @@ import type { Run } from './types';
 interface Target { sel: string; text?: string }
 export const TIPS: { title: string; text: string; where: string; targets: Target[] }[] = [
   { title: '按月推进', text: '一年分为 12 个月，每月可安排一件事。点“下一月”慢慢过日子，也可以直接点“过这一年”进入年终大事。', where: '就是这个按钮', targets: [{ sel: '[data-tour="endyear"]' }, { sel: '.bar button.primary' }, { sel: 'button', text: '下一月' }] },
-  { title: '事件卡', text: '每年会翻 2–3 张事件卡，选项下面的小字是大致影响。选的事会记进《传家簿》，有的会在一两代之后回来找你。', where: '卡片会出现在这块画面上', targets: [{ sel: '[data-tour="scene"]' }, { sel: '.left .pix' }, { sel: '.left' }] },
-  { title: '街坊与旁支', text: '右边“街坊”页可以和左邻右舍串门、搭伙、免息周转，也可以给外迁的家族旁支寄家书、走动人情。', where: '行动与街坊都在右边', targets: [{ sel: '[data-tour="actions"]' }, { sel: '.acts' }, { sel: '.right' }] },
-  { title: '儿孙的婚事', text: '家里人满 18 岁，在“家里人”里点开就能说亲：娶进门、招婿，或者嫁出去。成了家可能添第三代，也可能一直没有；生老病死，谁也说不准。', where: '家里人在右边这一栏', targets: [{ sel: '.right' }] },
-  { title: '交班', text: '六十岁后可以主动交班，也可以当到老。交班时，家产、人情账、家风、传家宝都会传下去。', where: '六十岁后这个按钮才亮', targets: [{ sel: '[data-tour="retire"]' }, { sel: 'button', text: '交班' }] },
-  { title: '省时间', text: '打开“自动过年”，平常年份会替你翻过去，大事年才停下来。可以切 2 倍速。', where: '就在这里', targets: [{ sel: '[data-tour="auto"]' }, { sel: 'label', text: '自动过年' }, { sel: '.bar' }] },
+  { title: '事件卡', text: '年底会翻出一两张事件卡，选项下面的小字是大致影响。选的事会记进《传家簿》，有的会在一两代之后回来找你。', where: '卡片会出现在这块画面上', targets: [{ sel: '[data-tour="scene"]' }, { sel: '.left .pix' }, { sel: '.left' }] },
+  { title: '家里人', text: '“当家”页里点开一位家人，满 18 岁就能说亲：娶进门、招婿，或者嫁出去。赴考、请大夫、管教也在这里。生老病死，谁也说不准。', where: '点“当家”', targets: [{ sel: '.tabs button', text: '当家' }] },
+  { title: '钱往哪里去', text: '“商街”页可以买田置铺、囤粮、雇人、办族产，也有消遣的去处。田和铺子多了，要雇长工和账房才照看得过来。', where: '点“商街”', targets: [{ sel: '.tabs button', text: '商街' }] },
+  { title: '街坊与旁支', text: '“街坊”页可以和左邻右舍串门、搭伙、免息周转，也可以给分出去的旁支寄家书。', where: '点“街坊”', targets: [{ sel: '.tabs button', text: '街坊' }] },
+  { title: '交班', text: '六十岁后可以主动交班，也可以当到老。家产、人情账、家风、传家宝都会传下去，后人还会给上一任留一句评语。', where: '六十岁后这个按钮才亮', targets: [{ sel: '[data-tour="retire"]' }, { sel: 'button', text: '交班' }] },
+  { title: '省时间', text: '两千年很长，不必一月一月地过。“快进到交班”会一直走到下一代接手，遇上大事才停。想让家里年年照办的，在“当家”页“交代下去的事”里勾上。', where: '就是这个按钮', targets: [{ sel: 'button', text: '快进到交班' }, { sel: '.bar' }] },
 ];
 
 function findTarget(ts: Target[]): HTMLElement | null {

@@ -351,3 +351,8 @@ button,.btn{border-radius:10px;border-width:2px;box-shadow:inset 0 -2px 0 rgba(0
 .k-reigns p{margin:0;font-size:14px}
 .k-reigns em{margin-left:8px;font-style:normal;font-size:13px;color:var(--c3)}
 .k-reigns small{display:block;font-size:12px;line-height:1.6;opacity:.9}
+
+/* 家里的头一回 */
+.k-feats details{margin-bottom:6px}
+.k-feats li b{white-space:nowrap}
+.sub{text-wrap:balance}

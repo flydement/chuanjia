@@ -43,6 +43,7 @@ export function migrateSave(raw: unknown): GameState | null {
     suitors: Array.isArray(obj.suitors) ? obj.suitors : [],
     kinMatch: obj.kinMatch && Array.isArray(obj.kinMatch.suitors) ? obj.kinMatch : null,
     holdKin: obj.holdKin === true,
+    feats: obj.feats && typeof obj.feats === 'object' && !Array.isArray(obj.feats) ? obj.feats : undefined,
     reigns: Array.isArray(obj.reigns) ? obj.reigns : undefined,
     mark: obj.mark && typeof obj.mark.id === 'string' && typeof obj.mark.year === 'number' ? obj.mark : undefined,
     orders: Object.fromEntries(ORDER_IDS.filter((id) => obj.orders?.[id] === true).map((id) => [id, true])),

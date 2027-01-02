@@ -1,3 +1,4 @@
+import { stampFeats } from './feats';
 import { closeReign, ensureReigns, markOf } from './reign';
 import { keepOf, orderOpen } from './orders';
 import { GUARD_EDGE, STAFF_IDS, STAFF_MAX, landCap, landFull, shopCap, shopFull, staffName, staffOf, staffOpen, wageBill, wageOf, type StaffId } from './staff';
@@ -1999,6 +2000,7 @@ export function quitHabit(s: GameState, id: string): string {
   if (why) return why;
   const self = m.id === actor(s).id;
   if (chance(s, quitChance(s, m))) {
+    if ((m.habit ?? 0) >= HOOKED) m.reformed = true;
     m.habit = 0;
     const text = self ? `${m.name}发誓不再往那些地方去，真的戒了。` : `关起门来管教了一个月，${m.name}收了心。`;
     log(s, text);
@@ -2667,6 +2669,10 @@ export function settleYear(s: GameState): void {
     s.assets.cash += 2 * f;
     bumpStyle(s, 'family');
     lines.push(`年度小目标完成：${s.goal.text}。`);
+  }
+  for (const x of stampFeats(s)) {
+    lines.push(`家里头一回：${x.title}（${x.desc}）。`);
+    log(s, `家里头一回：${x.title}。`);
   }
   // 账要轧平：借的、还的单列，剩下的是零星的意外进出
   const lent = s.assets.debt - debt0;
