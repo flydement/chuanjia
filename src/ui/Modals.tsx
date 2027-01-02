@@ -1,3 +1,4 @@
+import { jobTitle } from '../engine/exam';
 import { CLASS_LIST, CLASS_NOTE } from '../engine/ancient';
 import { useEffect, useRef, useState, type JSX } from 'react';
 import type { Card, Fx, GameState, Member, Opt } from '../engine/types';
@@ -366,7 +367,7 @@ export function Succession({ s, share, setShare, run }: { s: GameState; share: n
               </div>
               {TK.map((k) => <Meter key={k} label={TALENT_NAME[k]} v={m.talents[k]} />)}
               <Meter label="健康" v={m.health} max={100} />
-              <div className="m-muted m-small">{eduName(m)}{m.job ? ` · ${jobById(m.job)?.name ?? ''}` : ''}{m.flaw ? ` · ${m.flaw}` : ''}</div>
+              <div className="m-muted m-small">{eduName(m)}{m.job ? ` · ${jobTitle(m) ?? ''}` : ''}{m.flaw ? ` · ${m.flaw}` : ''}</div>
               {age < 18 && <div className="m-note">年纪尚幼{reg ? `，由${reg.name}代管到十八岁` : '，眼下没有合适的代管人'}。</div>}
               {m.away && <div className="m-note">在外地，请回来要走一趟。</div>}
               <button type="button" className="m-btn primary" onClick={() => { sfx('handover', y); run((g) => succeed(g, m.id, SHARES[share])); }}>请{m.name}当家</button>

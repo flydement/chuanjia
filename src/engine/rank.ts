@@ -36,14 +36,17 @@ export function guanNeed(s: GameState): number {
   return rankOn(s) ? (s.year < 607 ? [10, 10, 7, 5] : [10, 10, 9, 8])[rankOf(s)] : JOB_NEED.guan;
 }
 export const jobNeed = (s: GameState, id: string): number => (id === 'guan' ? guanNeed(s) : JOB_NEED[id] ?? 0);
-export const openJobs = (s: GameState, m: Member): Job[] => jobsFor(s.year, m.sex).filter((j) => m.edu >= jobNeed(s, j.id));
+export const openJobs = (s: GameState, m: Member): Job[] => jobsFor(s.year, m.sex).filter((j) => canDo(s, m, j.id));
+/** 识字够年数，或有举人以上的功名（只管做官） */
+export const canDo = (s: GameState, m: Member, id: string): boolean => m.edu >= jobNeed(s, id) || (id === 'guan' && (m.deg?.lv ?? 0) >= 2);
 
 /** 每年的涨落，门第越高掉得越快：不做官、不读书，几代人就败下来 */
 export function gateDelta(s: GameState): number {
   const a = actor(s);
   const cls = jobClass(a.job ?? '');
-  const up = (a.job === 'guan' ? 2 : cls === '士' ? 0.8 : 0)
+  const up = (a.job === 'guan' ? 2 + 0.3 * (a.post ?? 0) : cls === '士' ? 0.8 : 0)
     + (home(s).some((m) => m.id !== a.id && m.job === 'guan') ? 0.6 : 0)
+    + 0.2 * Math.max(0, ...home(s).map((m) => m.deg?.lv ?? 0))
     + (s.rep >= 70 ? 0.6 : s.rep >= 45 ? 0.3 : 0)
     + 0.05 * (workLv(s, 'hall') + workLv(s, 'school') + workLv(s, 'grain'));
   return up - gateOf(s) * 0.02 - (s.assets.debt > 35 * factor(s) ? 1 : 0);

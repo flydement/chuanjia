@@ -1,3 +1,6 @@
+import { examWhy } from '../engine/game';
+import { Office } from './Office';
+import { jobTitle, examChance, examTier, examYear, tierName } from '../engine/exam';
 import { rankGain, rankName, rankOf, rankOn } from '../engine/rank';
 import { HOOKED } from '../engine/fun';
 import type { JSX } from 'react';
@@ -30,7 +33,7 @@ const healthTone = (h: number): 'ok' | 'warn' | 'bad' => (h >= 60 ? 'ok' : h >= 
 const roleName = (s: GameState, m: Member): string => {
   const a = ageOf(s, m);
   const j = jobById(m.job);
-  return j ? `${j.name}·${LEVEL_NAME[jobLevel(m.jobYears)]}` : a < 6 ? '年幼' : a < 18 ? '在学' : a >= 60 ? '养老' : '待业';
+  return j ? `${jobTitle(m)}·${LEVEL_NAME[jobLevel(m.jobYears)]}` : a < 6 ? '年幼' : a < 18 ? '在学' : a >= 60 ? '养老' : '待业';
 };
 export const relOf = (s: GameState, m: Member): string => kinTitle(s, m) || (m.inLaw ? '配偶' : '');
 
@@ -121,6 +124,7 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
   const here = home(s);
   const todo = [
     ...here.filter((m) => m.ill).map((m) => ({ m, text: `${m.id === h.id ? '当家人' : m.name}病了：${m.ill!.name}` })),
+    ...here.filter((m) => examYear(s.year) && !examWhy(s, m) && examChance(s, m) >= 0.2).map((m) => ({ m, text: `${m.name}今年可以去考${tierName(s.year, examTier(s, m))}` })),
     ...here.filter((m) => m.id !== actor(s).id && (m.habit ?? 0) >= HOOKED).map((m) => ({ m, text: `${m.name}在外头挥霍，该管教了` })),
     ...here.filter((m) => !kinWedWhy(s, m) && ageOf(s, m) <= 40).map((m) => ({ m, text: `${m.name} ${ageOf(s, m)}岁，可以说亲` })),
   ];
@@ -225,6 +229,7 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
           </div>
         </section>
       ))}
+      <Office s={s} run={run} />
       <h3 className="p-h3">家里人</h3>
       <p className="p-empty">点人看近况：满 18 岁可以说亲，娶进门或嫁出去；病了可以请大夫。</p>
       <label className="p-check"><input type="checkbox" checked={!!s.holdKin} onChange={() => run((g) => { g.holdKin = !g.holdKin; })} />家人的婚事等我张罗（不勾选，他们也会自己成家）</label>

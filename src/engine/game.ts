@@ -1,4 +1,5 @@
-import { gateOf, jobNeed, openJobs, rankOf, rankOn, rankWeight, settleRank } from './rank';
+import { BRIBE_BAD, BRIBE_OK, POST_MAX, bribeCost, degLv, examChance, examFee, examFit, examShut, examTier, examYear, fallChance, nextExam, postName, postOf, postPay, recommendEra, riseChance, tierName } from './exam';
+import { canDo, gateOf, jobNeed, openJobs, rankOf, rankOn, rankWeight, settleRank } from './rank';
 import { BETS, HOOKED, POX, banned, betOf, funCost, funName, funOpen, poxChance, wornNote, wornRisk, type FunId } from './fun';
 import { WORK_IDS, workCost, workLv, workName, workOpen, workUpkeep, workWhy, type WorkId } from './works';
 import { CLASS_LIST, JOB_HEIR, jobClass, oldWords, type JobClass } from './ancient';
@@ -163,7 +164,7 @@ export function incomeOf(s: GameState, m: Member, isActor: boolean): number {
   if (!j) return isActor ? 3 * f : 0;
   const lvl = jobLevel(m.jobYears);
   const eduBonus = 1 + m.edu * 0.012;
-  const base = j.base * LVL_MULT[lvl] * (0.7 + 0.06 * m.talents[j.talent]) * f * eduBonus;
+  const base = j.base * LVL_MULT[lvl] * (0.7 + 0.06 * m.talents[j.talent]) * f * eduBonus * postPay(m);
   return base * (1 + bonusPct + (isActor ? s.boost : 0)) * (isActor ? 1 : 0.4);
 }
 function incomePct(s: GameState): number {
@@ -1299,7 +1300,7 @@ export function careerOptions(s: GameState): { inherit: string | null; fresh: { 
   const pool = jobsFor(s.year, a.sex).filter((x) => x.id !== a.job).sort((p, q) => q.from - p.from || q.base - p.base);
   const fresh = CLASS_LIST.flatMap((cls) => pool.filter((x) => jobClass(x.id) === cls).slice(0, 4).map((x) => {
     const need = jobNeed(s, x.id);
-    return { id: x.id, name: x.name, cls, need: a.edu < need ? need : undefined };
+    return { id: x.id, name: x.name, cls, need: canDo(s, a, x.id) ? undefined : need };
   }));
   return { inherit, fresh };
 }
@@ -1317,7 +1318,7 @@ export function doCareer(s: GameState, how: 'inherit' | string): string {
   } else {
     const j = jobById(how);
     if (!j) return '没有这个行当';
-    if (a.edu < jobNeed(s, j.id)) return `识字不够，做不了${j.name}`;
+    if (!canDo(s, a, j.id)) return `识字不够，做不了${j.name}`;
     a.job = j.id;
     a.jobYears = 0;
     s.rep = clamp(s.rep - 1, 0, 100);
@@ -1889,7 +1890,7 @@ export function haveFun(s: GameState, id: FunId, level = 0): string {
     const sick = !a.ill && chance(s, poxChance(a.worn));
     if (sick) catchPox(s, a);
     const fired = a.job === 'guan' && banned(s.year) && chance(s, big ? 0.25 : 0.12);
-    if (fired) { a.job = FALLBACK_JOB.id; a.jobYears = 0; rep(-5); }
+    if (fired) { loseOffice(s, a); rep(-5); }
     text = `${a.name}在${s.year < 960 ? '倡楼' : '怡红院'}${big ? '包下全场，一掷千金' : '听曲喝酒'}，${spent}。${fired ? '被人告到上头，丢了官。' : ''}${sick ? `染上了${a.ill!.name}。` : sp ? `${sp.name}好些天没同${a.sex === 'm' ? '他' : '她'}说话。` : ''}`;
   } else if (id === 'gamble') {
     const win = chance(s, 0.43);
@@ -1992,6 +1993,151 @@ export function buildWork(s: GameState, id: WorkId): string {
   log(s, text, true);
   pushMonthLog(s, text);
   return text;
+}
+// ——— 功名与官场 ———
+/** 得了功名：名声、门第都涨；中进士的当场授官 */
+function takeDegree(s: GameState, m: Member): string {
+  const lv = examTier(s, m);
+  const name = tierName(s.year, lv);
+  m.deg = { lv, name };
+  s.rep = clamp(s.rep + [3, 6, 15][lv - 1], 0, 100);
+  if (rankOn(s)) s.gate = clamp(gateOf(s) + [3, 6, 15][lv - 1], 0, 100);
+  let text = recommendEra(s.year) ? `${m.name}被举为${name}，可以出去做官了` : `${m.name}考中了${name}`;
+  if (lv === 3 && m.job !== 'guan') {
+    m.job = 'guan';
+    m.jobYears = 0;
+    m.post = 1;
+    text += `，授了${postName(s.year, 1)}`;
+  } else if (lv === 3 && !m.post) {
+    m.post = 1;
+    text += `，升了${postName(s.year, 1)}`;
+  }
+  return `${text}。`;
+}
+export function examWhy(s: GameState, m: Member | undefined): string | null {
+  if (!m) return '找不到这个人';
+  const why = planWhy(s) ?? examFit(s, m);
+  if (why) return why;
+  if (!examYear(s.year)) return `下一${recommendEra(s.year) ? '回举荐' : '科'}在 ${nextExam(s.year)} 年`;
+  if (m.examAt === s.year) return '今年去过了';
+  if (s.assets.cash < examFee(s, m)) return '盘缠不够';
+  return null;
+}
+export function sitExam(s: GameState, id: string): string {
+  const m = byId(s, id);
+  const why = examWhy(s, m);
+  if (why) return why;
+  const k = m!;
+  const fee = examFee(s, k);
+  const lv = examTier(s, k);
+  s.assets.cash -= fee;
+  k.examAt = s.year;
+  bumpStyle(s, 'study', 2);
+  if (chance(s, examChance(s, k))) {
+    const text = takeDegree(s, k);
+    log(s, text, true);
+    if (lv >= 2) pic(s, 'handover', text);
+    return spendMonth(s, 'exam', text);
+  }
+  k.edu += 1;
+  const text = recommendEra(s.year) ? `${k.name}没被选上，在外头长了些见识，学问 +1。` : `${k.name}去考${tierName(s.year, lv)}，落了榜。回来接着读，学问 +1。`;
+  return spendMonth(s, 'exam', text);
+}
+/** 有举人以上功名、还没做官的，去候一个缺 */
+export function officeWhy(s: GameState, m: Member | undefined): string | null {
+  if (!m?.alive || m.away || m.sex !== 'm' || degLv(m) < 2) return '没有做官的功名';
+  if (m.job === 'guan') return '已经在做官';
+  if (!jobOpen(jobById('guan')!, s.year, m.sex)) return '如今没有这个官了';
+  if (ageOf(s, m) < 20 || ageOf(s, m) > 65) return '年纪不合适';
+  return planWhy(s);
+}
+export function takeOffice(s: GameState, id: string): string {
+  const m = byId(s, id);
+  const why = officeWhy(s, m);
+  if (why) return why;
+  m!.job = 'guan';
+  m!.jobYears = 0;
+  m!.post = 0;
+  const text = `${m!.name}凭着${m!.deg!.name}的功名，候到了${postName(s.year, 0)}的缺。`;
+  log(s, text, true);
+  return spendMonth(s, 'office', text);
+}
+export function bribeWhy(s: GameState, m: Member | undefined): string | null {
+  if (!m?.alive || m.away || m.job !== 'guan') return '没在做官';
+  if (postOf(m) >= POST_MAX) return '官做到头了';
+  const why = planWhy(s);
+  if (why) return why;
+  if (s.acted.includes('bribe')) return '今年打点过了';
+  return s.assets.cash < bribeCost(s, m) ? '现钱不够' : null;
+}
+/** 花钱打点上头：升了最好，也可能被参一本丢了官 */
+export function bribe(s: GameState, id: string): string {
+  const m = byId(s, id);
+  const why = bribeWhy(s, m);
+  if (why) return why;
+  const k = m!;
+  const price = bribeCost(s, k);
+  s.assets.cash -= price;
+  const r = rnd(s);
+  let text = `花了 ${moneyText(s, price)} 替${k.name}打点，上头收了钱，没有下文。`;
+  if (r < BRIBE_OK) {
+    k.post = postOf(k) + 1;
+    text = `花了 ${moneyText(s, price)} 打点，${k.name}升了${postName(s.year, k.post)}。`;
+  } else if (r > 1 - BRIBE_BAD) {
+    loseOffice(s, k);
+    s.rep = clamp(s.rep - 10, 0, 100);
+    text = `花了 ${moneyText(s, price)} 打点，被人参了一本，${k.name}丢了官。`;
+  }
+  log(s, text, true);
+  return spendMonth(s, 'bribe', text);
+}
+function loseOffice(s: GameState, m: Member): void {
+  m.job = FALLBACK_JOB.id;
+  m.jobYears = 0;
+  m.post = 0;
+  if (rankOn(s)) s.gate = clamp(gateOf(s) - 5, 0, 100);
+}
+/** 年终：官场升降；科年里家里读书的子弟会自己去考 */
+function settleOffice(s: GameState, lines: string[]): void {
+  for (const m of home(s)) {
+    if (m.job !== 'guan') continue;
+    const post = postOf(m);
+    let text = '';
+    if (chance(s, fallChance(m))) {
+      if (post >= 2 && chance(s, 0.3)) {
+        loseOffice(s, m);
+        const lost = (s.assets.cash + (s.assets.bank ?? 0)) * 0.4;
+        s.assets.cash *= 0.6;
+        s.assets.bank = (s.assets.bank ?? 0) * 0.6;
+        s.rep = clamp(s.rep - 10, 0, 100);
+        if (rankOn(s)) s.gate = clamp(gateOf(s) - 10, 0, 100);
+        text = `${m.name}卷进朝里的案子，丢了官，家也被抄了，没了 ${moneyText(s, lost)}。`;
+      } else if (post >= 1) {
+        m.post = post - 1;
+        text = `${m.name}得罪了人，贬作${postName(s.year, m.post)}。`;
+      } else {
+        loseOffice(s, m);
+        text = `${m.name}得罪了上官，丢了差事。`;
+      }
+    } else if (chance(s, riseChance(s, m))) {
+      m.post = post + 1;
+      text = `${m.name}考绩上等，升了${postName(s.year, m.post)}。`;
+    }
+    if (text) { log(s, text, true); lines.push(text); }
+  }
+  if (!examYear(s.year) || examShut(s.year)) return;
+  const own = actor(s).id;
+  for (const m of home(s)) {
+    if (m.id === own || m.examAt === s.year || m.talents.read < 6 || ageOf(s, m) > 45 || examFit(s, m)) continue;
+    if (!chance(s, 0.3)) continue;
+    m.examAt = s.year;
+    s.assets.cash = Math.max(0, s.assets.cash - examFee(s, m));
+    if (!chance(s, examChance(s, m))) continue;
+    const done = takeDegree(s, m);
+    const text = recommendEra(s.year) ? done : `${m.name}自己去赶考。${done}`;
+    log(s, text, true);
+    lines.push(text);
+  }
 }
 // ——— 开祠堂：有祠堂才能召集族人，每五年一回 ———
 export type ClanId = 'rite' | 'book' | 'relief' | 'pupil';
@@ -2120,6 +2266,7 @@ export function settleYear(s: GameState): void {
   }
   lines.unshift(`进项 ${moneyText(s, inc)}，开销 ${moneyText(s, cost + interest)}。`);
   s.rep = clamp(s.rep + (rnd(s) < Math.abs(35 - s.rep) / 25 ? Math.sign(35 - s.rep) : 0), 0, 100);
+  settleOffice(s, lines);
   const rankNews = settleRank(s);
   if (rankNews) { log(s, rankNews, true); lines.push(rankNews); }
   // 士农工商：当家人做哪一行，家里就沾哪一行的光

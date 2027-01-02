@@ -1,3 +1,4 @@
+import { jobTitle } from '../engine/exam';
 import { bodyNote } from '../engine/game';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { JSX } from 'react';
@@ -330,7 +331,7 @@ function Person({ s, m, world, rel, onPick, onClose, open, onTree }: { s: GameSt
         <div>
           <h4 className="p-name">{m.name}<small>{cn(world)}世 · {rel.get(m.id) || '族亲'}{birthRank(s, m) && ` · ${birthRank(s, m)}`}</small></h4>
           <p className="p-sub">{yearName(m.birth)}生{m.death ? `，${yearName(m.death)}故，享年${age}` : ` · ${age}岁${m.away ? ' · 在外' : ''}${bereft(s, m) ? ` · ${bereft(s, m)}` : ''}`}</p>
-          <p className="p-sub">{jobById(m.job)?.name ?? '无行当'} · {eduName(m)} · {m.trait}{m.bornTo ? ` · 生家${m.bornTo}` : ''}</p>
+          <p className="p-sub">{jobTitle(m) ?? '无行当'} · {eduName(m)} · {m.trait}{m.bornTo ? ` · 生家${m.bornTo}` : ''}</p>
         </div>
       </div>
       <div className="p-row">

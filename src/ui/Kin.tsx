@@ -1,13 +1,14 @@
+import { jobTitle, examChance, examFee, examFit, examTier, examYear, recommendEra, tierName } from '../engine/exam';
 import { HOOKED } from '../engine/fun';
 import type { JSX } from 'react';
 import type { GameState, Member } from '../engine/types';
 import { TALENT_NAME } from '../engine/types';
 import { useState } from 'react';
 import { actor } from '../engine/state';
-import { quitChance, quitHabit, askStay, leaveChance, stayWhy, bodyNote, concubinesOf, promoteConcubine, promoteWhy, askKin, callDoctor, currentMonth, doctorCost, kinChance, kinJobChance, kinJobs, kinMatch, kinWedWhy, marriageStyle, marryKin, outGift, recallChance, recallKin, recallWhy, setKinJob, settleCost, splitKin, splitWhy, teachKin, type KinMode } from '../engine/game';
+import { examWhy, sitExam, quitChance, quitHabit, askStay, leaveChance, stayWhy, bodyNote, concubinesOf, promoteConcubine, promoteWhy, askKin, callDoctor, currentMonth, doctorCost, kinChance, kinJobChance, kinJobs, kinMatch, kinWedWhy, marriageStyle, marryKin, outGift, recallChance, recallKin, recallWhy, setKinJob, settleCost, splitKin, splitWhy, teachKin, type KinMode } from '../engine/game';
 import { ageOf, byId, factor, kidsOf, spouseOf } from '../engine/state';
 import { bereft, birthRank, kinTitle, lateMate, lateText } from '../engine/relations';
-import { jobById, yearName } from '../engine/world';
+import { yearName } from '../engine/world';
 import { PortraitFrame } from './PortraitFrame';
 import { eduName, money } from './format';
 import { Dialog, Meter, oddsWord } from './modalkit';
@@ -49,7 +50,7 @@ export function KinModal({ s, id, run, close }: { s: GameState; id: string; run:
         <PortraitFrame sex={m.sex} age={age} year={s.year} name={m.name} size="md" dead={!m.alive} usePortrait={m.id === s.headId} seed={m.id} />
         <div>
           <div>{[kinTitle(s, m), birthRank(s, m), bereft(s, m), m.alive ? `${age} 岁` : `享年 ${age} 岁`, girl ? '女' : '男', m.trait].filter(Boolean).join(' · ')}</div>
-          <div className="m-muted">{jobById(m.job)?.name ?? '没有固定营生'} · {eduName(m)}{m.away ? ' · 在外' : ''}</div>
+          <div className="m-muted">{jobTitle(m) ?? '没有固定营生'} · {eduName(m)}{m.away ? ' · 在外' : ''}</div>
           {m.sex === 'm' && concubinesOf(s, m).length > 0 && <div className="m-muted">妾：{concubinesOf(s, m).map((x) => x.name).join('、')}</div>}
           <div className="m-muted">{lateMate(s, m) ? `${lateText(s, m)}，${lateMate(s, m)!.death}年故` : sp ? `${m.concubine ? '丈夫' : '配偶'}：${sp.name}${sp.alive ? '' : '（已故）'}` : '还没成家'}</div>
           {birthRank(s, m) && mum && <div className="m-muted">生母：{mum.name}</div>}
@@ -69,6 +70,13 @@ export function KinModal({ s, id, run, close }: { s: GameState; id: string; run:
         </div>
       )}
 
+      {here && !examFit(s, m) && examYear(s.year) && (
+        <section>
+          <h3>{recommendEra(s.year) ? '举荐' : '赴考'}</h3>
+          <p className="m-muted">{recommendEra(s.year) ? '求州郡举荐作' : '考'}{tierName(s.year, examTier(s, m))}，把握约 {Math.round(examChance(s, m) * 100)}%。不中也长一年学问。</p>
+          <button type="button" className="m-btn primary" disabled={!!examWhy(s, m)} onClick={() => run((g) => sitExam(g, id))}>{examWhy(s, m) ?? `${recommendEra(s.year) ? '托人举荐' : '送去赶考'} · 1月（${money(examFee(s, m), s.year)}）`}</button>
+        </section>
+      )}
       {here && !isActor && (m.habit ?? 0) >= HOOKED && (
         <section>
           <h3>管教</h3>

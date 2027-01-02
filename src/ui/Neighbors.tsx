@@ -1,3 +1,4 @@
+import { jobTitle } from '../engine/exam';
 import type { JSX } from 'react';
 import type { GameState } from '../engine/types';
 import {
@@ -13,7 +14,7 @@ import {
 } from '../engine/game';
 import { ageOf, factor } from '../engine/state';
 import { bereft, kinTitle, lateText, relationLabel } from '../engine/relations';
-import { jobById } from '../engine/world';
+
 import { PortraitFrame } from './PortraitFrame';
 import { Bar } from './HomeTab';
 import { eduName, money } from './format';
@@ -51,7 +52,7 @@ export function Neighbors({ s, run, open }: { s: GameState; run: Run; open: (m: 
       <PortraitFrame sex={m.sex} age={ageOf(s, m)} year={s.year} name={m.name} size="sm" usePortrait={false} seed={m.id} />
       <div className="p-mcard-body">
         <div className="p-mcard-name"><b>{m.name}</b><i className="p-rel">{kinTitle(s, m) || '族亲'}</i>{bereft(s, m) && <i className="p-seal">{bereft(s, m)}</i>}</div>
-        <span className="p-mcard-sub">{ageOf(s, m)}岁 · {jobById(m.job)?.name ?? '自过日子'} · {eduName(m)}</span>
+        <span className="p-mcard-sub">{ageOf(s, m)}岁 · {jobTitle(m) ?? '自过日子'} · {eduName(m)}</span>
         {(spouse || lateText(s, m) || kids.length > 0) && <span className="p-mcard-sub">{[spouse ? `配偶${spouse.name}` : lateText(s, m), kids.length > 0 && `孩子${kids.map((k) => `${k.name}${ageOf(s, k)}岁`).join('、')}`].filter(Boolean).join('；')}</span>}
       </div>
       <div className="p-house-ops">

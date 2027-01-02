@@ -96,7 +96,7 @@ describe('纳妾', () => {
           act(s, 'concubine');
           takeConcubine(s, s.suitors[0].id);
         }
-        if (s.phase === 'succession' && g % 2) {
+        if (s.phase === 'succession') {
           const c = s.members.find((m) => m.alive && !m.away && m.id !== s.headId && ageOf(s, m) >= 18 && m.parents.includes(s.headId) && m.parents.some((p) => mothers.has(p)));
           if (c) { succeed(s, c.id, 0.2); heirs++; }
         }

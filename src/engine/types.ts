@@ -33,6 +33,12 @@ export interface Member {
   habit?: number;
   /** 身子亏空 0–10：怡红院去得越多越高，去世的几率跟着涨；不去会慢慢养回来 */
   worn?: number;
+  /** 功名：1 秀才（乡贡）2 举人（孝廉）3 进士 */
+  deg?: { lv: number; name: string };
+  /** 上回赴考的年份 */
+  examAt?: number;
+  /** 官阶：0 县丞 1 知县 2 知府 3 京官，做官时才算数 */
+  post?: number;
   /** 庶出：妾所生；生母扶正后改作嫡出 */
   shu?: boolean;
   flaw?: string;
