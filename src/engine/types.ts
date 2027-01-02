@@ -27,7 +27,7 @@ export interface Member {
   inLaw?: boolean;
   /** 妾：spouseId 指着当家的男人，男人的 spouseId 仍是妻 */
   concubine?: boolean;
-  /** 守寡后另嫁（另娶）的年份；0 表示问过，愿意留下 */
+  /** 离开这个家的年份：守寡后另嫁，或夫妻分开；0 表示问过，愿意留下 */
   rewed?: number;
   /** 吃喝嫖赌的瘾头，到 4 就年年往外扔钱；不去会慢慢淡 */
   habit?: number;
@@ -44,6 +44,12 @@ export interface Member {
   /** 庶出：妾所生；生母扶正后改作嫡出 */
   shu?: boolean;
   flaw?: string;
+  /** 上回规劝（调养）的年份 */
+  flawAt?: number;
+  /** 入门的人：夫妻情分 0–100、品性、持家的本事 */
+  bond?: number;
+  virtue?: number;
+  keep?: number;
   infertile?: boolean;
   /** 在家里成亲的年份（兄弟姐妹成家后两三年分出去另过） */
   wed?: number;
@@ -103,7 +109,7 @@ export interface Fx {
   danger?: number; // 当家人去世的概率
   sell?: 'land' | 'heirloom';
   /** 只作用在卡上点名的那位家人身上 */
-  who?: { health?: number; talent?: TalentKey; edu?: number; cure?: boolean; away?: boolean; back?: boolean };
+  who?: { health?: number; talent?: TalentKey; edu?: number; cure?: boolean; away?: boolean; back?: boolean; /** 毛病改了 */ mend?: boolean; bond?: number; /** 夫妻分开，离开这个家 */ leave?: boolean };
 }
 /** 成不成要看运气和本事：p 是本事中等（5）时的把握，key 每高一点多 5% */
 export interface Luck { p: number; key?: TalentKey; by?: 'who'; /** 家丁能帮上忙 */ guard?: boolean; good: { fx: Fx; r: string }; bad: { fx: Fx; r: string } }

@@ -1,3 +1,4 @@
+import { FLAW_CARDS } from './cards_flaw';
 import { PERIL_CARDS } from './cards_peril';
 import type { Card, Fx, GameState, Opt } from './types';
 import { ERA_CARDS, canTakeIn, kidAt, siblingAt, spouseNow, widowed } from './cards_era';
@@ -426,7 +427,7 @@ ALL_ERAS.forEach((e, i) => {
 
 for (const c of GEN) c.weight = Math.max(3, Math.round(c.weight * 0.45));
 for (const c of HAND) if (GEN_ALTS[c.id]) c.alts = GEN_ALTS[c.id];
-export const CARDS: Card[] = [...ANCIENT_EPOCHS, ...EPOCH, ...HAND, ...ERA_CARDS, ...ANCIENT_CARDS, ...JOB_CARDS, ...GEN, ...LIFE_CARDS, ...LIFE_ECHOES, ...PERIL_CARDS];
+export const CARDS: Card[] = [...ANCIENT_EPOCHS, ...EPOCH, ...HAND, ...ERA_CARDS, ...ANCIENT_CARDS, ...JOB_CARDS, ...GEN, ...LIFE_CARDS, ...LIFE_ECHOES, ...PERIL_CARDS, ...FLAW_CARDS];
 const BY_ID = new Map(CARDS.map((c) => [c.id, c]));
 export const cardById = (id: string): Card | undefined => BY_ID.get(id);
 

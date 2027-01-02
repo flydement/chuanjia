@@ -1,3 +1,4 @@
+import { FLAW_NOTE } from '../engine/flaws';
 import { KinGrid } from './KinGrid';
 import { jobTitle } from '../engine/exam';
 import { bodyNote } from '../engine/game';
@@ -351,7 +352,7 @@ function Person({ s, m, world, rel, onPick, onClose, open, onTree }: { s: GameSt
       <div className="p-bars">{(Object.keys(TALENT_NAME) as TalentKey[]).map((k) => <Bar key={k} label={TALENT_NAME[k]} value={m.talents[k]} max={10} />)}</div>
       {m.alive && <p className="p-sub">{bodyNote(m)}</p>}
       {m.alive && m.ill && <p className="p-flaw">病着：{m.ill.name}</p>}
-      {m.flaw && <p className="p-flaw">毛病：{m.flaw}</p>}
+      {m.flaw && <p className="p-flaw">毛病：{m.flaw}{FLAW_NOTE[m.flaw] ? `。${FLAW_NOTE[m.flaw]}。` : ''}</p>}
       {shown.length > 0 && <ul className="p-life" aria-label="传家簿里的记载">{shown.map((l, i) => <li key={i}><b>{l.year}</b>{l.text}</li>)}</ul>}
       </div>
     </div>

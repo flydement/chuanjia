@@ -1,3 +1,5 @@
+import { FLAW_NOTE } from '../engine/flaws';
+import { SuitHelp } from './SuitHelp';
 import { STAFF_IDS, staffName, staffOf } from '../engine/staff';
 import { jobTitle } from '../engine/exam';
 import { CLASS_LIST, CLASS_NOTE } from '../engine/ancient';
@@ -39,6 +41,9 @@ export function hintsOf(fx: Fx, ta = '这位家人', year = 1900): { t: string; 
   const w = fx.who;
   if (w?.health) out.push({ t: `${ta}健康 ${mag(w.health, 3, 8)}`, up: w.health > 0 });
   if (w?.talent) out.push({ t: `${ta}${TALENT_NAME[w.talent]}长进 ▲`, up: true });
+  if (w?.mend) out.push({ t: `${ta}的毛病改了`, up: true });
+  if (w?.bond) out.push({ t: `夫妻情分 ${w.bond > 0 ? '▲' : '▼'}`, up: w.bond > 0 });
+  if (w?.leave) out.push({ t: `${ta}离开这个家`, up: false });
   if (w?.edu) out.push({ t: `${ta}学问 ▲`, up: true });
   if (w?.away) out.push({ t: `${ta}会搬出去` });
   if (w?.back) out.push({ t: `${ta}会搬回来` });
@@ -236,6 +241,7 @@ export function Match({ s, run, close }: { s: GameState; run: Run; close: () => 
         </div>
       )}
       <div className="m-note"><b>{side ? '纳妾' : type}</b>　{side ? '聘金要现付。进门后一同过日子，生的孩子算庶出，一样随你姓、上家谱、能接班。已有儿子还纳妾，名声会掉一些，民国以后掉得更多。' : note}</div>
+      <SuitHelp />
       <div className="m-cards">
         {s.suitors.map((x) => {
           const brings = x.dowry >= 0;
@@ -253,7 +259,7 @@ export function Match({ s, run, close }: { s: GameState; run: Run; close: () => 
               <div className="m-muted m-small">家境 {x.family}　品性 {x.virtue}　才干 {x.skill}　相貌 {x.looks}</div>
               {TK.map((k) => <Meter key={k} label={TALENT_NAME[k]} v={x.talents[k]} />)}
               <div>{word}：<b>{money0(x.dowry * factor(s), y)}</b></div>
-              <div className={`m-flaw ${x.revealed ? '' : 'hide'}`}>{x.revealed ? (x.flaw ? `打听到：${x.flaw}` : '打听过：没听到什么毛病') : '还没打听，不知道有没有毛病'}</div>
+              <div className={`m-flaw ${x.revealed ? '' : 'hide'}`}>{x.revealed ? (x.flaw ? `打听到：${x.flaw}。${FLAW_NOTE[x.flaw] ?? ''}` : '打听过：没听到什么毛病') : '还没打听，不知道有没有毛病'}</div>
               {short > 0 && <div className="m-note">现钱不够：要备 {money0(-x.dowry * factor(s), y)}，还差 {money0(short, y)}。</div>}
               <div className="m-row">
                 <button type="button" className="m-btn" disabled={x.revealed || !!askWhy} title={x.revealed ? '已经打听过了' : askWhy ?? '花 1 点行动'} onClick={() => run((g) => askSuitor(g, x.id))}>{x.revealed ? '已打听' : '打听 · 1点'}</button>

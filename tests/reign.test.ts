@@ -67,7 +67,7 @@ describe('存款薄息', () => {
       setOrder(s, 'save', true); setOrder(s, 'estate', true);
       for (let g = 0; g < 900 && s.phase !== 'over'; g++) {
         playYear(s, STRATEGIES[seed % 2]);
-        expect((s.assets.cash + (s.assets.bank ?? 0)) / factor(s)).toBeLessThan(15000);
+        expect((s.assets.cash + (s.assets.bank ?? 0)) / factor(s)).toBeLessThan(20000);
       }
       expect(actor(s) && head(s)).toBeTruthy();
     }

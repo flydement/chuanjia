@@ -1,3 +1,5 @@
+import { bondWord, FLAW_NOTE, mendChance, SICKLY } from '../engine/flaws';
+import { companyWhy, keepCompany, mendCost, mendFlaw, mendWhy } from '../engine/game';
 import { KinGrid } from './KinGrid';
 import { jobTitle, examChance, examFee, examFit, examTier, examYear, recommendEra, tierName } from '../engine/exam';
 import { HOOKED } from '../engine/fun';
@@ -62,6 +64,21 @@ export function KinModal({ s, id, run, close, onPick }: { s: GameState; id: stri
         {TK.map((k) => <Meter key={k} label={TALENT_NAME[k]} v={m.talents[k]} />)}
       </div>
       {m.alive && <p className="m-muted">{bodyNote(m)}。</p>}
+      {here && m.inLaw && m.bond !== undefined && spouseOf(s, m) && (
+        <section>
+          <h3>夫妻情分 · {bondWord(m.bond)}</h3>
+          <Meter label="情分" v={Math.round(m.bond)} max={100} />
+          <p className="m-muted">情分好，更容易有孩子。毛病、纳妾、逛青楼都伤情分。</p>
+          {companyWhy(s, m) !== '只陪自己的家室' && <button type="button" className="m-btn" disabled={!!companyWhy(s, m)} title={companyWhy(s, m) ?? ''} onClick={() => run((g) => keepCompany(g, id))}>{companyWhy(s, m) ?? `陪${m.name}一个月 · 1月`}</button>}
+        </section>
+      )}
+      {here && m.flaw && (
+        <section>
+          <h3>毛病 · {m.flaw}</h3>
+          <p className="m-muted">{FLAW_NOTE[m.flaw]}。</p>
+          <button type="button" className="m-btn" disabled={!!mendWhy(s, m)} title={mendWhy(s, m) ?? ''} onClick={() => run((g) => mendFlaw(g, id))}>{mendWhy(s, m) ?? `${m.flaw === SICKLY ? `请名医调养 · 1月 · ${money(mendCost(s, m), s.year)}` : '好好劝一劝 · 1月'}（约 ${Math.round(mendChance(s, m) * 100)}%）`}</button>
+        </section>
+      )}
       <KinGrid key={id} s={s} title="儿女" list={kids} mode="kids" onPick={onPick} shut={kids.length > 6} />
 
       {m.alive && m.ill && (
@@ -113,7 +130,7 @@ export function KinModal({ s, id, run, close, onPick }: { s: GameState; id: stri
                   <div><div className="m-p-name">{x.name}</div><div className="m-muted">{x.age} 岁{x.widowed ? ' · 丧偶' : ''}</div></div>
                 </div>
                 <div className="m-muted m-small">家境 {x.family}　品性 {x.virtue}　才干 {x.skill}　相貌 {x.looks}</div>
-                <div className={`m-flaw ${x.revealed ? '' : 'hide'}`}>{x.revealed ? (x.flaw ? `打听到：${x.flaw}` : '打听过：没听到什么毛病') : '还没打听，不知道有没有毛病'}</div>
+                <div className={`m-flaw ${x.revealed ? '' : 'hide'}`}>{x.revealed ? (x.flaw ? `打听到：${x.flaw}。${FLAW_NOTE[x.flaw] ?? ''}` : '打听过：没听到什么毛病') : '还没打听，不知道有没有毛病'}</div>
                 {!x.revealed && <button type="button" className="m-btn" disabled={!!noMonth} title={noMonth ?? ''} onClick={() => run((g) => askKin(g, x.id))}>打听 · 1月</button>}
                 {(['in', 'out'] as KinMode[]).map((mode) => (
                   <button key={mode} type="button" className={`m-btn m-kin-wed ${(mode === 'out') === girl ? 'primary' : ''}`} disabled={s.phase !== 'plan'} onClick={() => wed(x.id, mode)}>

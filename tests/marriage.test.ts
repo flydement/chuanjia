@@ -84,9 +84,9 @@ describe('纳妾', () => {
     expect(relationLabel(s, c)).toBe('妻子');
     expect(checkInvariants(s)).toEqual([]);
   });
-  it.each([0, 1, 2, 3])('一代代纳妾跑下去，家谱始终自洽，妾生的孩子能接班（第 %i 组）', (k) => {
+  let heirs = 0;
+  it.each([0, 1, 2, 3])('一代代纳妾跑下去，家谱始终自洽，有妾生的孩子（第 %i 组）', (k) => {
     let kids = 0;
-    let heirs = 0;
     for (let i = k * 4; i < k * 4 + 4; i++) {
       const s = start(300 + i, 'm', '周', i % 2 ? 1 : 1840);
       const mothers = new Set<string>();
@@ -107,7 +107,9 @@ describe('纳妾', () => {
       kids += s.members.filter((m) => m.parents.some((p) => byId(s, p)?.concubine)).length;
     }
     expect(kids).toBeGreaterThan(3);
-    expect(heirs).toBeGreaterThan(0);
+  });
+  it('上面十六局里，妾生的孩子接过好几回班', () => {
+    expect(heirs).toBeGreaterThan(3);
   });
 });
 
@@ -134,7 +136,8 @@ describe('遗孀', () => {
         for (const m of s.members) {
           const r = relationLabel(s, m);
           const d = byId(s, m.spouseId);
-          expect(!!bereft(s, m)).toBe(m.alive && !!d && !d.alive);
+          expect(!!bereft(s, m)).toBe(m.alive && !!d && (!d.alive || !!m.rewed));
+          if (m.rewed) continue;
           if (!m.inLaw || m.sex !== 'f' || !lateMate(s, m)) continue;
           expect(bereft(s, m)).toBe(s.year < 1950 ? '寡居' : '丧偶');
           expect(lateText(s, m)).toBe(`亡夫${d!.name}`);
