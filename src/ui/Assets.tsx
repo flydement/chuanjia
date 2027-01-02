@@ -4,14 +4,13 @@ import { harvestOn, taxOf } from '../engine/harvest';
 import { gateDelta, gateOf, officialsOf, rankGain, rankName, rankNext, rankOf, rankOn } from '../engine/rank';
 import { useState } from 'react';
 import type { GameState } from '../engine/types';
-import { addWish, buyLand, buyShop, callAllFavors, callFavor, heirloomValue, homeRoom, landPrice, rentIncome, repayAllFavors, repayDebt, repayFavor, sellHeirloom, sellLand, shopPrice } from '../engine/game';
+import { buyLand, buyShop, callAllFavors, callFavor, heirloomValue, homeRoom, landPrice, rentIncome, repayAllFavors, repayDebt, repayFavor, sellHeirloom, sellLand, shopPrice } from '../engine/game';
 import { byId, factor, fixedAssetsValue } from '../engine/state';
 import { STYLES, yearName } from '../engine/world';
 import { money, num } from './format';
 import type { Run } from './types';
 import './panel.css';
 
-const WISH_PRESETS = ['全家平安顺遂', '添置一处家业', '传扬清溪家风', '常念旁支亲眷'];
 
 export function Assets({ s, run }: { s: GameState; run: Run }) {
   const [confirm, setConfirm] = useState<string | null>(null);
@@ -21,7 +20,6 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
   const owedN = s.favors.length - oweN;
   const lp = landPrice(s);
   const sp = shopPrice(s);
-  const activeWishes = s.wishes.filter((w) => !w.done).length;
   const fixedVal = fixedAssetsValue(s);
   const annualRent = rentIncome(s);
   const tax = taxOf(s);
@@ -158,19 +156,10 @@ export function Assets({ s, run }: { s: GameState; run: Run }) {
       )}
 
       <h3 className="p-h3">旧账与心愿</h3>
-      {s.wishes.length === 0 ? <p className="p-empty">暂无。可以立一桩心愿，随后在「当家」里记进《传家簿》完成。</p> : (
+      {s.wishes.length === 0 ? <p className="p-empty">暂无。当家人的平生所愿在“当家”页。</p> : (
         <ul className="p-wishes">{s.wishes.map((w, i) => (
           <li key={i} className={w.done ? 'done' : ''}><i>{w.done ? '✓' : '○'}</i><span>{w.text}{byId(s, w.owner) ? <small>　{byId(s, w.owner)!.name}的心愿</small> : null}</span></li>))}
         </ul>
-      )}
-      {activeWishes < 3 && (
-        <div className="p-row" style={{ marginTop: 8 }}>
-          {WISH_PRESETS.map((text) => (
-            <button key={text} type="button" className="p-btn ghost p-sm" onClick={() => run((g) => addWish(g, text))}>
-              + {text}
-            </button>
-          ))}
-        </div>
       )}
 
       <h3 className="p-h3">家族秘密</h3>

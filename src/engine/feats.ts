@@ -51,7 +51,7 @@ export const FEATS: Feat[] = [
   { id: 'rep', group: '名望', title: '有口皆碑', desc: '名声满 100', test: (s) => s.rep >= 100 },
   { id: 'work', group: '名望', title: '替族里办事', desc: '办起一样族产', test: (s) => works(s).some((x) => x >= 1) },
   { id: 'works', group: '名望', title: '泽被乡里', desc: '四样族产都办到三级', test: (s) => works(s).filter((x) => x >= 3).length >= 4 },
-  { id: 'wish', group: '名望', title: '心愿已遂', desc: '完成一桩心愿', test: (s) => s.wishes.some((w) => w.done) },
+  { id: 'wish', group: '名望', title: '心愿已遂', desc: '有当家人了却了平生所愿', test: (s) => (s.vowsDone ?? 0) > 0 || s.wishes.some((w) => w.done) },
   { id: 'heirloom', group: '传承', title: '传世宝物', desc: '传家宝有 3 件', test: (s) => s.heirlooms.length >= 3 },
   { id: 'style', group: '传承', title: '家风已成', desc: '同时立着四样家风', test: (s) => s.houseStyles.length >= 4 },
   { id: 'gen4', group: '传承', title: '四代相传', desc: '传到第 4 代当家人', test: (s) => totalGen(s) >= 4 },

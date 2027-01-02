@@ -58,11 +58,14 @@ export interface Member {
 export interface Heirloom { id: string; name: string; from: string; gen: number; year: number; desc: string; effect: Fx }
 export interface Favor { who: string; kind: '欠人情' | '人欠我们'; value: number; year: number }
 export interface Secret { id: string; text: string; revealYear: number; revealed: boolean; gain?: Fx }
+export type VowKind = 'wealth' | 'land' | 'shops' | 'house' | 'rep' | 'deg' | 'grand' | 'edu' | 'works' | 'close' | 'debt';
+/** 当家人的平生所愿；from 是最早立下它的前人，pass 是传了几回 */
+export interface Vow { kind: VowKind; target: number; by: string; year: number; from?: string; pass?: number; done?: number; said?: string }
 export interface Wish { owner: string; text: string; done: boolean; check: string }
 export interface LedgerEntry { year: number; text: string; big?: boolean; /** 远房旁支的事，簿子里默认收起 */ far?: boolean; /** 交班那一条：接手的是第几代 */ gen?: number }
 /** 封存的旧谱：只留当家人这一支直系，不能再改 */
 /** 一位当家人的一笔账；w 是折成当年币值的家产 */
-export interface Reign { name: string; sex?: Sex; gen: number; book: number; from: number; to: number; job?: string; w0?: number; w1?: number; rep0?: number; rep1?: number; kids?: number; works?: number; moved?: string; word?: string; why?: string }
+export interface Reign { name: string; sex?: Sex; gen: number; book: number; from: number; to: number; job?: string; w0?: number; w1?: number; rep0?: number; rep1?: number; kids?: number; works?: number; moved?: string; vow?: string; vowDone?: boolean; word?: string; why?: string }
 export interface ReignMark { id: string; year: number; w?: number; rep?: number; works?: number; moved?: boolean }
 export interface OldBookPerson { name: string; mate?: string; birth: number; death?: number; sex: Sex; job?: string }
 export interface OldBook { place: string; from: number; to: number; heads: number; people: number; why: string; line: OldBookPerson[]; notes: LedgerEntry[] }
@@ -223,6 +226,11 @@ export interface GameState {
   kinMatch?: { id: string; suitors: Suitor[] } | null;
   /** 家人的婚事等当家人张罗，不自行成亲 */
   holdKin?: boolean;
+  vow?: Vow | null;
+  vowOffer?: Vow[];
+  vowAsked?: number;
+  vowLeft?: Vow | null;
+  vowsDone?: number;
   /** 家里的头一回：哪样、哪年 */
   feats?: Record<string, number>;
   reigns?: Reign[];

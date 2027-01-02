@@ -182,7 +182,7 @@ describe('月度行动与邻里旁支', () => {
   });
 });
 
-import { addWish, callFavor, repayFavor } from '../src/engine/game';
+import { callFavor, repayFavor } from '../src/engine/game';
 import { festivalOfMonth } from '../src/engine/life';
 
 describe('节令加成、人情兑现与立心愿', () => {
@@ -206,9 +206,6 @@ describe('节令加成、人情兑现与立心愿', () => {
     repayFavor(s, 0);
     expect(s.rep).toBeGreaterThan(r1);
     expect(s.favors.length).toBe(0);
-
-    addWish(s, '全家平安顺遂');
-    expect(s.wishes.some((w) => w.text === '全家平安顺遂')).toBe(true);
   });
 });
 

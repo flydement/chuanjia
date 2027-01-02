@@ -38,6 +38,7 @@ export function Heads({ s }: { s: GameState }) {
             <div>
               <p><b>{r.name}</b>{r.word && <em>{r.word}</em>}</p>
               <small>{yearName(r.from)}—{yearName(r.to)}，当家 {r.to - r.from} 年{r.job ? ` · ${r.job}` : ''}{r.kids !== undefined ? ` · 儿女 ${num(r.kids)} 人` : ''}</small>
+              {r.vow && r.word !== '得偿所愿' && <small>平生所愿：{r.vow}（{r.vowDone ? '做到了' : '没做成'}）</small>}
               {r.why && <small>{r.why}。{r.w0 !== undefined && r.w1 !== undefined && `家底从 ${money(r.w0 * f, s.year)}到 ${money(r.w1 * f, s.year)}。`}</small>}
             </div>
           </li>

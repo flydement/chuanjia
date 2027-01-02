@@ -1,3 +1,4 @@
+import { leaveVow, offerVows, settleVow, takeVow } from './vows';
 import { stampFeats } from './feats';
 import { closeReign, ensureReigns, markOf } from './reign';
 import { keepOf, orderOpen } from './orders';
@@ -120,6 +121,7 @@ export function newGame(seed: number, sex: Sex, familyName?: string, start = STA
   s.secrets.push({ id: 'sec0', text: '祖宅地契少了一角，老人说另外一半在邻居家手里。', revealYear: start + ri(s, 22, 40), revealed: false, gain: { cash: 12, rep: 2 } });
   s.heirlooms.push({ id: 'h_zupu', name: '族谱抄本', from: '祖上', gen: 0, year: start, desc: '一页一页，记着谁是谁的谁。', effect: { rep: 3 } });
   s.goal = rollGoal(s);
+  offerVows(s);
   log(s, `${h.name}十八岁，当家了。${s.familyName}家世居${placeOf(s)}，祖宅三间，薄田两亩；家里还有个${ageOf(s, sib)}岁的${sibSex === 'm' ? '弟弟' : '妹妹'}${sib.name}。`, true);
   return s;
 }
@@ -388,6 +390,9 @@ function flee(s: GameState, p: number): void {
   s.rep = Math.round(s.rep * 0.4);
   if (rankOn(s)) s.gate = gateOf(s) * 0.6; // 换了地方，旧日门第只剩几分
   s.clanYear = undefined;
+  // 背井离乡，旧日的心愿先放下，安顿下来再立
+  s.vow = null;
+  s.vowOffer = [];
   s.gen = 1;
   // 当家人没换，只是另立了谱：从这里重新记
   s.mark = { ...markOf(s), moved: true };
@@ -1428,14 +1433,9 @@ export function repayAllFavors(s: GameState): string {
   pushMonthLog(s, msg);
   return msg;
 }
-export function addWish(s: GameState, text: string): string {
-  const t = text.trim().slice(0, 24);
-  if (!t) return '先选一桩心愿';
-  const active = s.wishes.filter((w) => !w.done).length;
-  if (active >= 3) return '手头心愿已满 3 桩，先了结一桩吧';
-  s.wishes.push({ owner: actor(s).id, text: t, done: false, check: 'write' });
-  const msg = `立下新心愿：「${t}」。`;
-  pushMonthLog(s, msg);
+export function takeVowNow(s: GameState, i: number): string {
+  const msg = takeVow(s, i);
+  if (s.vow) log(s, msg);
   return msg;
 }
 export function sellLand(s: GameState): string {
@@ -2670,6 +2670,10 @@ export function settleYear(s: GameState): void {
     bumpStyle(s, 'family');
     lines.push(`年度小目标完成：${s.goal.text}。`);
   }
+  for (const t of settleVow(s)) {
+    lines.push(t);
+    log(s, t, t.includes('了却了'));
+  }
   for (const x of stampFeats(s)) {
     lines.push(`家里头一回：${x.title}（${x.desc}）。`);
     log(s, `家里头一回：${x.title}。`);
@@ -2860,6 +2864,7 @@ export function succeed(s: GameState, id: string, share = 0): string {
   const lines: string[] = [];
   const lineName = old.name;
   const reign = closeReign(s);
+  const undone = leaveVow(s);
   lines.push(`后人说起${old.name}：${reign.word}。${reign.why}。`);
   if (heir.away) {
     heir.away = false;
@@ -2916,6 +2921,7 @@ export function succeed(s: GameState, id: string, share = 0): string {
     s.heirlooms.push({ id: `h_${pickH.id}`, name: pickH.name, from: lineName, gen: s.gen, year: s.year, desc: pickH.desc, effect: pickH.effect });
     lines.push(`传家宝“${pickH.name}”：${pickH.desc}`);
   }
+  if (undone) lines.push(`${old.name}放不下的一桩事：${undone}。`);
   // 旧账与心愿
   const open = s.wishes.filter((w) => !w.done);
   if (s.assets.debt > 0) open.push({ owner: old.id, text: '还清祖上欠下的债', done: false, check: 'debt' });
@@ -2933,6 +2939,7 @@ export function succeed(s: GameState, id: string, share = 0): string {
   s.prevHeadId = old.id;
   s.headId = heir.id;
   if (!sameGen) s.gen += 1;
+  offerVows(s);
   s.headStartYear = s.year;
   s.stats.handovers += 1;
   s.mark = markOf(s);

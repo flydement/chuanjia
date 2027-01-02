@@ -47,11 +47,13 @@
   font-size:10px;
   line-height:1.2;
 }
+.pf-badge,.pf-badge small{white-space:nowrap}
 .pf-badge small{
   color:var(--c3);
   font-size:9px;
 }
 @media (max-width:900px){
+  .pf-badge{flex-direction:column;gap:0}
   .pf-lg{width:92px}
   .pf-md{width:74px}
 }

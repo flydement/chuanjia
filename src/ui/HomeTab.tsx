@@ -1,3 +1,4 @@
+import { VowBox } from './VowBox';
 import { ORDER_IDS, ORDER_TEXT, keepOf, orderOpen } from '../engine/orders';
 import { money } from './format';
 import { examWhy } from '../engine/game';
@@ -176,6 +177,7 @@ export function HomeTab({ s, run, open }: { s: GameState; run: Run; open: (m: Mo
         <Bar label="行当" value={lv} max={3} text={LEVEL_NAME[lv]} />
         {(Object.keys(TALENT_NAME) as TalentKey[]).map((k) => <Bar key={k} label={TALENT_NAME[k]} value={a.talents[k]} max={10} text={`${a.talents[k]}`} />)}
       </div>
+      <VowBox s={s} run={run} />
       {s.goal && (
         <div className={`p-goal ${s.goal.done ? 'done' : ''}`} role="status">
           <b>{s.goal.done ? '✓ 小目标达成' : '◇ 今年的小目标'}</b>
